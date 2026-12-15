@@ -156,7 +156,9 @@ export default function App() {
   const [view, setView] = useState<"chat" | "notes">("chat");
   const [activeChatId, setActiveChatId] = useState<string | null>(null);
   const [activeProjectId, setActiveProjectId] = useState<string | null>(null);
-  const [messages, setMessages] = useState<Message[]>([]);
+  // Messages are kept per chat, and the screen only ever shows the open chat's list, so messages
+  // from one chat can never show up in another one (or on the new-chat home screen).
+  const [msgStore, setMsgStore] = useState<Record<string, Message[]>>({});
   const [drafts, setDrafts] = useState<Record<string, Draft>>({});
   const [translations, setTranslations] = useState<Record<string, TranslationDraft>>({});
   const [pendingModel, setPendingModel] = useState<string>("");
@@ -281,16 +283,20 @@ export default function App() {
   const currentModelInfo = models.find((m) => m.name === currentModel);
 
   // ---------- messages ----------
+  const messages = useMemo(() => (activeChatId ? msgStore[activeChatId] ?? [] : []), [msgStore, activeChatId]);
+  const setChatMessages = (chatId: string, fn: (m: Message[]) => Message[]) =>
+    setMsgStore((s) => {
+      const seen = new Set<string>();
+      const next = fn(s[chatId] ?? []).filter((x) => x.chat_id === chatId && !seen.has(x.id) && seen.add(x.id));
+      return { ...s, [chatId]: next };
+    });
   const reloadMessages = async (chatId: string) => {
     const m = await db.listMessages(chatId);
-    if (activeChatRef.current === chatId) setMessages(m);
+    setChatMessages(chatId, () => m);
   };
 
   useEffect(() => {
-    if (!activeChatId) {
-      setMessages([]);
-      return;
-    }
+    if (!activeChatId) return;
     reloadMessages(activeChatId);
     setLinkedChatIds([]);
     stickToBottom.current = true;
@@ -502,7 +508,7 @@ export default function App() {
     const userMsg = emptyMessage({ chat_id: chat.id, role: "user", content: text });
     await db.insertMessage(userMsg);
     const history = [...(isNew ? [] : (baseHistory ?? historyFrom(items))), userMsg];
-    setMessages((m) => (isNew ? [userMsg] : [...m, userMsg]));
+    setChatMessages(chat.id, (m) => [...m, userMsg]);
     stickToBottom.current = true;
     const needsTitle = isNew || chat.title === "New chat";
     await runAssistant(chat, history, currentModel);
@@ -521,7 +527,7 @@ export default function App() {
     if (!activeChat || busy) return;
     const before = historyFrom(items.slice(0, items.findIndex((i) => i.kind === "user" && i.msg.id === msg.id)));
     await db.deleteMessagesFrom(activeChat.id, msg.created_at);
-    setMessages((m) => m.filter((x) => x.created_at < msg.created_at));
+    setChatMessages(activeChat.id, (m) => m.filter((x) => x.created_at < msg.created_at));
     await send(text, before);
   };
 
