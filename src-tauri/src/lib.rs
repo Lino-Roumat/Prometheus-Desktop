@@ -4,12 +4,32 @@ use tauri::Manager;
 use tauri_plugin_sql::{Migration, MigrationKind};
 
 fn migrations() -> Vec<Migration> {
-    vec![Migration {
-        version: 1,
-        description: "initial schema",
-        sql: include_str!("../migrations/001_init.sql"),
-        kind: MigrationKind::Up,
-    }]
+    vec![
+        Migration {
+            version: 1,
+            description: "initial schema",
+            sql: include_str!("../migrations/001_init.sql"),
+            kind: MigrationKind::Up,
+        },
+        Migration {
+            version: 2,
+            description: "usage stats, answer versions, notes, prompts",
+            sql: include_str!("../migrations/002_v0_2.sql"),
+            kind: MigrationKind::Up,
+        },
+        Migration {
+            version: 3,
+            description: "link old answers to their questions",
+            sql: include_str!("../migrations/003_backfill_reply_to.sql"),
+            kind: MigrationKind::Up,
+        },
+        Migration {
+            version: 4,
+            description: "starter saved prompts",
+            sql: include_str!("../migrations/004_seed_prompts.sql"),
+            kind: MigrationKind::Up,
+        },
+    ]
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -31,6 +51,7 @@ pub fn run() {
     builder
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_process::init())
+        .plugin(tauri_plugin_dialog::init())
         .plugin(
             tauri_plugin_sql::Builder::default()
                 .add_migrations("sqlite:camelai.db", migrations())
@@ -43,6 +64,7 @@ pub fn run() {
             ollama::ollama_chat,
             ollama::ollama_cancel,
             ollama::ollama_generate,
+            ollama::write_text_file,
         ])
         .run(tauri::generate_context!())
         .expect("error while running CamelAi");

@@ -1,23 +1,49 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Download, Folder, X } from "lucide-react";
+import { Download, Folder, ScrollText, X } from "lucide-react";
+import { invoke } from "@tauri-apps/api/core";
+import { save as saveDialog } from "@tauri-apps/plugin-dialog";
 import { Sidebar } from "./components/Sidebar";
-import { MessageView } from "./components/MessageView";
-import { Composer } from "./components/Composer";
-import { ModelPicker } from "./components/ModelPicker";
+import { AssistantMessage, UserMessage, useSpeech } from "./components/MessageView";
+import { Composer, type ComposerHandle } from "./components/Composer";
+import { ModelDropdown } from "./components/ModelDropdown";
 import { SettingsDialog } from "./components/SettingsDialog";
 import { ProjectDialog } from "./components/ProjectDialog";
+import { PromptsDialog } from "./components/PromptsDialog";
+import { NotesView } from "./components/NotesView";
 import { OllamaHelp } from "./components/OllamaHelp";
+import { ContextGauge } from "./components/ContextGauge";
+import { PrivacyBadge } from "./components/PrivacyBadge";
 import * as db from "./lib/db";
 import { ollamaCancel, ollamaChat, ollamaGenerate, ollamaModels, ollamaStatus, type ChatMsg } from "./lib/ollama";
 import { appVersion, checkForUpdate, installUpdate, type UpdateState } from "./lib/updater";
-import { DEFAULT_SETTINGS, type Chat, type Message, type ModelInfo, type Project, type Settings } from "./lib/types";
+import {
+  DEFAULT_SETTINGS,
+  type Chat,
+  type Message,
+  type ModelInfo,
+  type Note,
+  type Project,
+  type SavedPrompt,
+  type Settings,
+} from "./lib/types";
 
 interface Draft {
   requestId: string;
   content: string;
   thinking: string;
   model: string;
+  replyTo: string | null;
+  startedAt: number;
 }
+
+interface TranslationDraft {
+  requestId: string;
+  lang: string;
+  text: string;
+}
+
+type AnswerItem = { kind: "answer"; key: string; versions: Message[]; active: Message };
+type Item = { kind: "user"; msg: Message } | AnswerItem;
 
 const SUGGESTIONS = [
   "Explain a concept I'm learning, step by step",
@@ -25,6 +51,60 @@ const SUGGESTIONS = [
   "Brainstorm ideas for a weekend project",
   "Summarize a text I'll paste",
 ];
+
+const emptyMessage = (over: Partial<Message>): Message => ({
+  id: db.uid(),
+  chat_id: "",
+  role: "assistant",
+  content: "",
+  thinking: null,
+  model: null,
+  error: null,
+  tokens_per_sec: null,
+  created_at: Date.now(),
+  prompt_tokens: null,
+  output_tokens: null,
+  ttft_ms: null,
+  total_ms: null,
+  translation: null,
+  translation_lang: null,
+  reply_to: null,
+  active: 1,
+  ...over,
+});
+
+/** Groups answers to the same question so the user can flip between versions. */
+function buildItems(messages: Message[]): Item[] {
+  const items: Item[] = [];
+  const groups = new Map<string, AnswerItem>();
+  for (const m of messages) {
+    if (m.role === "user") items.push({ kind: "user", msg: m });
+    else if (m.role === "assistant") {
+      const key = m.reply_to ?? m.id;
+      let g = groups.get(key);
+      if (!g) {
+        g = { kind: "answer", key, versions: [], active: m };
+        groups.set(key, g);
+        items.push(g);
+      }
+      g.versions.push(m);
+    }
+  }
+  for (const g of groups.values()) g.active = g.versions.find((v) => v.active) ?? g.versions[g.versions.length - 1];
+  return items;
+}
+
+/** The conversation as the model should see it: questions and the chosen answer to each. */
+function historyFrom(items: Item[], uptoUserId?: string): Message[] {
+  const out: Message[] = [];
+  for (const it of items) {
+    if (it.kind === "user") {
+      out.push(it.msg);
+      if (it.msg.id === uptoUserId) break;
+    } else if (!(it.active.error && !it.active.content)) out.push(it.active);
+  }
+  return out;
+}
 
 export default function App() {
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
@@ -35,15 +115,22 @@ export default function App() {
 
   const [projects, setProjects] = useState<Project[]>([]);
   const [chats, setChats] = useState<Chat[]>([]);
+  const [notes, setNotes] = useState<Note[]>([]);
+  const [prompts, setPrompts] = useState<SavedPrompt[]>([]);
+  const [view, setView] = useState<"chat" | "notes">("chat");
   const [activeChatId, setActiveChatId] = useState<string | null>(null);
   const [activeProjectId, setActiveProjectId] = useState<string | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
   const [drafts, setDrafts] = useState<Record<string, Draft>>({});
+  const [translations, setTranslations] = useState<Record<string, TranslationDraft>>({});
   const [pendingModel, setPendingModel] = useState<string>("");
   const [searchHits, setSearchHits] = useState<Set<string> | null>(null);
+  const [summarizing, setSummarizing] = useState(false);
+  const [showSummary, setShowSummary] = useState(false);
 
   const [showSettings, setShowSettings] = useState(false);
   const [projectDialog, setProjectDialog] = useState<{ project: Project | null } | null>(null);
+  const [promptsDialog, setPromptsDialog] = useState<{ initial: { title: string; content: string } | null } | null>(null);
   const [update, setUpdate] = useState<UpdateState>({ kind: "idle" });
   const [bannerDismissed, setBannerDismissed] = useState(false);
 
@@ -51,6 +138,9 @@ export default function App() {
   activeChatRef.current = activeChatId;
   const scrollRef = useRef<HTMLDivElement>(null);
   const stickToBottom = useRef(true);
+  const composerRef = useRef<ComposerHandle>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
+  const { speakingId, speak } = useSpeech();
 
   const activeChat = chats.find((c) => c.id === activeChatId) ?? null;
   const activeProject = projects.find((p) => p.id === (activeChat?.project_id ?? activeProjectId)) ?? null;
@@ -65,9 +155,7 @@ export default function App() {
       } catch {
         setModels([]);
       }
-    } else {
-      setModels([]);
-    }
+    } else setModels([]);
   }, []);
 
   const doCheckUpdate = useCallback(async (silent: boolean) => {
@@ -86,6 +174,8 @@ export default function App() {
       setSettings(s);
       setProjects(await db.listProjects());
       setChats(await db.listChats());
+      setNotes(await db.listNotes());
+      setPrompts(await db.listPrompts());
       setVersion(await appVersion().catch(() => ""));
       setLoaded(true);
       refreshModels(s.ollamaUrl);
@@ -93,14 +183,12 @@ export default function App() {
     })();
   }, [refreshModels, doCheckUpdate]);
 
-  // Re-check Ollama every 15 s while it is offline, so the app recovers by itself.
   useEffect(() => {
     if (ollamaOk !== false) return;
     const t = setInterval(() => refreshModels(settings.ollamaUrl), 15000);
     return () => clearInterval(t);
   }, [ollamaOk, settings.ollamaUrl, refreshModels]);
 
-  // theme
   useEffect(() => {
     const apply = () => {
       const dark =
@@ -114,6 +202,12 @@ export default function App() {
     return () => mq.removeEventListener("change", apply);
   }, [settings.theme]);
 
+  const updateSettings = async (patch: Partial<Settings>) => {
+    const s = { ...settings, ...patch };
+    setSettings(s);
+    await db.saveSettings(s);
+  };
+
   // ---------- model selection ----------
   const fallbackModel = useMemo(() => {
     const names = models.map((m) => m.name);
@@ -122,51 +216,63 @@ export default function App() {
   }, [models, activeProject, settings.defaultModel]);
 
   const currentModel = activeChat?.model || pendingModel || fallbackModel;
+  const currentModelInfo = models.find((m) => m.name === currentModel);
 
   // ---------- messages ----------
+  const reloadMessages = async (chatId: string) => {
+    const m = await db.listMessages(chatId);
+    if (activeChatRef.current === chatId) setMessages(m);
+  };
+
   useEffect(() => {
     if (!activeChatId) {
       setMessages([]);
       return;
     }
-    db.listMessages(activeChatId).then((m) => {
-      if (activeChatRef.current === activeChatId) setMessages(m);
-    });
+    reloadMessages(activeChatId);
     stickToBottom.current = true;
+    setShowSummary(false);
   }, [activeChatId]);
 
+  const items = useMemo(() => buildItems(messages), [messages]);
   const draft = activeChatId ? drafts[activeChatId] : undefined;
+  const busy = !!draft;
 
   useEffect(() => {
     const el = scrollRef.current;
     if (el && stickToBottom.current) el.scrollTop = el.scrollHeight;
-  }, [messages, draft?.content, draft?.thinking]);
+  }, [messages, draft?.content, draft?.thinking, translations]);
 
   const reloadChats = async () => setChats(await db.listChats());
 
-  // ---------- sending ----------
-  const buildSystemPrompt = (project: Project | null) => {
+  // ---------- generating answers ----------
+  const buildSystemPrompt = (chat: Chat | null, project: Project | null) => {
     const parts = [settings.systemPrompt.trim()];
-    parts.push(`Today's date is ${new Date().toLocaleDateString(undefined, { weekday: "long", year: "numeric", month: "long", day: "numeric" })}.`);
+    parts.push(
+      `Today's date is ${new Date().toLocaleDateString(undefined, { weekday: "long", year: "numeric", month: "long", day: "numeric" })}.`,
+    );
     if (project?.instructions.trim()) {
       parts.push(`You are working inside the project "${project.name}". Project instructions:\n${project.instructions.trim()}`);
+    }
+    if (chat?.summary) {
+      parts.push(`This chat continues an earlier conversation. Summary of that conversation:\n${chat.summary}`);
     }
     return parts.filter(Boolean).join("\n\n");
   };
 
   const runAssistant = async (chat: Chat, history: Message[], model: string) => {
     const project = projects.find((p) => p.id === chat.project_id) ?? null;
+    const replyTo = [...history].reverse().find((m) => m.role === "user")?.id ?? null;
     const payload: ChatMsg[] = [
-      { role: "system", content: buildSystemPrompt(project) },
-      ...history
-        .filter((m) => m.role !== "system" && !(m.role === "assistant" && m.error && !m.content))
-        .map((m) => ({ role: m.role, content: m.content }) as ChatMsg),
+      { role: "system", content: buildSystemPrompt(chat, project) },
+      ...history.map((m) => ({ role: m.role, content: m.content }) as ChatMsg),
     ];
     const requestId = db.uid();
     const startedAt = Date.now();
+    let firstAt: number | null = null;
     let content = "";
     let thinking = "";
-    setDrafts((d) => ({ ...d, [chat.id]: { requestId, content: "", thinking: "", model } }));
+    setDrafts((d) => ({ ...d, [chat.id]: { requestId, content: "", thinking: "", model, replyTo, startedAt } }));
 
     let pending = false;
     const flush = () => {
@@ -174,40 +280,37 @@ export default function App() {
       setDrafts((d) => (d[chat.id]?.requestId === requestId ? { ...d, [chat.id]: { ...d[chat.id], content, thinking } } : d));
     };
 
-    const finish = async (opts: { error?: string; tps?: number | null }) => {
-      const msg: Message = {
-        id: db.uid(),
+    const finish = async (stats: Partial<Message>) => {
+      const msg = emptyMessage({
         chat_id: chat.id,
-        role: "assistant",
         content,
         thinking: thinking || null,
         model,
-        error: opts.error ?? null,
-        tokens_per_sec: opts.tps ?? null,
+        reply_to: replyTo,
+        ttft_ms: firstAt ? firstAt - startedAt : null,
+        total_ms: Date.now() - startedAt,
         created_at: Math.max(Date.now(), startedAt + 1),
-      };
-      if (content || opts.error) await db.insertMessage(msg);
+        ...stats,
+      });
+      if (content || msg.error) {
+        await db.insertMessage(msg);
+        if (replyTo) await db.setActiveVersion(chat.id, replyTo, msg.id);
+      }
       setDrafts((d) => {
         const n = { ...d };
         delete n[chat.id];
         return n;
       });
-      if (activeChatRef.current === chat.id) setMessages(await db.listMessages(chat.id));
+      await reloadMessages(chat.id);
       await reloadChats();
     };
 
     await new Promise<void>((resolve) => {
       ollamaChat(
-        {
-          requestId,
-          baseUrl: settings.ollamaUrl,
-          model,
-          messages: payload,
-          temperature: settings.temperature,
-          numCtx: settings.numCtx,
-        },
+        { requestId, baseUrl: settings.ollamaUrl, model, messages: payload, temperature: settings.temperature, numCtx: settings.numCtx },
         async (ev) => {
           if (ev.type === "token" || ev.type === "thinking") {
+            firstAt ??= Date.now();
             if (ev.type === "token") content += ev.text;
             else thinking += ev.text;
             if (!pending) {
@@ -215,8 +318,11 @@ export default function App() {
               requestAnimationFrame(flush);
             }
           } else if (ev.type === "done") {
-            const tps = ev.evalCount && ev.evalDurationNs ? ev.evalCount / (ev.evalDurationNs / 1e9) : null;
-            await finish({ tps });
+            await finish({
+              prompt_tokens: ev.promptTokens,
+              output_tokens: ev.outputTokens,
+              tokens_per_sec: ev.outputTokens && ev.evalDurationNs ? ev.outputTokens / (ev.evalDurationNs / 1e9) : null,
+            });
             resolve();
           } else if (ev.type === "cancelled") {
             await finish({});
@@ -261,8 +367,8 @@ export default function App() {
     }
   };
 
-  const send = async (text: string) => {
-    if (!currentModel) return;
+  const send = async (text: string, baseHistory?: Message[]) => {
+    if (!currentModel || busy) return;
     let chat = activeChat;
     const isNew = !chat;
     if (!chat) {
@@ -274,44 +380,161 @@ export default function App() {
     } else if (chat.model !== currentModel) {
       await db.updateChat({ id: chat.id, model: currentModel });
     }
-    const userMsg: Message = {
-      id: db.uid(),
-      chat_id: chat.id,
-      role: "user",
-      content: text,
-      thinking: null,
-      model: null,
-      error: null,
-      tokens_per_sec: null,
-      created_at: Date.now(),
-    };
+    const userMsg = emptyMessage({ chat_id: chat.id, role: "user", content: text });
     await db.insertMessage(userMsg);
-    const history = isNew ? [userMsg] : [...messages, userMsg];
-    setMessages(history);
+    const history = [...(isNew ? [] : (baseHistory ?? historyFrom(items))), userMsg];
+    setMessages((m) => (isNew ? [userMsg] : [...m, userMsg]));
     stickToBottom.current = true;
     const needsTitle = isNew || chat.title === "New chat";
     await runAssistant(chat, history, currentModel);
     if (needsTitle) autoTitle(chat, text, currentModel);
   };
 
-  const regenerate = async () => {
-    if (!activeChat || draft) return;
-    const lastAssistant = [...messages].reverse().find((m) => m.role === "assistant");
-    if (!lastAssistant) return;
-    await db.deleteMessagesFrom(activeChat.id, lastAssistant.created_at);
-    const history = messages.filter((m) => m.created_at < lastAssistant.created_at);
-    setMessages(history);
-    await runAssistant(activeChat, history, currentModel);
+  /** New version of an answer, with the same or another model. */
+  const answerAgain = async (group: AnswerItem, model: string) => {
+    if (!activeChat || busy) return;
+    const replyTo = group.active.reply_to;
+    const history = replyTo ? historyFrom(items, replyTo) : historyFrom(items.slice(0, items.indexOf(group)));
+    await runAssistant(activeChat, history, model);
+  };
+
+  const editUserMessage = async (msg: Message, text: string) => {
+    if (!activeChat || busy) return;
+    const before = historyFrom(items.slice(0, items.findIndex((i) => i.kind === "user" && i.msg.id === msg.id)));
+    await db.deleteMessagesFrom(activeChat.id, msg.created_at);
+    setMessages((m) => m.filter((x) => x.created_at < msg.created_at));
+    await send(text, before);
+  };
+
+  const deleteUserMessage = async (msg: Message) => {
+    if (!activeChat) return;
+    await db.deleteMessage(msg.id);
+    for (const m of messages.filter((x) => x.reply_to === msg.id)) await db.deleteMessage(m.id);
+    await reloadMessages(activeChat.id);
+  };
+
+  const deleteAnswer = async (group: AnswerItem) => {
+    if (!activeChat) return;
+    await db.deleteMessage(group.active.id);
+    const rest = group.versions.filter((v) => v.id !== group.active.id);
+    if (rest.length && group.active.reply_to) await db.setActiveVersion(activeChat.id, group.active.reply_to, rest[rest.length - 1].id);
+    await reloadMessages(activeChat.id);
+  };
+
+  const translate = async (msg: Message, lang: string) => {
+    if (translations[msg.id]) return;
+    updateSettings({ translateLang: lang });
+    const requestId = db.uid();
+    let text = "";
+    setTranslations((t) => ({ ...t, [msg.id]: { requestId, lang, text: "" } }));
+    const done = async (save: boolean) => {
+      if (save && text.trim()) await db.setTranslation(msg.id, text.trim(), lang);
+      setTranslations((t) => {
+        const n = { ...t };
+        delete n[msg.id];
+        return n;
+      });
+      await reloadMessages(msg.chat_id);
+    };
+    const model = models.some((m) => m.name === msg.model) ? msg.model! : currentModel;
+    await ollamaChat(
+      {
+        requestId,
+        baseUrl: settings.ollamaUrl,
+        model,
+        temperature: 0.2,
+        numCtx: settings.numCtx,
+        messages: [
+          {
+            role: "system",
+            content: `You are a professional translator. Translate the user's text into ${lang}. Keep the Markdown formatting, code blocks and names unchanged. Reply with the translation only, without any introduction.`,
+          },
+          { role: "user", content: msg.content },
+        ],
+      },
+      async (ev) => {
+        if (ev.type === "token") {
+          text += ev.text;
+          setTranslations((t) => (t[msg.id]?.requestId === requestId ? { ...t, [msg.id]: { ...t[msg.id], text } } : t));
+        } else if (ev.type === "done" || ev.type === "cancelled") await done(true);
+        else if (ev.type === "error") await done(false);
+      },
+    ).catch(() => done(false));
+  };
+
+  const saveToNotes = async (msg: Message) => {
+    const firstLine = msg.content.replace(/[#*_`>]/g, "").trim().split("\n")[0] ?? "";
+    const title = activeChat && activeChat.title !== "New chat" ? activeChat.title : firstLine.slice(0, 60) || "Saved answer";
+    await db.saveNote({ id: db.uid(), title, content: msg.content, source_chat_id: msg.chat_id });
+    setNotes(await db.listNotes());
+  };
+
+  const exportChat = async () => {
+    if (!activeChat) return;
+    const lines = [`# ${activeChat.title}`, "", `_Exported from CamelAi on ${new Date().toLocaleString()}_`, ""];
+    for (const m of historyFrom(items)) {
+      lines.push(m.role === "user" ? "## You" : `## CamelAi${m.model ? ` (${m.model})` : ""}`, "", m.content, "");
+    }
+    const safe = activeChat.title.replace(/[\\/:*?"<>|]/g, "").slice(0, 80) || "chat";
+    const path = await saveDialog({
+      defaultPath: `${safe}.md`,
+      filters: [
+        { name: "Markdown", extensions: ["md"] },
+        { name: "Text", extensions: ["txt"] },
+      ],
+    });
+    if (path) await invoke("write_text_file", { path, contents: lines.join("\n") });
   };
 
   const stop = () => {
     if (draft) ollamaCancel(draft.requestId);
   };
 
+  // ---------- context gauge ----------
+  const contextMax = Math.min(settings.numCtx, currentModelInfo?.context_length ?? settings.numCtx);
+  const contextUsed = useMemo(() => {
+    const answers = items.filter((i): i is AnswerItem => i.kind === "answer");
+    const last = answers[answers.length - 1]?.active;
+    if (last?.prompt_tokens) return last.prompt_tokens + (last.output_tokens ?? 0);
+    // rough estimate when Ollama gave no numbers: about 4 characters per token
+    return Math.round(messages.reduce((n, m) => n + m.content.length, 0) / 4);
+  }, [items, messages]);
+
+  const summarizeAndContinue = async () => {
+    if (!activeChat || summarizing) return;
+    setSummarizing(true);
+    try {
+      const transcript = historyFrom(items)
+        .map((m) => `${m.role === "user" ? "User" : "Assistant"}: ${m.content}`)
+        .join("\n\n");
+      const summary = await ollamaGenerate(settings.ollamaUrl, currentModel, [
+        {
+          role: "system",
+          content:
+            "Summarize the conversation below so it can be continued in a new chat. Keep every important fact, decision, name, number and open question. Use short bullet points. Write in the conversation's language.",
+        },
+        { role: "user", content: transcript.slice(-60000) },
+      ]);
+      const chat = await db.createChat(activeChat.project_id, currentModel);
+      await db.updateChat({
+        id: chat.id,
+        title: `${activeChat.title} (continued)`,
+        summary: summary.replace(/<think>[\s\S]*?<\/think>/g, "").trim(),
+      });
+      await reloadChats();
+      setActiveChatId(chat.id);
+      setShowSummary(true);
+    } finally {
+      setSummarizing(false);
+    }
+  };
+
   // ---------- chat / project actions ----------
   const newChat = () => {
+    setView("chat");
     setActiveChatId(null);
     setPendingModel("");
+    setTimeout(() => composerRef.current?.focus(), 0);
   };
 
   const onSearch = async (q: string) => {
@@ -323,18 +546,53 @@ export default function App() {
     if (update.kind !== "available") return;
     try {
       setUpdate({ kind: "downloading", percent: null });
-      await installUpdate(update.update, (percent) =>
-        setUpdate(percent === 100 ? { kind: "installing" } : { kind: "downloading", percent }),
-      );
+      await installUpdate(update.update, (percent) => setUpdate(percent === 100 ? { kind: "installing" } : { kind: "downloading", percent }));
     } catch (e) {
       setUpdate({ kind: "error", message: String(e) });
     }
   };
 
+  // ---------- keyboard shortcuts ----------
+  const modalOpen = showSettings || !!projectDialog || !!promptsDialog;
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const mod = e.ctrlKey || e.metaKey;
+      if (mod && e.key.toLowerCase() === "n") {
+        e.preventDefault();
+        newChat();
+      } else if (mod && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        searchRef.current?.focus();
+        searchRef.current?.select();
+      } else if (mod && e.key === ",") {
+        e.preventDefault();
+        setShowSettings(true);
+      } else if (e.key === "Escape" && !modalOpen && draft) {
+        stop();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
+
   if (!loaded) return <div className="h-full bg-zinc-900" />;
 
-  const showList = messages.length > 0 || draft;
-  const streaming = !!draft;
+  const showList = items.length > 0 || draft;
+  let draftShown = false;
+  const renderDraft = (d: Draft) => {
+    draftShown = true;
+    return (
+      <AssistantMessage
+        key="draft"
+        streaming
+        busy
+        speaking={false}
+        models={models}
+        translateLang={settings.translateLang}
+        msg={emptyMessage({ content: d.content, thinking: d.thinking, model: d.model })}
+      />
+    );
+  };
 
   return (
     <div className="flex h-full">
@@ -346,8 +604,12 @@ export default function App() {
         searchHits={searchHits}
         onSearch={onSearch}
         onNewChat={newChat}
-        onSelectChat={(c) => setActiveChatId(c.id)}
+        onSelectChat={(c) => {
+          setView("chat");
+          setActiveChatId(c.id);
+        }}
         onSelectProject={(p) => {
+          setView("chat");
           setActiveProjectId(p?.id ?? null);
           setActiveChatId(null);
         }}
@@ -370,6 +632,10 @@ export default function App() {
         onOpenSettings={() => setShowSettings(true)}
         version={version}
         updateDot={update.kind === "available"}
+        view={view}
+        onOpenNotes={() => setView("notes")}
+        notesCount={notes.length}
+        searchRef={searchRef}
       />
 
       <main className="flex min-w-0 flex-1 flex-col">
@@ -393,90 +659,194 @@ export default function App() {
           </div>
         )}
 
-        <header className="flex h-12 shrink-0 items-center gap-2 border-b border-zinc-200 px-3 dark:border-zinc-800">
-          <ModelPicker
-            models={models}
-            value={currentModel}
-            onChange={async (m) => {
-              if (activeChat) {
-                await db.updateChat({ id: activeChat.id, model: m });
-                reloadChats();
-              } else setPendingModel(m);
-            }}
-          />
-          {activeProject && (
-            <span className="flex items-center gap-1.5 rounded-md bg-zinc-100 px-2 py-1 text-xs text-zinc-500 dark:bg-zinc-800">
-              <Folder size={12} /> {activeProject.name}
-            </span>
-          )}
-          <div className="flex-1" />
-          <span className="truncate text-sm text-zinc-500">{activeChat?.title}</span>
-        </header>
+        {view === "notes" ? (
+          <>
+            <header className="flex h-12 shrink-0 items-center gap-2 border-b border-zinc-200 px-4 dark:border-zinc-800">
+              <span className="text-[17px] font-semibold">Notes</span>
+              <span className="text-sm text-zinc-500">Answers you saved, and your own notes</span>
+              <div className="flex-1" />
+              <PrivacyBadge ollamaUrl={settings.ollamaUrl} />
+            </header>
+            <NotesView
+              notes={notes}
+              onSave={async (n) => {
+                const id = n.id ?? db.uid();
+                const existing = notes.find((x) => x.id === id);
+                await db.saveNote({ id, title: n.title, content: n.content, source_chat_id: n.source_chat_id, created_at: existing?.created_at });
+                setNotes(await db.listNotes());
+                return id;
+              }}
+              onDelete={async (id) => {
+                await db.deleteNote(id);
+                setNotes(await db.listNotes());
+              }}
+              onOpenChat={(id) => {
+                if (chats.some((c) => c.id === id)) {
+                  setView("chat");
+                  setActiveChatId(id);
+                }
+              }}
+            />
+          </>
+        ) : (
+          <>
+            <header className="flex h-12 shrink-0 items-center gap-2 border-b border-zinc-200 px-3 dark:border-zinc-800">
+              <ModelDropdown
+                models={models}
+                value={currentModel}
+                defaultModel={settings.defaultModel}
+                onSetDefault={(m) => updateSettings({ defaultModel: m })}
+                onChange={async (m) => {
+                  if (activeChat) {
+                    await db.updateChat({ id: activeChat.id, model: m });
+                    reloadChats();
+                  } else setPendingModel(m);
+                }}
+              />
+              {activeProject && (
+                <span className="flex items-center gap-1.5 rounded-md bg-zinc-100 px-2 py-1 text-xs text-zinc-500 dark:bg-zinc-800">
+                  <Folder size={12} /> {activeProject.name}
+                </span>
+              )}
+              <div className="flex-1" />
+              <span className="max-w-[40%] truncate text-sm text-zinc-500">{activeChat?.title}</span>
+              <PrivacyBadge ollamaUrl={settings.ollamaUrl} />
+            </header>
 
-        <div
-          ref={scrollRef}
-          className="flex-1 overflow-y-auto"
-          onScroll={(e) => {
-            const el = e.currentTarget;
-            stickToBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
-          }}
-        >
-          {ollamaOk === false && <OllamaHelp reason="offline" onRetry={() => refreshModels(settings.ollamaUrl)} />}
-          {ollamaOk && models.length === 0 && <OllamaHelp reason="no-models" onRetry={() => refreshModels(settings.ollamaUrl)} />}
+            <div
+              ref={scrollRef}
+              className="flex-1 overflow-y-auto"
+              onScroll={(e) => {
+                const el = e.currentTarget;
+                stickToBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+              }}
+            >
+              {ollamaOk === false && <OllamaHelp reason="offline" onRetry={() => refreshModels(settings.ollamaUrl)} />}
+              {ollamaOk && models.length === 0 && <OllamaHelp reason="no-models" onRetry={() => refreshModels(settings.ollamaUrl)} />}
 
-          {showList ? (
-            <div className="mx-auto max-w-3xl space-y-6 px-4 py-6">
-              {messages.map((m, i) => (
-                <MessageView
-                  key={m.id}
-                  msg={m}
-                  isLast={!draft && i === messages.length - 1}
-                  onRegenerate={regenerate}
-                />
-              ))}
-              {draft && (
-                <MessageView
-                  streaming
-                  msg={{ role: "assistant", content: draft.content, thinking: draft.thinking, error: null, model: draft.model, tokens_per_sec: null }}
-                />
+              {activeChat?.summary && (
+                <div className="mx-auto mt-4 max-w-3xl px-4">
+                  <button
+                    onClick={() => setShowSummary((s) => !s)}
+                    className="flex w-full items-center gap-2 rounded-xl border border-zinc-200 px-4 py-2 text-left text-sm text-zinc-500 hover:text-zinc-300 dark:border-zinc-800"
+                  >
+                    <ScrollText size={15} /> Continued from an earlier chat. The AI has its summary.
+                    <span className="ml-auto text-xs">{showSummary ? "Hide" : "Show"}</span>
+                  </button>
+                  {showSummary && (
+                    <div className="mt-2 whitespace-pre-wrap rounded-xl bg-zinc-100 p-4 text-sm dark:bg-zinc-800/60">{activeChat.summary}</div>
+                  )}
+                </div>
+              )}
+
+              {showList ? (
+                <div className="mx-auto max-w-3xl space-y-6 px-4 py-6">
+                  {items.map((it) => {
+                    if (it.kind === "user") {
+                      return (
+                        <UserMessage
+                          key={it.msg.id}
+                          msg={it.msg}
+                          disabled={busy}
+                          onEdit={(t) => editUserMessage(it.msg, t)}
+                          onDelete={() => deleteUserMessage(it.msg)}
+                          onSavePrompt={() =>
+                            setPromptsDialog({ initial: { title: it.msg.content.split("\n")[0].slice(0, 40), content: it.msg.content } })
+                          }
+                        />
+                      );
+                    }
+                    if (draft && draft.replyTo && it.active.reply_to === draft.replyTo) return renderDraft(draft);
+                    const idx = it.versions.indexOf(it.active);
+                    const m = it.active;
+                    return (
+                      <AssistantMessage
+                        key={it.key}
+                        msg={m}
+                        busy={busy}
+                        speaking={speakingId === m.id}
+                        models={models}
+                        translateLang={settings.translateLang}
+                        translationDraft={translations[m.id] ? { lang: translations[m.id].lang, text: translations[m.id].text } : null}
+                        versions={{
+                          index: idx,
+                          count: it.versions.length,
+                          onPrev: async () => {
+                            if (m.reply_to) await db.setActiveVersion(m.chat_id, m.reply_to, it.versions[idx - 1].id);
+                            reloadMessages(m.chat_id);
+                          },
+                          onNext: async () => {
+                            if (m.reply_to) await db.setActiveVersion(m.chat_id, m.reply_to, it.versions[idx + 1].id);
+                            reloadMessages(m.chat_id);
+                          },
+                        }}
+                        actions={{
+                          onRegenerate: () => answerAgain(it, m.model && models.some((x) => x.name === m.model) ? m.model : currentModel),
+                          onAnswerWith: (model) => answerAgain(it, model),
+                          onTranslate: (lang) => translate(m, lang),
+                          onClearTranslation: async () => {
+                            await db.setTranslation(m.id, null, null);
+                            reloadMessages(m.chat_id);
+                          },
+                          onSaveNote: () => saveToNotes(m),
+                          onDelete: () => deleteAnswer(it),
+                          onExportChat: exportChat,
+                          onSpeak: () => speak(m.id, m.content),
+                        }}
+                      />
+                    );
+                  })}
+                  {draft && !draftShown && renderDraft(draft)}
+                </div>
+              ) : (
+                ollamaOk !== false &&
+                !activeChat?.summary && (
+                  <div className="mx-auto flex h-full max-w-2xl flex-col items-center justify-center px-6 text-center">
+                    <img src="/logo.svg" alt="" className="mb-4 h-16 w-16 opacity-90" />
+                    <h1 className="mb-1 text-2xl font-semibold">{activeProject ? activeProject.name : "How can I help you today?"}</h1>
+                    <p className="mb-6 text-sm text-zinc-500">
+                      {activeProject ? "New chats here follow this project's instructions." : "Private AI that runs entirely on your computer."}
+                    </p>
+                    <div className="grid w-full grid-cols-2 gap-2">
+                      {SUGGESTIONS.map((s) => (
+                        <button
+                          key={s}
+                          disabled={!currentModel}
+                          onClick={() => send(s)}
+                          className="rounded-xl border border-zinc-200 px-4 py-3 text-left text-sm text-zinc-600 hover:bg-zinc-100 disabled:opacity-40 dark:border-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-800"
+                        >
+                          {s}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )
               )}
             </div>
-          ) : (
-            ollamaOk !== false && (
-              <div className="mx-auto flex h-full max-w-2xl flex-col items-center justify-center px-6 text-center">
-                <img src="/logo.svg" alt="" className="mb-4 h-16 w-16 opacity-90" />
-                <h1 className="mb-1 text-2xl font-semibold">
-                  {activeProject ? activeProject.name : "How can I help you today?"}
-                </h1>
-                <p className="mb-6 text-sm text-zinc-500">
-                  {activeProject
-                    ? "New chats here follow this project's instructions."
-                    : "Private AI that runs entirely on your computer."}
-                </p>
-                <div className="grid w-full grid-cols-2 gap-2">
-                  {SUGGESTIONS.map((s) => (
-                    <button
-                      key={s}
-                      disabled={!currentModel}
-                      onClick={() => send(s)}
-                      className="rounded-xl border border-zinc-200 px-4 py-3 text-left text-sm text-zinc-600 hover:bg-zinc-100 disabled:opacity-40 dark:border-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-800"
-                    >
-                      {s}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )
-          )}
-        </div>
 
-        <Composer
-          onSend={send}
-          onStop={stop}
-          streaming={streaming}
-          disabled={!currentModel}
-          placeholder={currentModel ? `Message ${currentModel}…` : "Install a model in Ollama to start chatting"}
-        />
+            <Composer
+              ref={composerRef}
+              onSend={(t) => send(t)}
+              onStop={stop}
+              streaming={busy}
+              disabled={!currentModel}
+              prompts={prompts}
+              onManagePrompts={() => setPromptsDialog({ initial: null })}
+              placeholder={currentModel ? `Message ${currentModel}…` : "Install a model in Ollama to start chatting"}
+              gauge={
+                activeChat && contextUsed > 0 ? (
+                  <ContextGauge
+                    used={contextUsed}
+                    max={contextMax}
+                    model={currentModel}
+                    busy={summarizing || busy}
+                    onSummarize={summarizeAndContinue}
+                  />
+                ) : null
+              }
+            />
+          </>
+        )}
       </main>
 
       {showSettings && (
@@ -519,9 +889,26 @@ export default function App() {
               const p = await db.createProject(v.name, v.instructions, v.model);
               setActiveProjectId(p.id);
               setActiveChatId(null);
+              setView("chat");
             }
             setProjects(await db.listProjects());
             setProjectDialog(null);
+          }}
+        />
+      )}
+
+      {promptsDialog && (
+        <PromptsDialog
+          prompts={prompts}
+          initial={promptsDialog.initial}
+          onClose={() => setPromptsDialog(null)}
+          onSave={async (p) => {
+            await db.savePrompt({ id: p.id ?? db.uid(), title: p.title, content: p.content });
+            setPrompts(await db.listPrompts());
+          }}
+          onDelete={async (id) => {
+            await db.deletePrompt(id);
+            setPrompts(await db.listPrompts());
           }}
         />
       )}

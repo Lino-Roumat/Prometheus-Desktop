@@ -1,5 +1,5 @@
 import Database from "@tauri-apps/plugin-sql";
-import type { Chat, Message, Project, Settings } from "./types";
+import type { Chat, Message, Note, Project, SavedPrompt, Settings } from "./types";
 import { DEFAULT_SETTINGS } from "./types";
 
 let dbPromise: Promise<Database> | null = null;
@@ -76,10 +76,11 @@ export async function createChat(projectId: string | null, model: string | null)
     pinned: 0,
     created_at: now(),
     updated_at: now(),
+    summary: null,
   };
   await (await db()).execute(
-    "INSERT INTO chats (id, project_id, title, model, pinned, created_at, updated_at) VALUES ($1,$2,$3,$4,$5,$6,$7)",
-    [c.id, c.project_id, c.title, c.model, c.pinned, c.created_at, c.updated_at],
+    "INSERT INTO chats (id, project_id, title, model, pinned, created_at, updated_at, summary) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)",
+    [c.id, c.project_id, c.title, c.model, c.pinned, c.created_at, c.updated_at, c.summary],
   );
   return c;
 }
@@ -87,7 +88,7 @@ export async function createChat(projectId: string | null, model: string | null)
 export async function updateChat(c: Pick<Chat, "id"> & Partial<Chat>) {
   const fields: string[] = [];
   const values: unknown[] = [];
-  for (const k of ["title", "model", "pinned", "project_id"] as const) {
+  for (const k of ["title", "model", "pinned", "project_id", "summary"] as const) {
     if (k in c) {
       values.push(c[k]);
       fields.push(`${k} = $${values.length}`);
@@ -119,14 +120,70 @@ export async function listMessages(chatId: string): Promise<Message[]> {
   return (await db()).select<Message[]>("SELECT * FROM messages WHERE chat_id = $1 ORDER BY created_at, rowid", [chatId]);
 }
 
+const MSG_COLS = [
+  "id", "chat_id", "role", "content", "thinking", "model", "error", "tokens_per_sec", "created_at",
+  "prompt_tokens", "output_tokens", "ttft_ms", "total_ms", "translation", "translation_lang", "reply_to", "active",
+] as const;
+
 export async function insertMessage(m: Message) {
-  await (await db()).execute(
-    "INSERT INTO messages (id, chat_id, role, content, thinking, model, error, tokens_per_sec, created_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)",
-    [m.id, m.chat_id, m.role, m.content, m.thinking, m.model, m.error, m.tokens_per_sec, m.created_at],
+  const d = await db();
+  await d.execute(
+    `INSERT INTO messages (${MSG_COLS.join(",")}) VALUES (${MSG_COLS.map((_, i) => "$" + (i + 1)).join(",")})`,
+    MSG_COLS.map((k) => m[k] ?? null),
   );
-  await (await db()).execute("UPDATE chats SET updated_at = $1 WHERE id = $2", [now(), m.chat_id]);
+  await d.execute("UPDATE chats SET updated_at = $1 WHERE id = $2", [now(), m.chat_id]);
+}
+
+/** Makes one answer version the visible one among the answers to the same question. */
+export async function setActiveVersion(chatId: string, replyTo: string, messageId: string) {
+  const d = await db();
+  await d.execute("UPDATE messages SET active = 0 WHERE chat_id = $1 AND reply_to = $2", [chatId, replyTo]);
+  await d.execute("UPDATE messages SET active = 1 WHERE id = $1", [messageId]);
+}
+
+export async function setTranslation(id: string, translation: string | null, lang: string | null) {
+  await (await db()).execute("UPDATE messages SET translation = $1, translation_lang = $2 WHERE id = $3", [translation, lang, id]);
+}
+
+export async function deleteMessage(id: string) {
+  await (await db()).execute("DELETE FROM messages WHERE id = $1", [id]);
 }
 
 export async function deleteMessagesFrom(chatId: string, createdAt: number) {
   await (await db()).execute("DELETE FROM messages WHERE chat_id = $1 AND created_at >= $2", [chatId, createdAt]);
+}
+
+// ---------- notes ----------
+export async function listNotes(): Promise<Note[]> {
+  return (await db()).select<Note[]>("SELECT * FROM notes ORDER BY updated_at DESC");
+}
+
+export async function saveNote(n: Omit<Note, "created_at" | "updated_at"> & { created_at?: number }) {
+  const t = now();
+  await (await db()).execute(
+    `INSERT INTO notes (id, title, content, source_chat_id, created_at, updated_at) VALUES ($1,$2,$3,$4,$5,$6)
+     ON CONFLICT(id) DO UPDATE SET title = excluded.title, content = excluded.content, updated_at = excluded.updated_at`,
+    [n.id, n.title, n.content, n.source_chat_id, n.created_at ?? t, t],
+  );
+}
+
+export async function deleteNote(id: string) {
+  await (await db()).execute("DELETE FROM notes WHERE id = $1", [id]);
+}
+
+// ---------- saved prompts ----------
+export async function listPrompts(): Promise<SavedPrompt[]> {
+  return (await db()).select<SavedPrompt[]>("SELECT * FROM prompts ORDER BY title COLLATE NOCASE");
+}
+
+export async function savePrompt(p: Omit<SavedPrompt, "created_at">) {
+  await (await db()).execute(
+    `INSERT INTO prompts (id, title, content, created_at) VALUES ($1,$2,$3,$4)
+     ON CONFLICT(id) DO UPDATE SET title = excluded.title, content = excluded.content`,
+    [p.id, p.title, p.content, now()],
+  );
+}
+
+export async function deletePrompt(id: string) {
+  await (await db()).execute("DELETE FROM prompts WHERE id = $1", [id]);
 }

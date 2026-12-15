@@ -9,7 +9,7 @@ A private desktop app for chatting with your local AI models (via [Ollama](https
    - If Windows shows "Windows protected your PC", click **More info**, then **Run anyway**.
 3. Updates: CamelAi checks for new versions when it starts. Click **Update now** and it installs and restarts by itself.
 
-## Features (v0.1)
+## Features
 
 - Streaming chat with any Ollama model, with a model picker per chat
 - Chat history with search, rename, pin and delete
@@ -17,6 +17,10 @@ A private desktop app for chatting with your local AI models (via [Ollama](https
 - Markdown, code blocks with copy, tables, and "thinking" display for reasoning models
 - Settings for system prompt, creativity, context length and theme
 - One-click automatic updates
+- Action bar under every answer: copy, read aloud, regenerate, answer with another model, translate, save to Notes, delete, export
+- Usage details (tokens, speed, time to first word) and a context gauge with summarize-and-continue
+- Edit and resend messages, flip between answer versions
+- Saved prompts with /, Notes, keyboard shortcuts (Ctrl+N, Ctrl+K, Esc)
 
 ## Roadmap
 

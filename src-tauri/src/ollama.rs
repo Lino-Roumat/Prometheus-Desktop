@@ -58,6 +58,9 @@ pub struct ModelInfo {
     size: u64,
     parameter_size: Option<String>,
     family: Option<String>,
+    quantization: Option<String>,
+    capabilities: Vec<String>,
+    context_length: Option<u64>,
 }
 
 #[tauri::command]
@@ -83,7 +86,37 @@ pub async fn ollama_models(base_url: String) -> Result<Vec<ModelInfo>, String> {
                     .and_then(|x| x.as_str())
                     .map(String::from),
                 family: details.and_then(|d| d.get("family")).and_then(|x| x.as_str()).map(String::from),
+                quantization: details
+                    .and_then(|d| d.get("quantization_level"))
+                    .and_then(|x| x.as_str())
+                    .map(String::from),
+                capabilities: vec![],
+                context_length: None,
             });
+        }
+    }
+    // Ask Ollama what each model can do (vision, thinking, tools) and its max context.
+    let base_url = base(&base_url);
+    let shows = futures_util::future::join_all(out.iter().map(|m| {
+        let c = c.clone();
+        let url = format!("{base_url}/api/show");
+        let name = m.name.clone();
+        async move {
+            let r = c.post(url).json(&serde_json::json!({ "model": name })).send().await.ok()?;
+            r.json::<serde_json::Value>().await.ok()
+        }
+    }))
+    .await;
+    for (m, show) in out.iter_mut().zip(shows) {
+        let Some(show) = show else { continue };
+        if let Some(caps) = show.get("capabilities").and_then(|c| c.as_array()) {
+            m.capabilities = caps.iter().filter_map(|x| x.as_str().map(String::from)).collect();
+        }
+        if let Some(info) = show.get("model_info").and_then(|i| i.as_object()) {
+            m.context_length = info
+                .iter()
+                .find(|(k, _)| k.ends_with(".context_length"))
+                .and_then(|(_, v)| v.as_u64());
         }
     }
     out.sort_by(|a, b| a.name.cmp(&b.name));
@@ -107,11 +140,18 @@ pub struct ChatRequest {
 }
 
 #[derive(Serialize, Clone)]
-#[serde(tag = "type", rename_all = "camelCase")]
+#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum StreamEvent {
     Token { text: String },
     Thinking { text: String },
-    Done { eval_count: Option<u64>, eval_duration_ns: Option<u64> },
+    Done {
+        prompt_tokens: Option<u64>,
+        output_tokens: Option<u64>,
+        eval_duration_ns: Option<u64>,
+        prompt_eval_duration_ns: Option<u64>,
+        load_duration_ns: Option<u64>,
+        total_duration_ns: Option<u64>,
+    },
     Cancelled,
     Error { message: String },
 }
@@ -198,9 +238,14 @@ async fn run_chat(req: &ChatRequest, on_event: &Channel<StreamEvent>, cancel: &A
                 }
             }
             if v.get("done").and_then(|d| d.as_bool()) == Some(true) {
+                let n = |k: &str| v.get(k).and_then(|x| x.as_u64());
                 let _ = on_event.send(StreamEvent::Done {
-                    eval_count: v.get("eval_count").and_then(|x| x.as_u64()),
-                    eval_duration_ns: v.get("eval_duration").and_then(|x| x.as_u64()),
+                    prompt_tokens: n("prompt_eval_count"),
+                    output_tokens: n("eval_count"),
+                    eval_duration_ns: n("eval_duration"),
+                    prompt_eval_duration_ns: n("prompt_eval_duration"),
+                    load_duration_ns: n("load_duration"),
+                    total_duration_ns: n("total_duration"),
                 });
                 return Ok(());
             }
@@ -209,7 +254,14 @@ async fn run_chat(req: &ChatRequest, on_event: &Channel<StreamEvent>, cancel: &A
     if cancel.load(Ordering::Relaxed) {
         let _ = on_event.send(StreamEvent::Cancelled);
     } else {
-        let _ = on_event.send(StreamEvent::Done { eval_count: None, eval_duration_ns: None });
+        let _ = on_event.send(StreamEvent::Done {
+            prompt_tokens: None,
+            output_tokens: None,
+            eval_duration_ns: None,
+            prompt_eval_duration_ns: None,
+            load_duration_ns: None,
+            total_duration_ns: None,
+        });
     }
     Ok(())
 }
@@ -258,4 +310,10 @@ async fn post_json(c: &reqwest::Client, base_url: &str, body: &serde_json::Value
         .json()
         .await
         .map_err(|e| e.to_string())
+}
+
+/// Writes a text file chosen by the user in a Save dialog (chat export).
+#[tauri::command]
+pub fn write_text_file(path: String, contents: String) -> Result<(), String> {
+    std::fs::write(path, contents).map_err(|e| e.to_string())
 }

@@ -4,7 +4,15 @@ import type { ModelInfo } from "./types";
 export type StreamEvent =
   | { type: "token"; text: string }
   | { type: "thinking"; text: string }
-  | { type: "done"; evalCount: number | null; evalDurationNs: number | null }
+  | {
+      type: "done";
+      promptTokens: number | null;
+      outputTokens: number | null;
+      evalDurationNs: number | null;
+      promptEvalDurationNs: number | null;
+      loadDurationNs: number | null;
+      totalDurationNs: number | null;
+    }
   | { type: "cancelled" }
   | { type: "error"; message: string };
 
@@ -46,4 +54,17 @@ export function formatSize(bytes: number) {
   if (!bytes) return "";
   const gb = bytes / 1e9;
   return gb >= 1 ? `${gb.toFixed(1)} GB` : `${(bytes / 1e6).toFixed(0)} MB`;
+}
+
+export function formatTokens(n: number | null | undefined) {
+  if (n == null) return "–";
+  if (n >= 1000) return `${(n / 1000).toFixed(n >= 10000 ? 0 : 1)}K`;
+  return String(n);
+}
+
+export function formatMs(ms: number | null | undefined) {
+  if (ms == null) return "–";
+  if (ms < 1000) return `${Math.round(ms)} ms`;
+  if (ms < 60000) return `${(ms / 1000).toFixed(1)} s`;
+  return `${Math.floor(ms / 60000)}m ${Math.round((ms % 60000) / 1000)}s`;
 }

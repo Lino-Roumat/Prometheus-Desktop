@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, type RefObject } from "react";
 import {
   ChevronDown,
   ChevronRight,
@@ -6,6 +6,7 @@ import {
   FolderPlus,
   MessageSquare,
   MoreHorizontal,
+  NotebookPen,
   Pencil,
   Pin,
   PinOff,
@@ -153,6 +154,10 @@ export function Sidebar(props: {
   onOpenSettings: () => void;
   version: string;
   updateDot: boolean;
+  view: "chat" | "notes";
+  onOpenNotes: () => void;
+  notesCount: number;
+  searchRef: RefObject<HTMLInputElement | null>;
 }) {
   const [q, setQ] = useState("");
   const [projectsOpen, setProjectsOpen] = useState(true);
@@ -179,19 +184,34 @@ export function Sidebar(props: {
           className="flex w-full items-center gap-2 rounded-lg border border-zinc-300 px-3 py-2 text-sm font-medium hover:bg-zinc-200/70 dark:border-zinc-700 dark:hover:bg-zinc-800"
         >
           <Plus size={16} /> New chat{activeProject ? ` in ${activeProject.name}` : ""}
+          <span className="ml-auto text-xs font-normal text-zinc-500">Ctrl+N</span>
         </button>
         <div className="mt-2 flex items-center gap-2 rounded-lg bg-zinc-200/60 px-2.5 py-1.5 dark:bg-zinc-800/70">
           <Search size={14} className="text-zinc-500" />
           <input
+            ref={props.searchRef}
             value={q}
             onChange={(e) => {
               setQ(e.target.value);
               props.onSearch(e.target.value);
             }}
-            placeholder="Search chats"
+            placeholder="Search chats (Ctrl+K)"
             className="flex-1 bg-transparent text-sm outline-none placeholder:text-zinc-500"
           />
         </div>
+      </div>
+
+      <div className="mt-2 px-3">
+        <button
+          onClick={props.onOpenNotes}
+          className={`flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-sm ${
+            props.view === "notes" ? "bg-zinc-200 dark:bg-zinc-700/70" : "hover:bg-zinc-200/60 dark:hover:bg-zinc-800"
+          }`}
+        >
+          <NotebookPen size={15} className="text-zinc-500" />
+          <span className="flex-1 text-left">Notes</span>
+          {props.notesCount > 0 && <span className="text-xs text-zinc-500">{props.notesCount}</span>}
+        </button>
       </div>
 
       <div className="mt-3 flex-1 overflow-y-auto px-3 pb-3">
@@ -205,13 +225,13 @@ export function Sidebar(props: {
         </div>
         {projectsOpen && (
           <div className="mb-3 space-y-0.5">
-            <ProjectRow label="All chats" icon={<MessageSquare size={15} />} active={!props.activeProjectId} onClick={() => props.onSelectProject(null)} />
+            <ProjectRow label="All chats" icon={<MessageSquare size={15} />} active={props.view === "chat" && !props.activeProjectId} onClick={() => props.onSelectProject(null)} />
             {props.projects.map((p) => (
               <ProjectRow
                 key={p.id}
                 label={p.name}
                 icon={<Folder size={15} />}
-                active={props.activeProjectId === p.id}
+                active={props.view === "chat" && props.activeProjectId === p.id}
                 onClick={() => props.onSelectProject(p)}
                 onEdit={() => props.onEditProject(p)}
               />
@@ -232,7 +252,7 @@ export function Sidebar(props: {
                 <ChatRow
                   key={c.id}
                   chat={c}
-                  active={c.id === props.activeChatId}
+                  active={props.view === "chat" && c.id === props.activeChatId}
                   onSelect={() => props.onSelectChat(c)}
                   onRename={(t) => props.onRenameChat(c, t)}
                   onDelete={() => props.onDeleteChat(c)}

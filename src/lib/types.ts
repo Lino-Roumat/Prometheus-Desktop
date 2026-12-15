@@ -15,6 +15,7 @@ export interface Chat {
   pinned: number;
   created_at: number;
   updated_at: number;
+  summary: string | null;
 }
 
 export interface Message {
@@ -27,6 +28,30 @@ export interface Message {
   error: string | null;
   tokens_per_sec: number | null;
   created_at: number;
+  prompt_tokens: number | null;
+  output_tokens: number | null;
+  ttft_ms: number | null;
+  total_ms: number | null;
+  translation: string | null;
+  translation_lang: string | null;
+  reply_to: string | null;
+  active: number;
+}
+
+export interface Note {
+  id: string;
+  title: string;
+  content: string;
+  source_chat_id: string | null;
+  created_at: number;
+  updated_at: number;
+}
+
+export interface SavedPrompt {
+  id: string;
+  title: string;
+  content: string;
+  created_at: number;
 }
 
 export interface Settings {
@@ -37,6 +62,7 @@ export interface Settings {
   numCtx: number;
   theme: "dark" | "light" | "system";
   autoUpdate: boolean;
+  translateLang: string;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -47,6 +73,7 @@ export const DEFAULT_SETTINGS: Settings = {
   numCtx: 8192,
   theme: "dark",
   autoUpdate: true,
+  translateLang: "French",
 };
 
 export interface ModelInfo {
@@ -54,4 +81,7 @@ export interface ModelInfo {
   size: number;
   parameter_size: string | null;
   family: string | null;
+  quantization: string | null;
+  capabilities: string[];
+  context_length: number | null;
 }
