@@ -231,22 +231,32 @@ export function SettingsDialog({
               ))}
             </div>
           </Section>
-          <Section title="Font">
-            <div className="grid grid-cols-5 gap-2">
-              {([["theme", "Theme's own", "inherit"], ...(Object.keys(FONTS) as (keyof typeof FONTS)[]).map((f) => [f, FONTS[f].label, FONTS[f].css])] as [Settings["font"], string, string][]).map(([f, label, css]) => (
-                <button
-                  key={f}
-                  onClick={() => look({ font: f })}
-                  style={{ fontFamily: css }}
-                  className={`rounded-lg border px-3 py-3 text-left text-sm ${
-                    s.font === f ? "border-ember-400 bg-ember-500/15" : "border-zinc-300 dark:border-zinc-700"
-                  }`}
-                >
-                  <div className="text-lg leading-none">Aa</div>
-                  <div className="mt-1 text-xs text-zinc-500">{label}</div>
-                </button>
-              ))}
-            </div>
+          <Section title="Fonts">
+            <p className="mb-3 text-xs text-zinc-500">The pixel fonts work in any theme. Pick a different one for normal text, headings and code if you like.</p>
+            {([
+              ["font", "Normal text"],
+              ["headingFont", "Headings"],
+              ["codeFont", "Code"],
+            ] as const).map(([key, title]) => (
+              <div key={key} className="mb-3">
+                <div className="mb-1 text-xs font-medium text-zinc-500">{title}</div>
+                <div className="grid grid-cols-4 gap-2 sm:grid-cols-4">
+                  {[["theme", "Theme's own", "inherit"], ...Object.entries(FONTS).map(([f, v]) => [f, v.label, v.css])].map(([f, label, css]) => (
+                    <button
+                      key={f}
+                      onClick={() => look({ [key]: f } as Partial<Settings>)}
+                      style={{ fontFamily: css }}
+                      className={`rounded-lg border px-3 py-2 text-left text-sm ${
+                        s[key] === f ? "border-ember-400 bg-ember-500/15" : "border-zinc-300 dark:border-zinc-700"
+                      }`}
+                    >
+                      <div className="text-base leading-none">Aa</div>
+                      <div className="mt-1 text-[11px] text-zinc-500" style={{ fontFamily: "var(--font-sans)" }}>{label}</div>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ))}
           </Section>
           <Section title="Zoom">
             <div className="flex items-center gap-3">

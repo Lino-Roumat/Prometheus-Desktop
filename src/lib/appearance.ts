@@ -57,12 +57,17 @@ export const ACCENTS: Record<Exclude<Settings["accent"], "theme">, Record<number
   rose: { 50: "#fff1f2", 100: "#ffe4e6", 200: "#fecdd3", 300: "#fda4af", 400: "#fb7185", 500: "#f43f5e", 600: "#e11d48", 700: "#be123c" },
 };
 
-export const FONTS: Record<Exclude<Settings["font"], "theme">, { label: string; css: string }> = {
+export const FONTS: Record<string, { label: string; css: string; pixel?: boolean }> = {
   system: { label: "Default", css: '"Segoe UI Variable", "Segoe UI", system-ui, -apple-system, sans-serif' },
   serif: { label: "Serif", css: 'Georgia, "Times New Roman", serif' },
   rounded: { label: "Rounded", css: '"Trebuchet MS", "Segoe UI", system-ui, sans-serif' },
   mono: { label: "Mono", css: '"Cascadia Code", Consolas, "Courier New", monospace' },
+  silkscreen: { label: "Pixel: Silkscreen", css: '"Silkscreen", monospace', pixel: true },
+  pressstart: { label: "Pixel: Press Start", css: '"Press Start 2P", monospace', pixel: true },
+  vt323: { label: "Pixel: VT323", css: '"VT323", monospace', pixel: true },
 };
+const fontCss = (choice: string | undefined, themeCss: string) =>
+  !choice || choice === "theme" || !FONTS[choice] ? themeCss : FONTS[choice].css;
 
 export const APP_ICONS: { id: string; label: string; dark?: boolean }[] = [
   { id: "mascot-ember-dark", label: "Mascot, dark" },
@@ -119,7 +124,7 @@ function accentRamp(t: ThemeDef): Record<number, string> {
 }
 
 /** Applies theme, accent, font, zoom and width to the page. Returns the theme in use. */
-export function applyAppearance(s: Pick<Settings, "themeId" | "colorMode" | "accent" | "font" | "zoom" | "chatWidth">): ThemeDef {
+export function applyAppearance(s: Pick<Settings, "themeId" | "colorMode" | "headingFont" | "codeFont" | "accent" | "font" | "zoom" | "chatWidth">): ThemeDef {
   const t = resolveTheme(s.themeId, s.colorMode);
   const root = document.documentElement;
   const set = (k: string, v: string) => root.style.setProperty(k, v);
@@ -135,8 +140,11 @@ export function applyAppearance(s: Pick<Settings, "themeId" | "colorMode" | "acc
   for (const [shade, col] of Object.entries(ramp)) set(`--color-ember-${shade}`, col);
   set("--pm-accent", s.accent === "theme" ? t.colors.accent : (ramp[500] as string));
 
-  set("--font-sans", s.font === "theme" || !FONTS[s.font] ? t.fonts.ui : FONTS[s.font].css);
-  set("--font-mono", t.fonts.mono);
+  set("--font-sans", fontCss(s.font, t.fonts.ui));
+  set("--font-heading", fontCss(s.headingFont, t.fonts.heading));
+  set("--font-mono", fontCss(s.codeFont, t.fonts.mono));
+  // Pixel fonts look much bigger than normal ones, so small text in them is scaled down a little.
+  root.dataset.pixelBody = FONTS[s.font]?.pixel ? "1" : "";
 
   const r = parseFloat(t.shape.radius) || 0;
   const rs = parseFloat(t.shape["radius-sm"]) || 0;
