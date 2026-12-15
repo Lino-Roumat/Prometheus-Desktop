@@ -48,6 +48,12 @@ fn migrations() -> Vec<Migration> {
             sql: include_str!("../migrations/007_icons_thinking.sql"),
             kind: MigrationKind::Up,
         },
+        Migration {
+            version: 8,
+            description: "pictures and files attached to messages",
+            sql: include_str!("../migrations/008_attachments.sql"),
+            kind: MigrationKind::Up,
+        },
     ]
 }
 

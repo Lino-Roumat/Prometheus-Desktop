@@ -10,6 +10,7 @@ import {
   ClipboardList,
   Copy,
   FileDown,
+  FileImage,
   Languages,
   Menu,
   NotebookPen,
@@ -26,6 +27,7 @@ import { UsageBadge } from "./UsageCard";
 import { Mascot, type MascotState } from "./Mascot";
 import { CapabilityBadges } from "./ModelDropdown";
 import type { Message, ModelInfo } from "../lib/types";
+import { parseAttachments } from "../lib/attachments";
 
 export const LANGUAGES = ["English", "French", "Spanish", "German", "Italian", "Portuguese", "Arabic", "Chinese", "Japanese"];
 
@@ -127,11 +129,27 @@ export function UserMessage({
     );
   }
 
+  const atts = parseAttachments(msg.attachments);
   return (
     <div className="flex flex-col items-end">
+      {atts.length > 0 && (
+        <div className="mb-1.5 flex max-w-[80%] flex-wrap justify-end gap-2">
+          {atts.map((a, i) =>
+            a.kind === "image" ? (
+              <img key={i} src={`data:${a.mime};base64,${a.data}`} alt={a.name} title={a.name} className="max-h-48 max-w-[16rem] rounded-xl object-cover" />
+            ) : (
+              <span key={i} className="flex items-center gap-1.5 rounded-lg bg-zinc-200 px-2.5 py-1.5 text-xs dark:bg-zinc-700" title={a.name}>
+                <FileImage size={14} /> <span className="max-w-[200px] truncate">{a.name}</span>
+              </span>
+            ),
+          )}
+        </div>
+      )}
+      {msg.content && (
       <div className="max-w-[80%] whitespace-pre-wrap break-words rounded-2xl rounded-br-md bg-ember-600/25 px-4 py-2.5 text-[15px] leading-relaxed dark:bg-ember-500/20">
         {msg.content}
       </div>
+      )}
       <div className="mt-1 flex items-center gap-0.5">
         <IconBtn label={copied ? "Copied" : "Copy"} onClick={() => copy(msg.content)}>
           {copied ? <Check size={14} /> : <Copy size={14} />}

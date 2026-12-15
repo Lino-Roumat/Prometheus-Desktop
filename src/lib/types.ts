@@ -47,6 +47,7 @@ export interface Message {
   translation_lang: string | null;
   reply_to: string | null;
   active: number;
+  attachments: string | null;
 }
 
 export interface Note {

@@ -44,7 +44,8 @@ export const initScript = (port) => `
 (() => {
   let cb = 1; const cancelled = new Set();
   const models = [{ name: "mock:1b", size: 1e9, parameter_size: "1B", family: "mock", capabilities: [], quantization: null, context_length: 8192 }];
-  window.__models = models;
+  models.push({ name: "vision:1b", size: 1e9, parameter_size: "1B", family: "mock", capabilities: ["vision"], quantization: null, context_length: 8192 });
+  window.__models = models; window.__chatReqs = [];
   const post = (op, query, values) => fetch("http://localhost:${port}/", { method: "POST", body: JSON.stringify({ op, query, values }) }).then((r) => r.json());
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   window.__TAURI_INTERNALS__ = {
@@ -81,6 +82,7 @@ export const initScript = (port) => `
       if (cmd === "ollama_cancel") { cancelled.add(a.requestId); return null; }
       if (cmd === "ollama_generate") return "Chat " + (a.messages.filter((m) => m.role === "user").pop()?.content ?? "").split(" ")[0];
       if (cmd === "ollama_chat") {
+        window.__chatReqs.push(a.req);
         const id = a.onEvent.id, rid = a.req.request_id;
         const last = a.req.messages.filter((m) => m.role === "user").pop()?.content ?? "";
         const slow = /slow/.test(last) ? 700 : 40;

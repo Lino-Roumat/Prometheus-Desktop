@@ -19,6 +19,7 @@ import { ContextGauge } from "./components/ContextGauge";
 import { PrivacyBadge } from "./components/PrivacyBadge";
 import * as db from "./lib/db";
 import { ollamaCancel, ollamaChat, ollamaGenerate, ollamaModels, ollamaPull, ollamaStatus, type ChatMsg } from "./lib/ollama";
+import { parseAttachments, toPayload, type Attachment } from "./lib/attachments";
 import { ModelsDialog, type InstallState } from "./components/ModelsDialog";
 import { appVersion, checkForUpdate, installUpdate, type UpdateState } from "./lib/updater";
 import {
@@ -77,6 +78,7 @@ const emptyMessage = (over: Partial<Message>): Message => ({
   translation_lang: null,
   reply_to: null,
   active: 1,
+  attachments: null,
   ...over,
 });
 
@@ -421,7 +423,7 @@ export default function App() {
     }
     const payload: ChatMsg[] = [
       { role: "system", content: sys },
-      ...history.map((m) => ({ role: m.role, content: m.content }) as ChatMsg),
+      ...history.map((m) => ({ role: m.role, ...toPayload(m.content, m.attachments) }) as ChatMsg),
     ];
     const requestId = db.uid();
     const startedAt = Date.now();
@@ -529,7 +531,7 @@ export default function App() {
     }
   };
 
-  const send = async (text: string, baseHistory?: Message[]) => {
+  const send = async (text: string, baseHistory?: Message[], attachments: Attachment[] = []) => {
     if (!currentModel || busy) return;
     let chat = activeChat;
     const isNew = !chat;
@@ -542,14 +544,14 @@ export default function App() {
     } else if (chat.model !== currentModel) {
       await db.updateChat({ id: chat.id, model: currentModel });
     }
-    const userMsg = emptyMessage({ chat_id: chat.id, role: "user", content: text });
+    const userMsg = emptyMessage({ chat_id: chat.id, role: "user", content: text, attachments: attachments.length ? JSON.stringify(attachments) : null });
     await db.insertMessage(userMsg);
     const history = [...(isNew ? [] : (baseHistory ?? historyFrom(items))), userMsg];
     setChatMessages(chat.id, (m) => [...m, userMsg]);
     stickToBottom.current = true;
     const needsTitle = isNew || chat.title === "New chat";
     await runAssistant(chat, history, currentModel);
-    if (needsTitle) autoTitle(chat, text, currentModel);
+    if (needsTitle) autoTitle(chat, text || attachments[0]?.name || "Attachment", currentModel);
   };
 
   /** New version of an answer, with the same or another model. */
@@ -565,7 +567,7 @@ export default function App() {
     const before = historyFrom(items.slice(0, items.findIndex((i) => i.kind === "user" && i.msg.id === msg.id)));
     await db.deleteMessagesFrom(activeChat.id, msg.created_at);
     setChatMessages(activeChat.id, (m) => m.filter((x) => x.created_at < msg.created_at));
-    await send(text, before);
+    await send(text, before, parseAttachments(msg.attachments));
   };
 
   const deleteUserMessage = async (msg: Message) => {
@@ -1089,7 +1091,9 @@ export default function App() {
 
             <Composer
               ref={composerRef}
-              onSend={(t) => send(t)}
+              onSend={(t, atts) => send(t, undefined, atts)}
+              canSeeImages={!!currentModelInfo?.capabilities?.includes("vision")}
+              onGetModels={() => setShowModels(true)}
               onStop={stop}
               streaming={busy}
               disabled={!currentModel}

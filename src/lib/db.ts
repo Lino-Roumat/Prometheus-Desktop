@@ -144,7 +144,7 @@ export async function listMessages(chatId: string): Promise<Message[]> {
 
 const MSG_COLS = [
   "id", "chat_id", "role", "content", "thinking", "model", "error", "tokens_per_sec", "created_at",
-  "prompt_tokens", "output_tokens", "ttft_ms", "total_ms", "thinking_ms", "translation", "translation_lang", "reply_to", "active",
+  "prompt_tokens", "output_tokens", "ttft_ms", "total_ms", "thinking_ms", "translation", "translation_lang", "reply_to", "active", "attachments",
 ] as const;
 
 export async function insertMessage(m: Message) {
