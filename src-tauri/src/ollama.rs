@@ -127,6 +127,9 @@ pub async fn ollama_models(base_url: String) -> Result<Vec<ModelInfo>, String> {
 pub struct ChatMessage {
     role: String,
     content: String,
+    /// base64 pictures for models that can see
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    images: Option<Vec<String>>,
 }
 
 #[derive(Deserialize)]

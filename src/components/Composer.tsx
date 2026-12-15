@@ -1,5 +1,6 @@
 import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 import { ArrowUp, BookMarked, FileImage, MessageSquareShare, Plus, Settings2, Square, X } from "./icons";
+import { MAX_ATTACHMENTS, fileToAttachment, type Attachment } from "../lib/attachments";
 import type { Chat, SavedPrompt } from "../lib/types";
 import { Divider, IconBtn, MenuItem, MenuLabel, Popover } from "./ui";
 
@@ -11,7 +12,9 @@ export interface ComposerHandle {
 export const Composer = forwardRef<
   ComposerHandle,
   {
-    onSend: (text: string) => void;
+    onSend: (text: string, attachments: Attachment[]) => void;
+    canSeeImages?: boolean;
+    onGetModels?: () => void;
     onStop: () => void;
     streaming: boolean;
     disabled?: boolean;
@@ -26,12 +29,37 @@ export const Composer = forwardRef<
     onUnlinkChat: (id: string) => void;
   }
 >(function Composer(
-  { onSend, onStop, streaming, disabled, placeholder, prompts, onManagePrompts, gauge, modelPicker, chats, linkedChats, onLinkChat, onUnlinkChat },
+  { onSend, canSeeImages = true, onGetModels, onStop, streaming, disabled, placeholder, prompts, onManagePrompts, gauge, modelPicker, chats, linkedChats, onLinkChat, onUnlinkChat },
   handle,
 ) {
   const [chatPicker, setChatPicker] = useState(false);
   const [text, setText] = useState("");
   const [slashIndex, setSlashIndex] = useState(0);
+  const [atts, setAtts] = useState<Attachment[]>([]);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [dragging, setDragging] = useState(false);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const hasImage = atts.some((a) => a.kind === "image");
+  const needsVision = hasImage && !canSeeImages;
+
+  const addFiles = async (files: FileList | File[]) => {
+    const list = Array.from(files);
+    if (!list.length) return;
+    setNotice(null);
+    const added: Attachment[] = [];
+    const problems: string[] = [];
+    for (const f of list) {
+      if (atts.length + added.length >= MAX_ATTACHMENTS) {
+        problems.push(`You can attach up to ${MAX_ATTACHMENTS} files per message.`);
+        break;
+      }
+      const r = await fileToAttachment(f);
+      if (r.attachment) added.push(r.attachment);
+      else if (r.error) problems.push(r.error);
+    }
+    if (added.length) setAtts((cur) => [...cur, ...added]);
+    if (problems.length) setNotice(problems.join(" "));
+  };
   const ref = useRef<HTMLTextAreaElement>(null);
 
   useImperativeHandle(handle, () => ({
@@ -68,14 +96,83 @@ export const Composer = forwardRef<
 
   const send = () => {
     const t = text.trim();
-    if (!t || streaming || disabled) return;
-    onSend(t);
+    if ((!t && !atts.length) || streaming || disabled || needsVision) return;
+    onSend(t, atts);
     setText("");
+    setAtts([]);
+    setNotice(null);
   };
 
   return (
     <div className="mx-auto w-full px-4 pb-3" style={{ maxWidth: "var(--chat-w, 48rem)" }}>
-      <div className="relative rounded-2xl border border-zinc-300 bg-zinc-50 shadow-sm focus-within:border-ember-400 dark:border-zinc-700 dark:bg-zinc-800">
+      <div
+        className={`relative rounded-2xl border bg-zinc-50 shadow-sm focus-within:border-ember-400 dark:bg-zinc-800 ${
+          dragging ? "border-ember-400 ring-2 ring-ember-400/40" : "border-zinc-300 dark:border-zinc-700"
+        }`}
+        onDragOver={(e) => {
+          if (e.dataTransfer.types.includes("Files")) {
+            e.preventDefault();
+            setDragging(true);
+          }
+        }}
+        onDragLeave={() => setDragging(false)}
+        onDrop={(e) => {
+          if (e.dataTransfer.files.length) {
+            e.preventDefault();
+            setDragging(false);
+            addFiles(e.dataTransfer.files);
+          }
+        }}
+      >
+        <input
+          ref={fileInput}
+          type="file"
+          multiple
+          hidden
+          data-testid="file-input"
+          onChange={(e) => {
+            if (e.target.files) addFiles(e.target.files);
+            e.target.value = "";
+          }}
+        />
+        {atts.length > 0 && (
+          <div className="flex flex-wrap gap-2 px-3 pt-3">
+            {atts.map((a, i) => (
+              <span key={i} className="flex items-center gap-2 rounded-lg bg-zinc-200 py-1 pl-1 pr-2 text-xs dark:bg-zinc-700">
+                {a.kind === "image" ? (
+                  <img src={`data:${a.mime};base64,${a.data}`} alt="" className="h-9 w-9 rounded object-cover" />
+                ) : (
+                  <FileImage size={16} className="ml-1" />
+                )}
+                <span className="max-w-[160px] truncate">{a.name}</span>
+                <button onClick={() => setAtts((cur) => cur.filter((_, j) => j !== i))} aria-label={`Remove ${a.name}`} title="Remove">
+                  <X size={12} />
+                </button>
+              </span>
+            ))}
+          </div>
+        )}
+        {(notice || needsVision) && (
+          <div className="px-4 pt-2 text-xs text-amber-500">
+            {needsVision ? (
+              <>
+                The selected model can't see pictures. Choose a model with the Vision badge
+                {onGetModels && (
+                  <>
+                    {" "}
+                    or{" "}
+                    <button onClick={onGetModels} className="underline">
+                      get one
+                    </button>
+                  </>
+                )}
+                .
+              </>
+            ) : (
+              notice
+            )}
+          </div>
+        )}
         {slash != null && (
           <div className="absolute bottom-full left-0 z-30 mb-2 w-full rounded-xl border border-zinc-200 bg-white p-1 text-sm shadow-xl dark:border-zinc-700 dark:bg-zinc-800">
             <div className="px-2.5 pb-1 pt-1.5 text-[11px] font-medium uppercase tracking-wide text-zinc-500">Saved prompts</div>
@@ -124,6 +221,13 @@ export const Composer = forwardRef<
           rows={1}
           value={text}
           onChange={(e) => setText(e.target.value)}
+          onPaste={(e) => {
+            const files = Array.from(e.clipboardData.files);
+            if (files.length) {
+              e.preventDefault();
+              addFiles(files);
+            }
+          }}
           onKeyDown={(e) => {
             if (slash != null && matches.length) {
               if (e.key === "ArrowDown") {
@@ -179,7 +283,7 @@ export const Composer = forwardRef<
                 </div>
               ) : (
                 <>
-                  <MenuItem icon={<FileImage size={15} />} label="Add files or pictures" hint="Soon" onClick={() => {}} />
+                  <MenuItem icon={<FileImage size={15} />} label="Add files or pictures" onClick={() => { close(); fileInput.current?.click(); }} />
                   <Divider />
                   <MenuItem
                     icon={<BookMarked size={15} />}
@@ -212,7 +316,7 @@ export const Composer = forwardRef<
           ) : (
             <button
               onClick={send}
-              disabled={!text.trim() || disabled}
+              disabled={(!text.trim() && !atts.length) || disabled || needsVision}
               title="Send (Enter)"
               className="ml-1 flex h-8 w-8 items-center justify-center rounded-full bg-ember-500 text-white transition hover:bg-ember-400 disabled:opacity-30"
             >

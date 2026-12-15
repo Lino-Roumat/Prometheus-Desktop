@@ -19,6 +19,7 @@ export type StreamEvent =
 export interface ChatMsg {
   role: "system" | "user" | "assistant";
   content: string;
+  images?: string[];
 }
 
 export const ollamaStatus = (baseUrl: string) =>
