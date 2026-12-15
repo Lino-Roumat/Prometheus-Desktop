@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Pencil, Plus, Trash2 } from "lucide-react";
+import { Pencil, Plus, Trash2 } from "./icons";
 import { Modal, Field, inputCls, btnGhost, btnPrimary } from "./Modal";
 import type { SavedPrompt } from "../lib/types";
 

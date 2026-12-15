@@ -125,3 +125,21 @@ h1, h2, h3, h4, .prose :where(h1, h2, h3, h4) { font-family: var(--font-heading,
 code, pre, kbd, samp, textarea.font-mono, .font-mono { font-family: var(--font-mono, ui-monospace, monospace); }
 h1, h2, h3, h4 { letter-spacing: 0; }
 html[data-pixel-body="1"] body { font-size: 0.85em; }
+
+/* ---------- Blockland pixel look: pixel icons and chunky buttons (other themes keep smooth shapes) ---------- */
+.pm-icon { display: inline-block; position: relative; flex-shrink: 0; }
+.pm-icon > * { display: block; }
+.pm-icon-pixel { display: none !important; }
+html[data-theme="blockland"] .pm-icon-smooth { display: none !important; }
+html[data-theme="blockland"] .pm-icon-pixel { display: block !important; }
+html[data-theme="blockland"] .pm-btn {
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  border-radius: 0 !important;
+  border: 2px solid var(--pm-border, #0f1017);
+  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.55);
+  transition: none;
+}
+html[data-theme="blockland"] .pm-btn:hover:not(:disabled) { filter: brightness(1.12); }
+html[data-theme="blockland"] .pm-btn:active:not(:disabled) { transform: translateY(2px); box-shadow: 0 1px 0 rgba(0, 0, 0, 0.55); }
+html[data-theme="blockland"] .pm-btn:disabled { opacity: 0.5; box-shadow: none; }

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Check, Copy, NotebookPen, Pencil, Plus, Trash2 } from "lucide-react";
+import { Check, Copy, NotebookPen, Pencil, Plus, Trash2 } from "./icons";
 import { Markdown } from "./Markdown";
 import type { Note } from "../lib/types";
 import { IconBtn } from "./ui";

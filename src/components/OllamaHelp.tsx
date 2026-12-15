@@ -1,5 +1,5 @@
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { RefreshCw } from "lucide-react";
+import { RefreshCw } from "./icons";
 
 export function OllamaHelp({ reason, onRetry }: { reason: "offline" | "no-models"; onRetry: () => void }) {
   return (

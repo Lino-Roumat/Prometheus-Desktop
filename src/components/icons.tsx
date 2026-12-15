@@ -1,0 +1,142 @@
+import { type ComponentType, type CSSProperties } from "react";
+import type { LucideProps } from "lucide-react";
+import pixel from "../lib/pixelIcons.json";
+import {
+  AlertTriangle as LAlertTriangle,
+  ArrowLeft as LArrowLeft,
+  ArrowRight as LArrowRight,
+  ArrowUp as LArrowUp,
+  AtSign as LAtSign,
+  BookMarked as LBookMarked,
+  BookmarkPlus as LBookmarkPlus,
+  Brain as LBrain,
+  Briefcase as LBriefcase,
+  Check as LCheck,
+  CheckCircle2 as LCheckCircle2,
+  ChevronDown as LChevronDown,
+  ChevronLeft as LChevronLeft,
+  ChevronRight as LChevronRight,
+  ClipboardList as LClipboardList,
+  Copy as LCopy,
+  Cpu as LCpu,
+  Download as LDownload,
+  Eye as LEye,
+  FileDown as LFileDown,
+  FileImage as LFileImage,
+  Folder as LFolder,
+  FolderInput as LFolderInput,
+  FolderPlus as LFolderPlus,
+  Languages as LLanguages,
+  Library as LLibrary,
+  Loader2 as LLoader2,
+  Menu as LMenu,
+  MessageSquareShare as LMessageSquareShare,
+  Minus as LMinus,
+  MoreHorizontal as LMoreHorizontal,
+  NotebookPen as LNotebookPen,
+  PanelLeft as LPanelLeft,
+  PanelLeftClose as LPanelLeftClose,
+  Pencil as LPencil,
+  Pin as LPin,
+  PinOff as LPinOff,
+  Plus as LPlus,
+  RefreshCw as LRefreshCw,
+  RotateCcw as LRotateCcw,
+  ScrollText as LScrollText,
+  Search as LSearch,
+  Settings as LSettings,
+  Settings2 as LSettings2,
+  ShieldAlert as LShieldAlert,
+  ShieldCheck as LShieldCheck,
+  Smile as LSmile,
+  Square as LSquare,
+  Star as LStar,
+  Trash2 as LTrash2,
+  Volume2 as LVolume2,
+  Wrench as LWrench,
+  X as LX,
+  XCircle as LXCircle,
+} from "lucide-react";
+
+/**
+ * Every icon in the app comes from here. Most themes show the smooth line icons; in Blockland the
+ * designer's pixel icon is shown instead (switched by CSS, see index.css) for the icons that have one.
+ */
+const PX = pixel as Record<string, string>;
+
+function make(Lucide: ComponentType<LucideProps>, px?: string, rotate = 0) {
+  return function Icon({ size = 24, className = "", style, ...rest }: LucideProps) {
+    if (!px || !PX[px]) return <Lucide size={size} className={className} style={style} {...rest} />;
+    const box: CSSProperties = { width: size, height: size, ...style };
+    return (
+      <span className={`pm-icon ${className}`} style={box}>
+        <Lucide size={size} className="pm-icon-smooth" {...rest} />
+        <svg
+          className="pm-icon-pixel"
+          viewBox="0 0 12 12"
+          width={size}
+          height={size}
+          shapeRendering="crispEdges"
+          fill="currentColor"
+          style={rotate ? { transform: `rotate(${rotate}deg)` } : undefined}
+          dangerouslySetInnerHTML={{ __html: PX[px] }}
+        />
+      </span>
+    );
+  };
+}
+
+export const AlertTriangle = LAlertTriangle;
+export const ArrowLeft = LArrowLeft;
+export const ArrowRight = LArrowRight;
+export const ArrowUp = make(LArrowUp, "send");
+export const AtSign = LAtSign;
+export const BookMarked = make(LBookMarked, "book");
+export const BookmarkPlus = LBookmarkPlus;
+export const Brain = make(LBrain, "memory");
+export const Briefcase = LBriefcase;
+export const Check = make(LCheck, "check");
+export const CheckCircle2 = make(LCheckCircle2, "check");
+export const ChevronDown = make(LChevronDown, "chevron", 90);
+export const ChevronLeft = LChevronLeft;
+export const ChevronRight = make(LChevronRight, "chevron");
+export const ClipboardList = LClipboardList;
+export const Copy = make(LCopy, "copy");
+export const Cpu = LCpu;
+export const Download = LDownload;
+export const Eye = LEye;
+export const FileDown = LFileDown;
+export const FileImage = LFileImage;
+export const Folder = make(LFolder, "folder");
+export const FolderInput = LFolderInput;
+export const FolderPlus = LFolderPlus;
+export const Languages = LLanguages;
+export const Library = LLibrary;
+export const Loader2 = LLoader2;
+export const Menu = LMenu;
+export const MessageSquareShare = LMessageSquareShare;
+export const Minus = LMinus;
+export const MoreHorizontal = LMoreHorizontal;
+export const NotebookPen = make(LNotebookPen, "pencil");
+export const PanelLeft = LPanelLeft;
+export const PanelLeftClose = LPanelLeftClose;
+export const Pencil = make(LPencil, "pencil");
+export const Pin = LPin;
+export const PinOff = LPinOff;
+export const Plus = make(LPlus, "plus");
+export const RefreshCw = LRefreshCw;
+export const RotateCcw = LRotateCcw;
+export const ScrollText = LScrollText;
+export const Search = make(LSearch, "search");
+export const Settings = LSettings;
+export const Settings2 = make(LSettings2, "gear");
+export const ShieldAlert = LShieldAlert;
+export const ShieldCheck = LShieldCheck;
+export const Smile = LSmile;
+export const Square = make(LSquare, "stop");
+export const Star = LStar;
+export const Trash2 = make(LTrash2, "trash");
+export const Volume2 = LVolume2;
+export const Wrench = LWrench;
+export const X = make(LX, "close");
+export const XCircle = LXCircle;

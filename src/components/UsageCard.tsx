@@ -1,4 +1,4 @@
-import { Cpu } from "lucide-react";
+import { Cpu } from "./icons";
 import type { Message } from "../lib/types";
 import { formatMs, formatTokens } from "../lib/ollama";
 

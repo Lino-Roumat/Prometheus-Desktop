@@ -1,5 +1,5 @@
 import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
-import { ArrowUp, BookMarked, FileImage, MessageSquareShare, Plus, Settings2, Square, X } from "lucide-react";
+import { ArrowUp, BookMarked, FileImage, MessageSquareShare, Plus, Settings2, Square, X } from "./icons";
 import type { Chat, SavedPrompt } from "../lib/types";
 import { Divider, IconBtn, MenuItem, MenuLabel, Popover } from "./ui";
 

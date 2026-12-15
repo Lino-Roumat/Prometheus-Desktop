@@ -19,7 +19,7 @@ import {
   Trash2,
   Volume2,
   X,
-} from "lucide-react";
+} from "./icons";
 import { Markdown } from "./Markdown";
 import { IconBtn, MenuItem, MenuLabel, Popover, Divider } from "./ui";
 import { UsageBadge } from "./UsageCard";

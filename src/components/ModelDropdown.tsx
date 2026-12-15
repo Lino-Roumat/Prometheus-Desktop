@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Brain, Check, ChevronDown, Eye, Search, Star, Wrench } from "lucide-react";
+import { Brain, Check, ChevronDown, Eye, Search, Star, Wrench } from "./icons";
 import type { ModelInfo } from "../lib/types";
 import { formatSize, formatTokens } from "../lib/ollama";
 import { Popover } from "./ui";

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Download, Folder, ScrollText, X } from "lucide-react";
+import { Download, Folder, ScrollText, X } from "./components/icons";
 import { invoke } from "@tauri-apps/api/core";
 import { save as saveDialog } from "@tauri-apps/plugin-dialog";
 import { Sidebar } from "./components/Sidebar";
@@ -1028,7 +1028,7 @@ export default function App() {
                 ollamaOk !== false &&
                 !activeChat?.summary && (
                   <div className="mx-auto flex h-full max-w-2xl flex-col items-center justify-center px-6 text-center">
-                    <Mascot state="idle" size={72} className="mb-4" />
+                    <Mascot state="idle" size={96} className="mb-4" />
                     <h1 className="mb-1 text-2xl font-semibold">{activeProject ? activeProject.name : "How can I help you today?"}</h1>
                     <p className="mb-6 text-sm text-zinc-500">
                       {activeProject ? "New chats here follow this project's instructions." : "Private AI that runs entirely on your computer."}
