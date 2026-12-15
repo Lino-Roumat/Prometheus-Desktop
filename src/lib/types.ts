@@ -72,6 +72,7 @@ export interface Settings {
   temperature: number;
   numCtx: number;
   themeId: string;
+  colorMode: "system" | "light" | "dark";
   appIcon: string;
   autoUpdate: boolean;
   translateLang: string;
@@ -91,6 +92,7 @@ export const DEFAULT_SETTINGS: Settings = {
   temperature: 0.7,
   numCtx: 8192,
   themeId: "ember",
+  colorMode: "dark",
   appIcon: "mascot-ember-dark",
   autoUpdate: true,
   translateLang: "French",

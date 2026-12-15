@@ -229,28 +229,45 @@ export default function App() {
   useEffect(() => {
     const apply = () => applyAppearance(settings);
     apply();
-    if (settings.themeId !== "system") return;
+    if (settings.colorMode !== "system") return;
     const mq = window.matchMedia("(prefers-color-scheme: dark)");
     mq.addEventListener("change", apply);
     return () => mq.removeEventListener("change", apply);
-  }, [settings.themeId, settings.accent, settings.font, settings.zoom, settings.chatWidth]);
+  }, [settings.themeId, settings.colorMode, settings.accent, settings.font, settings.zoom, settings.chatWidth]);
 
+  // Window + taskbar icon, and the Desktop / Start menu / pinned shortcuts. Waits until the saved
+  // choice is loaded, so the default icon can never overwrite it on start-up.
   useEffect(() => {
-    const url = `/app-icons/${settings.appIcon}-512.png`;
+    if (!loaded) return;
+    let stale = false;
     (async () => {
       try {
-        const buf = new Uint8Array(await (await fetch(url)).arrayBuffer());
-        await getCurrentWindow().setIcon(buf);
+        const img = new Image();
+        img.src = `/app-icons/${settings.appIcon}-512.png`;
+        await img.decode();
+        const c = document.createElement("canvas");
+        c.width = c.height = 256;
+        const ctx = c.getContext("2d")!;
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(img, 0, 0, 256, 256);
+        const blob: Blob = await new Promise((res, rej) => c.toBlob((b) => (b ? res(b) : rej()), "image/png"));
+        const png = new Uint8Array(await blob.arrayBuffer());
+        if (stale) return;
+        await getCurrentWindow().setIcon(png);
+        await invoke("apply_shortcut_icon", { png: Array.from(png), size: 256, name: settings.appIcon });
       } catch {
         /* the icon is a nicety; ignore failures */
       }
     })();
-  }, [settings.appIcon]);
+    return () => {
+      stale = true;
+    };
+  }, [loaded, settings.appIcon]);
 
   const updateSettings = async (patch: Partial<Settings>) => {
     const s = { ...settings, ...patch };
     setSettings(s);
-    await db.saveSettings(s);
+    await db.saveSettingsPatch(patch);
   };
 
   // ---------- model selection ----------

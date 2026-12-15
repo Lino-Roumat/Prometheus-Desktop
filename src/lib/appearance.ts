@@ -10,14 +10,43 @@ export interface ThemeDef {
   shape: Record<string, string>;
   colors: Record<string, string>;
 }
-export const THEMES = themeData.themes as ThemeDef[];
 
-export function resolveTheme(id: string): ThemeDef {
-  if (id === "system") {
-    const dark = window.matchMedia("(prefers-color-scheme: dark)").matches;
-    return THEMES.find((t) => t.id === (dark ? "prometheus-dark" : "daylight")) ?? THEMES[0];
-  }
-  return THEMES.find((t) => t.id === id) ?? THEMES[0];
+/** A theme "family" is one look (e.g. Blockland) with a hand-made dark and light version. */
+export interface ThemeFamily {
+  id: string;
+  name: string;
+  description: string;
+  dark: ThemeDef;
+  light: ThemeDef;
+}
+
+const ALL = themeData.themes as ThemeDef[];
+const LEGACY = themeData.legacy_ids as Record<string, string>;
+export const THEME_FAMILIES: ThemeFamily[] = (themeData.families as { id: string; name: string; description: string; dark: string; light: string }[]).map((f) => ({
+  id: f.id,
+  name: f.name,
+  description: f.description,
+  dark: ALL.find((t) => t.id === f.dark)!,
+  light: ALL.find((t) => t.id === f.light)!,
+}));
+export const THEMES = THEME_FAMILIES;
+export type ColorMode = "system" | "light" | "dark";
+
+export function systemIsDark(): boolean {
+  return window.matchMedia("(prefers-color-scheme: dark)").matches;
+}
+
+/** Turns an old saved theme id (like "daylight") into a family id. */
+export function familyId(id: string): string {
+  const v = LEGACY[id] ?? id;
+  const fam = THEME_FAMILIES.find((f) => f.id === id || f.dark.id === v || f.light.id === v);
+  return fam?.id ?? "ember";
+}
+
+export function resolveTheme(id: string, mode: ColorMode = "dark"): ThemeDef {
+  const fam = THEME_FAMILIES.find((f) => f.id === familyId(id)) ?? THEME_FAMILIES[0];
+  const dark = mode === "system" ? systemIsDark() : mode === "dark";
+  return dark ? fam.dark : fam.light;
 }
 
 export const ACCENTS: Record<Exclude<Settings["accent"], "theme">, Record<number, string>> = {
@@ -90,13 +119,13 @@ function accentRamp(t: ThemeDef): Record<number, string> {
 }
 
 /** Applies theme, accent, font, zoom and width to the page. Returns the theme in use. */
-export function applyAppearance(s: Pick<Settings, "themeId" | "accent" | "font" | "zoom" | "chatWidth">): ThemeDef {
-  const t = resolveTheme(s.themeId);
+export function applyAppearance(s: Pick<Settings, "themeId" | "colorMode" | "accent" | "font" | "zoom" | "chatWidth">): ThemeDef {
+  const t = resolveTheme(s.themeId, s.colorMode);
   const root = document.documentElement;
   const set = (k: string, v: string) => root.style.setProperty(k, v);
 
   root.classList.toggle("dark", t.mode === "dark");
-  root.dataset.theme = t.id;
+  root.dataset.theme = familyId(s.themeId);
 
   for (const [shade, col] of Object.entries(greys(t))) set(`--color-zinc-${shade}`, col);
   set("--color-white", t.colors.bg);
