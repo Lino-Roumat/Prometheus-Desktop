@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { CheckCircle2, Download, Loader2, RefreshCw, XCircle } from "lucide-react";
+import { CheckCircle2, Download, Loader2, RefreshCw, XCircle } from "./icons";
 import { Modal, Field, inputCls, btnGhost, btnPrimary } from "./Modal";
 import type { ModelInfo, Settings } from "../lib/types";
 import { ACCENTS, APP_ICONS, FONTS, THEMES, resolveTheme, systemIsDark } from "../lib/appearance";

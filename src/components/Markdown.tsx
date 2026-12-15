@@ -2,7 +2,7 @@ import { memo, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import rehypeHighlight from "rehype-highlight";
-import { Check, Copy } from "lucide-react";
+import { Check, Copy } from "./icons";
 import { openUrl } from "@tauri-apps/plugin-opener";
 
 function CodeBlock({ children, ...props }: React.HTMLAttributes<HTMLPreElement>) {

@@ -1,4 +1,4 @@
-import { ShieldAlert, ShieldCheck } from "lucide-react";
+import { ShieldAlert, ShieldCheck } from "./icons";
 
 export function PrivacyBadge({ ollamaUrl }: { ollamaUrl: string }) {
   let local = true;

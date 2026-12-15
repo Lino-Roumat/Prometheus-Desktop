@@ -18,7 +18,7 @@ import {
   Smile,
   Trash2,
   X,
-} from "lucide-react";
+} from "./icons";
 import type { Chat, Folder, Project } from "../lib/types";
 import { ContextMenu, type CtxItem } from "./ContextMenu";
 import { IconPicker } from "./IconPicker";

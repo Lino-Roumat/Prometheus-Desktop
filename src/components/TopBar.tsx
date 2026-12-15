@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ArrowLeft, ArrowRight, Copy, Minus, PanelLeft, PanelLeftClose, Square, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Copy, Minus, PanelLeft, PanelLeftClose, Square, X } from "./icons";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 
 /** Window buttons (minimize, maximize, close), since the app draws its own title bar. */
