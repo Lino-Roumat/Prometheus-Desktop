@@ -173,6 +173,7 @@ export function AssistantMessage({
   translateLang,
   translationDraft,
   actions,
+  thoughtsOpen = false,
 }: {
   msg: Message;
   streaming?: boolean;
@@ -183,13 +184,14 @@ export function AssistantMessage({
   translateLang: string;
   translationDraft?: { lang: string; text: string } | null;
   actions?: AssistantActions;
+  thoughtsOpen?: boolean;
 }) {
   const [userOpen, setUserOpen] = useState<boolean | null>(null);
   const [saved, setSaved] = useState(false);
   const { copied, copy } = useCopy();
   const thinking = msg.thinking?.trim();
   const thinkingNow = !!streaming && !msg.content;
-  const showThinking = userOpen ?? thinkingNow;
+  const showThinking = userOpen ?? thoughtsOpen;
   const openFence = ((msg.content.match(/```/g) ?? []).length % 2) === 1;
   const mascotState: MascotState = msg.error
     ? "error"
@@ -225,7 +227,7 @@ export function AssistantMessage({
           )}
         </div>
       )}
-      <div className={`prose prose-zinc max-w-none text-[15px] leading-relaxed dark:prose-invert ${streaming && !translationDraft ? "cursor-blink" : ""}`}>
+      <div className={`prose prose-zinc max-w-none text-[15px] leading-relaxed dark:prose-invert`}>
         {msg.content ? <Markdown text={msg.content} /> : null}
       </div>
       {msg.error && (
@@ -244,7 +246,7 @@ export function AssistantMessage({
               </button>
             )}
           </div>
-          <div className={`prose prose-zinc max-w-none text-[15px] dark:prose-invert ${translationDraft ? "cursor-blink" : ""}`}>
+          <div className={`prose prose-zinc max-w-none text-[15px] dark:prose-invert`}>
             <Markdown text={translation.text} />
           </div>
         </div>

@@ -23,6 +23,13 @@ export async function loadSettings(): Promise<Settings> {
       /* ignore bad value */
     }
   }
+  if (!rows.some((r) => r.key === "themeId")) {
+    const old = rows.find((r) => r.key === "theme");
+    let t = "dark";
+    try { t = old ? JSON.parse(old.value) : "dark"; } catch { /* keep dark */ }
+    s.themeId = t === "light" ? "daylight" : t === "system" ? "system" : "ember";
+    if (!rows.some((r) => r.key === "accent")) s.accent = "theme";
+  }
   return s as unknown as Settings;
 }
 

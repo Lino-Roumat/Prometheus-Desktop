@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Copy, Minus, PanelLeft, Square, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Copy, Minus, PanelLeft, PanelLeftClose, Square, X } from "lucide-react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 
 /** Window buttons (minimize, maximize, close), since the app draws its own title bar. */
@@ -30,19 +30,36 @@ export function WindowControls() {
   );
 }
 
+export interface NavProps {
+  canBack: boolean;
+  canForward: boolean;
+  onBack: () => void;
+  onForward: () => void;
+}
+
+/** Sidebar toggle plus back and forward arrows. */
+export function NavButtons({ nav, sidebarOpen, onToggle }: { nav: NavProps; sidebarOpen: boolean; onToggle: () => void }) {
+  const b = "rounded-md p-1.5 text-zinc-500 hover:bg-zinc-200 hover:text-zinc-900 disabled:opacity-30 disabled:hover:bg-transparent dark:hover:bg-zinc-800 dark:hover:text-zinc-100";
+  return (
+    <div className="flex shrink-0 items-center gap-0.5">
+      <button title={sidebarOpen ? "Hide sidebar (Ctrl+B)" : "Show sidebar (Ctrl+B)"} onClick={onToggle} className={b}>
+        {sidebarOpen ? <PanelLeftClose size={17} /> : <PanelLeft size={17} />}
+      </button>
+      <button title="Back" disabled={!nav.canBack} onClick={nav.onBack} className={b}>
+        <ArrowLeft size={17} />
+      </button>
+      <button title="Forward" disabled={!nav.canForward} onClick={nav.onForward} className={b}>
+        <ArrowRight size={17} />
+      </button>
+    </div>
+  );
+}
+
 /** The bar across the top of the main area. Drag it to move the window. */
-export function TopBar({ children, onShowSidebar }: { children?: React.ReactNode; onShowSidebar?: () => void }) {
+export function TopBar({ children, nav, onShowSidebar }: { children?: React.ReactNode; nav?: NavProps; onShowSidebar?: () => void }) {
   return (
     <header data-tauri-drag-region className="flex h-11 shrink-0 items-center gap-2 pl-3">
-      {onShowSidebar && (
-        <button
-          title="Show sidebar (Ctrl+B)"
-          onClick={onShowSidebar}
-          className="rounded-md p-1.5 text-zinc-500 hover:bg-zinc-200 hover:text-zinc-900 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
-        >
-          <PanelLeft size={17} />
-        </button>
-      )}
+      {onShowSidebar && nav && <NavButtons nav={nav} sidebarOpen={false} onToggle={onShowSidebar} />}
       <div data-tauri-drag-region className="flex min-w-0 flex-1 items-center gap-2">
         {children}
       </div>

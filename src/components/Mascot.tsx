@@ -1,3 +1,5 @@
+import { Lightbulb } from "lucide-react";
+
 export type MascotState = "idle" | "thinking" | "speaking" | "coding" | "error";
 
 // Our own 16x16 pixel flame. R/O/Y/P/D are colours, E marks the eyes.
@@ -92,7 +94,12 @@ export function Mascot({ state = "idle", size = 32, className = "" }: { state?: 
         </g>
       </svg>
       {state === "thinking" && (
-        <span className="absolute -right-3 -top-2 flex gap-[2px] rounded-full bg-zinc-200 px-1.5 py-[3px] dark:bg-zinc-700">
+        <span className="mascot-bulb absolute -right-3 -top-3 text-yellow-400">
+          <Lightbulb size={15} fill="currentColor" fillOpacity={0.35} />
+        </span>
+      )}
+      {state === "speaking" && (
+        <span className="absolute -right-4 -top-3 flex gap-[2px] rounded-full rounded-bl-none bg-zinc-200 px-1.5 py-[4px] dark:bg-zinc-700">
           <i className="mascot-dot" />
           <i className="mascot-dot" style={{ animationDelay: "0.15s" }} />
           <i className="mascot-dot" style={{ animationDelay: "0.3s" }} />

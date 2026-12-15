@@ -71,15 +71,17 @@ export interface Settings {
   systemPrompt: string;
   temperature: number;
   numCtx: number;
-  theme: "dark" | "light" | "system";
+  themeId: string;
+  appIcon: string;
   autoUpdate: boolean;
   translateLang: string;
-  accent: "ember" | "sky" | "emerald" | "violet" | "rose";
-  font: "system" | "serif" | "rounded" | "mono";
+  accent: "theme" | "ember" | "sky" | "emerald" | "violet" | "rose";
+  font: "theme" | "system" | "serif" | "rounded" | "mono";
   zoom: number;
   chatWidth: "narrow" | "normal" | "wide";
   sidebarPinned: boolean;
   sidebarWidth: number;
+  thoughtsOpen: boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -88,15 +90,17 @@ export const DEFAULT_SETTINGS: Settings = {
   systemPrompt: "You are Prometheus, a helpful, accurate and friendly assistant running locally on the user's computer.",
   temperature: 0.7,
   numCtx: 8192,
-  theme: "dark",
+  themeId: "ember",
+  appIcon: "mascot-ember-dark",
   autoUpdate: true,
   translateLang: "French",
-  accent: "ember",
-  font: "system",
+  accent: "theme",
+  font: "theme",
   zoom: 100,
   chatWidth: "normal",
   sidebarPinned: true,
   sidebarWidth: 288,
+  thoughtsOpen: false,
 };
 
 export interface ModelInfo {

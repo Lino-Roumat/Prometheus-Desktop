@@ -2,6 +2,16 @@
 @plugin "@tailwindcss/typography";
 @import "highlight.js/styles/github-dark.css";
 
+@font-face{font-family:'Inter';font-weight:400;font-display:swap;src:url('/fonts/inter-latin-400-normal.woff2') format('woff2');}
+@font-face{font-family:'Inter';font-weight:700;font-display:swap;src:url('/fonts/inter-latin-700-normal.woff2') format('woff2');}
+@font-face{font-family:'Lora';font-weight:400;font-display:swap;src:url('/fonts/lora-latin-400-normal.woff2') format('woff2');}
+@font-face{font-family:'Lora';font-weight:700;font-display:swap;src:url('/fonts/lora-latin-700-normal.woff2') format('woff2');}
+@font-face{font-family:'JetBrains Mono';font-weight:400;font-display:swap;src:url('/fonts/jetbrains-mono-latin-400-normal.woff2') format('woff2');}
+@font-face{font-family:'Press Start 2P';font-weight:400;font-display:swap;src:url('/fonts/press-start-2p-latin-400-normal.woff2') format('woff2');}
+@font-face{font-family:'Silkscreen';font-weight:400;font-display:swap;src:url('/fonts/silkscreen-latin-400-normal.woff2') format('woff2');}
+@font-face{font-family:'Silkscreen';font-weight:700;font-display:swap;src:url('/fonts/silkscreen-latin-700-normal.woff2') format('woff2');}
+@font-face{font-family:'VT323';font-weight:400;font-display:swap;src:url('/fonts/vt323-latin-400-normal.woff2') format('woff2');}
+
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
@@ -31,7 +41,6 @@ body {
 .prose :not(pre) > code::before, .prose :not(pre) > code::after { content: none; }
 
 @keyframes blink { 50% { opacity: 0; } }
-.cursor-blink::after { content: "▍"; margin-left: 2px; animation: blink 1s step-end infinite; color: var(--color-ember-400); }
 
 .dark { color-scheme: dark; }
 html:not(.dark) { color-scheme: light; }
@@ -61,6 +70,8 @@ select {
 @keyframes m-type { 0%, 100% { transform: translate(-0.35px, 0); } 25% { transform: translate(0.35px, -0.3px); } 50% { transform: translate(-0.2px, 0.2px); } 75% { transform: translate(0.3px, -0.2px); } }
 @keyframes m-dot { 0%, 60%, 100% { transform: translateY(0); opacity: 0.5; } 30% { transform: translateY(-3px); opacity: 1; } }
 @keyframes m-pulse { 50% { opacity: 0.4; } }
+.mascot-bulb { animation: m-glow 1.6s ease-in-out infinite; }
+@keyframes m-glow { 0%, 100% { filter: drop-shadow(0 0 1px #facc15); opacity: 0.75; } 50% { filter: drop-shadow(0 0 5px #facc15); opacity: 1; } }
 .mascot-dot { display: block; width: 3px; height: 3px; border-radius: 9999px; background: currentColor; color: #a1a1aa; animation: m-dot 1s infinite; }
 .mascot-code { animation: m-pulse 0.9s infinite; }
 
@@ -95,3 +106,17 @@ select {
   animation: shimmer 1.8s linear infinite;
 }
 html:not(.dark) .shimmer-text { background-image: linear-gradient(90deg, #a1a1aa 40%, #27272a 50%, #a1a1aa 60%); }
+
+/* themes with thick borders (Blockland, High Contrast) */
+:root { --border-w: var(--pm-border-width, 1px); }
+html[data-theme="blockland"] .border,
+html[data-theme="blockland"] .border-r,
+html[data-theme="blockland"] .border-b,
+html[data-theme="blockland"] .border-t { border-width: 2px; }
+html[data-theme="blockland"] .border-r { border-width: 0 2px 0 0; }
+html[data-theme="blockland"] .border-b { border-width: 0 0 2px 0; }
+html[data-theme="blockland"] .border-t { border-width: 2px 0 0 0; }
+html[data-theme="blockland"] svg.mascot, html[data-theme="blockland"] img { image-rendering: pixelated; }
+html[data-theme="blockland"] h1, html[data-theme="blockland"] h2, html[data-theme="blockland"] h3 { font-family: "Press Start 2P", "Silkscreen", monospace; letter-spacing: 0; }
+html[data-theme="high-contrast"] *:focus-visible { outline: 3px solid var(--pm-accent); outline-offset: 2px; }
+html[data-theme="blockland"] .prose pre code.hljs { font-size: 16px !important; }

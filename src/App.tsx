@@ -9,6 +9,7 @@ import { ModelDropdown } from "./components/ModelDropdown";
 import { TopBar } from "./components/TopBar";
 import { Mascot } from "./components/Mascot";
 import { applyAppearance } from "./lib/appearance";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { SettingsDialog } from "./components/SettingsDialog";
 import { ProjectDialog } from "./components/ProjectDialog";
 import { PromptsDialog } from "./components/PromptsDialog";
@@ -111,6 +112,25 @@ function historyFrom(items: Item[], uptoUserId?: string): Message[] {
   return out;
 }
 
+/** Keeps something mounted while it animates out. */
+function useDelayedUnmount(show: boolean, ms: number) {
+  const [mounted, setMounted] = useState(show);
+  const [visible, setVisible] = useState(show);
+  useEffect(() => {
+    if (show) {
+      setMounted(true);
+      const t = requestAnimationFrame(() => requestAnimationFrame(() => setVisible(true)));
+      return () => cancelAnimationFrame(t);
+    }
+    setVisible(false);
+    const t = setTimeout(() => setMounted(false), ms);
+    return () => clearTimeout(t);
+  }, [show, ms]);
+  return { mounted, visible };
+}
+
+type NavEntry = { view: "chat" | "notes"; chatId: string | null; projectId: string | null };
+
 export default function App() {
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
   const [loaded, setLoaded] = useState(false);
@@ -124,6 +144,12 @@ export default function App() {
   const [linkedChatIds, setLinkedChatIds] = useState<string[]>([]);
   const [searchSignal, setSearchSignal] = useState(0);
   const [peek, setPeek] = useState(false);
+  const pinnedPane = useDelayedUnmount(settings.sidebarPinned, 240);
+  const overlay = useDelayedUnmount(!settings.sidebarPinned && peek, 240);
+  const navStack = useRef<NavEntry[]>([]);
+  const navIndex = useRef(-1);
+  const navSkip = useRef(false);
+  const [navTick, setNavTick] = useState(0);
   const [dragWidth, setDragWidth] = useState<number | null>(null);
   const [notes, setNotes] = useState<Note[]>([]);
   const [prompts, setPrompts] = useState<SavedPrompt[]>([]);
@@ -201,21 +227,25 @@ export default function App() {
   }, [ollamaOk, settings.ollamaUrl, refreshModels]);
 
   useEffect(() => {
-    const apply = () => {
-      const dark =
-        settings.theme === "dark" ||
-        (settings.theme === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches);
-      document.documentElement.classList.toggle("dark", dark);
-    };
+    const apply = () => applyAppearance(settings);
     apply();
+    if (settings.themeId !== "system") return;
     const mq = window.matchMedia("(prefers-color-scheme: dark)");
     mq.addEventListener("change", apply);
     return () => mq.removeEventListener("change", apply);
-  }, [settings.theme]);
+  }, [settings.themeId, settings.accent, settings.font, settings.zoom, settings.chatWidth]);
 
   useEffect(() => {
-    applyAppearance(settings);
-  }, [settings.accent, settings.font, settings.zoom, settings.chatWidth]);
+    const url = `/app-icons/${settings.appIcon}-512.png`;
+    (async () => {
+      try {
+        const buf = new Uint8Array(await (await fetch(url)).arrayBuffer());
+        await getCurrentWindow().setIcon(buf);
+      } catch {
+        /* the icon is a nicety; ignore failures */
+      }
+    })();
+  }, [settings.appIcon]);
 
   const updateSettings = async (patch: Partial<Settings>) => {
     const s = { ...settings, ...patch };
@@ -249,6 +279,45 @@ export default function App() {
     stickToBottom.current = true;
     setShowSummary(false);
   }, [activeChatId]);
+
+  useEffect(() => {
+    if (!loaded) return;
+    if (navSkip.current) {
+      navSkip.current = false;
+      return;
+    }
+    const e: NavEntry = { view, chatId: activeChatId, projectId: activeProjectId };
+    const cur = navStack.current[navIndex.current];
+    if (cur && cur.view === e.view && cur.chatId === e.chatId && cur.projectId === e.projectId) return;
+    navStack.current = [...navStack.current.slice(0, navIndex.current + 1), e].slice(-50);
+    navIndex.current = navStack.current.length - 1;
+    setNavTick((n) => n + 1);
+  }, [loaded, view, activeChatId, activeProjectId]);
+
+  const goNav = (dir: -1 | 1) => {
+    let i = navIndex.current + dir;
+    while (i >= 0 && i < navStack.current.length) {
+      const e = navStack.current[i];
+      if (e.chatId && !chats.some((c) => c.id === e.chatId)) {
+        i += dir;
+        continue;
+      }
+      navIndex.current = i;
+      navSkip.current = true;
+      setView(e.view);
+      setActiveChatId(e.chatId);
+      setActiveProjectId(e.projectId);
+      setNavTick((n) => n + 1);
+      return;
+    }
+  };
+  void navTick;
+  const nav = {
+    canBack: navIndex.current > 0,
+    canForward: navIndex.current < navStack.current.length - 1,
+    onBack: () => goNav(-1),
+    onForward: () => goNav(1),
+  };
 
   const items = useMemo(() => buildItems(messages), [messages]);
   const draft = activeChatId ? drafts[activeChatId] : undefined;
@@ -634,6 +703,7 @@ export default function App() {
         speaking={false}
         models={models}
         translateLang={settings.translateLang}
+        thoughtsOpen={settings.thoughtsOpen}
         msg={emptyMessage({ content: d.content, thinking: d.thinking, model: d.model })}
       />
     );
@@ -703,6 +773,7 @@ export default function App() {
         updateDot={update.kind === "available"}
         view={view}
         onOpenKnowledge={() => setView("notes")}
+        nav={nav}
         onHideSidebar={() => {
           setPeek(false);
           updateSettings({ sidebarPinned: false });
@@ -746,29 +817,39 @@ export default function App() {
 
   return (
     <div className="flex h-full">
-      {pinned ? (
-        <div style={{ width }} className="relative shrink-0 border-r border-zinc-200 dark:border-zinc-800">
+      <div
+        style={{ width: pinned ? width : 0, transition: dragWidth != null ? "none" : "width 220ms cubic-bezier(0.3, 0.7, 0.2, 1)" }}
+        className="relative shrink-0 overflow-hidden"
+      >
+        {pinnedPane.mounted && (
+          <div style={{ width }} className="relative h-full border-r border-zinc-200 dark:border-zinc-800">
+            {sidebarEl}
+            {pinned && (
+              <div
+                onMouseDown={startResize}
+                onDoubleClick={() => updateSettings({ sidebarWidth: 288 })}
+                title="Drag to resize"
+                className="absolute right-0 top-0 z-30 h-full w-1.5 cursor-col-resize hover:bg-ember-400/40 active:bg-ember-400/60"
+              />
+            )}
+          </div>
+        )}
+      </div>
+      {!pinned && (
+        <div className="fixed bottom-0 left-0 top-11 z-30 w-2" onMouseEnter={() => setPeek(true)} />
+      )}
+      {overlay.mounted && !pinned && (
+        <div
+          style={{
+            width,
+            transform: overlay.visible ? "translateX(0)" : "translateX(-102%)",
+            transition: "transform 220ms cubic-bezier(0.3, 0.7, 0.2, 1)",
+          }}
+          className="fixed bottom-0 left-0 top-0 z-40 border-r border-zinc-200 shadow-2xl dark:border-zinc-800"
+          onMouseLeave={() => setPeek(false)}
+        >
           {sidebarEl}
-          <div
-            onMouseDown={startResize}
-            onDoubleClick={() => updateSettings({ sidebarWidth: 288 })}
-            title="Drag to resize"
-            className="absolute -right-1 top-0 z-30 h-full w-2 cursor-col-resize hover:bg-ember-400/40 active:bg-ember-400/60"
-          />
         </div>
-      ) : (
-        <>
-          <div className="fixed bottom-0 left-0 top-11 z-30 w-2" onMouseEnter={() => setPeek(true)} />
-          {peek && (
-            <div
-              style={{ width }}
-              className="fixed bottom-0 left-0 top-0 z-40 border-r border-zinc-200 shadow-2xl dark:border-zinc-800"
-              onMouseLeave={() => setPeek(false)}
-            >
-              {sidebarEl}
-            </div>
-          )}
-        </>
       )}
 
       <main className="flex min-w-0 flex-1 flex-col">
@@ -794,7 +875,7 @@ export default function App() {
 
         {view === "notes" ? (
           <>
-            <TopBar onShowSidebar={pinned ? undefined : () => { setPeek(false); updateSettings({ sidebarPinned: true }); }}>
+            <TopBar nav={nav} onShowSidebar={pinned ? undefined : () => { setPeek(false); updateSettings({ sidebarPinned: true }); }}>
               <span className="text-[15px] font-semibold">Knowledge</span>
               <span className="text-sm text-zinc-500">Your notes and saved answers. Files and albums are coming soon.</span>
               <div className="flex-1" />
@@ -823,7 +904,7 @@ export default function App() {
           </>
         ) : (
           <>
-            <TopBar onShowSidebar={pinned ? undefined : () => { setPeek(false); updateSettings({ sidebarPinned: true }); }}>
+            <TopBar nav={nav} onShowSidebar={pinned ? undefined : () => { setPeek(false); updateSettings({ sidebarPinned: true }); }}>
               <span className="max-w-[50%] truncate text-sm font-medium text-zinc-600 dark:text-zinc-300">{activeChat?.title ?? "New chat"}</span>
               {activeProject && (
                 <span className="flex items-center gap-1.5 rounded-md bg-zinc-100 px-2 py-1 text-xs text-zinc-500 dark:bg-zinc-800">
@@ -888,6 +969,7 @@ export default function App() {
                         speaking={speakingId === m.id}
                         models={models}
                         translateLang={settings.translateLang}
+                        thoughtsOpen={settings.thoughtsOpen}
                         translationDraft={translations[m.id] ? { lang: translations[m.id].lang, text: translations[m.id].text } : null}
                         versions={{
                           index: idx,

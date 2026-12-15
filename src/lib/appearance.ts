@@ -1,6 +1,26 @@
 import type { Settings } from "./types";
+import themeData from "./themes.json";
 
-export const ACCENTS: Record<Settings["accent"], Record<number, string>> = {
+export interface ThemeDef {
+  id: string;
+  name: string;
+  mode: "dark" | "light";
+  description: string;
+  fonts: { ui: string; body: string; heading: string; mono: string };
+  shape: Record<string, string>;
+  colors: Record<string, string>;
+}
+export const THEMES = themeData.themes as ThemeDef[];
+
+export function resolveTheme(id: string): ThemeDef {
+  if (id === "system") {
+    const dark = window.matchMedia("(prefers-color-scheme: dark)").matches;
+    return THEMES.find((t) => t.id === (dark ? "prometheus-dark" : "daylight")) ?? THEMES[0];
+  }
+  return THEMES.find((t) => t.id === id) ?? THEMES[0];
+}
+
+export const ACCENTS: Record<Exclude<Settings["accent"], "theme">, Record<number, string>> = {
   ember: { 50: "#fff6ed", 100: "#ffe9d4", 200: "#ffcfa8", 300: "#ffad70", 400: "#fb8a3c", 500: "#ea6a1f", 600: "#c25118", 700: "#9a3e17" },
   sky: { 50: "#f0f9ff", 100: "#e0f2fe", 200: "#bae6fd", 300: "#7dd3fc", 400: "#38bdf8", 500: "#0ea5e9", 600: "#0284c7", 700: "#0369a1" },
   emerald: { 50: "#ecfdf5", 100: "#d1fae5", 200: "#a7f3d0", 300: "#6ee7b7", 400: "#34d399", 500: "#10b981", 600: "#059669", 700: "#047857" },
@@ -8,12 +28,23 @@ export const ACCENTS: Record<Settings["accent"], Record<number, string>> = {
   rose: { 50: "#fff1f2", 100: "#ffe4e6", 200: "#fecdd3", 300: "#fda4af", 400: "#fb7185", 500: "#f43f5e", 600: "#e11d48", 700: "#be123c" },
 };
 
-export const FONTS: Record<Settings["font"], { label: string; css: string }> = {
+export const FONTS: Record<Exclude<Settings["font"], "theme">, { label: string; css: string }> = {
   system: { label: "Default", css: '"Segoe UI Variable", "Segoe UI", system-ui, -apple-system, sans-serif' },
   serif: { label: "Serif", css: 'Georgia, "Times New Roman", serif' },
   rounded: { label: "Rounded", css: '"Trebuchet MS", "Segoe UI", system-ui, sans-serif' },
   mono: { label: "Mono", css: '"Cascadia Code", Consolas, "Courier New", monospace' },
 };
+
+export const APP_ICONS: { id: string; label: string; dark?: boolean }[] = [
+  { id: "mascot-ember-dark", label: "Mascot, dark" },
+  { id: "mascot-clear", label: "Mascot, no background", dark: true },
+  { id: "mascot-cream", label: "Mascot, cream" },
+  { id: "mascot-midnight", label: "Mascot, midnight" },
+  { id: "mascot-teal", label: "Mascot, teal" },
+  { id: "flame-only", label: "Flame only" },
+  { id: "mono-white", label: "White silhouette", dark: true },
+  { id: "mono-ember-tile", label: "Orange tile" },
+];
 
 export const CHAT_WIDTHS: Record<Settings["chatWidth"], string> = {
   narrow: "40rem",
@@ -21,11 +52,78 @@ export const CHAT_WIDTHS: Record<Settings["chatWidth"], string> = {
   wide: "64rem",
 };
 
-/** Applies theme-independent look settings to the page. */
-export function applyAppearance(s: Pick<Settings, "accent" | "font" | "zoom" | "chatWidth">) {
+// ---- small colour helpers ----
+const hex = (c: string): [number, number, number] => {
+  const h = c.replace("#", "");
+  const f = h.length === 3 ? h.split("").map((x) => x + x).join("") : h;
+  return [parseInt(f.slice(0, 2), 16), parseInt(f.slice(2, 4), 16), parseInt(f.slice(4, 6), 16)];
+};
+const toHex = (r: number, g: number, b: number) =>
+  "#" + [r, g, b].map((v) => Math.round(Math.max(0, Math.min(255, v))).toString(16).padStart(2, "0")).join("");
+const mix = (a: string, b: string, t: number) => {
+  const x = hex(a), y = hex(b);
+  return toHex(x[0] + (y[0] - x[0]) * t, x[1] + (y[1] - x[1]) * t, x[2] + (y[2] - x[2]) * t);
+};
+
+/** Builds the grey ramp (Tailwind's zinc) from a theme's own colours. */
+function greys(t: ThemeDef): Record<string, string> {
+  const c = t.colors;
+  if (t.mode === "dark") {
+    return {
+      50: c.text, 100: c.text, 200: mix(c["text-muted"], c.text, 0.6), 300: mix(c["text-muted"], c.text, 0.3), 400: c["text-muted"],
+      500: c["text-faint"], 600: c.border, 700: c["bg-active"], 800: c["bg-elevated"], 900: c.bg, 950: c["bg-sidebar"],
+    };
+  }
+  return {
+    50: c["bg-sidebar"], 100: c["bg-elevated"], 200: c["bg-active"], 300: c.border, 400: c["text-faint"], 500: c["text-muted"],
+    600: mix(c["text-muted"], c.text, 0.4), 700: mix(c["text-muted"], c.text, 0.75), 800: c.text, 900: c.text, 950: c.text,
+  };
+}
+
+function accentRamp(t: ThemeDef): Record<number, string> {
+  const a = t.colors.accent;
+  const h = t.colors["accent-hover"];
+  return {
+    50: mix(a, "#ffffff", 0.9), 100: mix(a, "#ffffff", 0.8), 200: mix(a, "#ffffff", 0.6), 300: mix(a, "#ffffff", 0.35),
+    400: h, 500: a, 600: mix(a, "#000000", 0.2), 700: mix(a, "#000000", 0.4),
+  };
+}
+
+/** Applies theme, accent, font, zoom and width to the page. Returns the theme in use. */
+export function applyAppearance(s: Pick<Settings, "themeId" | "accent" | "font" | "zoom" | "chatWidth">): ThemeDef {
+  const t = resolveTheme(s.themeId);
   const root = document.documentElement;
-  for (const [shade, hex] of Object.entries(ACCENTS[s.accent] ?? ACCENTS.ember)) root.style.setProperty(`--color-ember-${shade}`, hex);
-  root.style.setProperty("--font-sans", FONTS[s.font]?.css ?? FONTS.system.css);
-  root.style.fontSize = `${(s.zoom || 100) * 0.16}px`;
-  root.style.setProperty("--chat-w", CHAT_WIDTHS[s.chatWidth] ?? CHAT_WIDTHS.normal);
+  const set = (k: string, v: string) => root.style.setProperty(k, v);
+
+  root.classList.toggle("dark", t.mode === "dark");
+  root.dataset.theme = t.id;
+
+  for (const [shade, col] of Object.entries(greys(t))) set(`--color-zinc-${shade}`, col);
+  set("--color-white", t.colors.bg);
+  set("--color-black", t.mode === "dark" ? "#000000" : t.colors.text);
+
+  const ramp = s.accent === "theme" || !ACCENTS[s.accent] ? accentRamp(t) : ACCENTS[s.accent];
+  for (const [shade, col] of Object.entries(ramp)) set(`--color-ember-${shade}`, col);
+  set("--pm-accent", s.accent === "theme" ? t.colors.accent : (ramp[500] as string));
+
+  set("--font-sans", s.font === "theme" || !FONTS[s.font] ? t.fonts.ui : FONTS[s.font].css);
+  set("--font-mono", t.fonts.mono);
+
+  const r = parseFloat(t.shape.radius) || 0;
+  const rs = parseFloat(t.shape["radius-sm"]) || 0;
+  set("--radius-sm", `${rs * 0.6}px`);
+  set("--radius-md", `${rs * 0.8}px`);
+  set("--radius-lg", `${rs}px`);
+  set("--radius-xl", `${r}px`);
+  set("--radius-2xl", `${r * 1.3}px`);
+  set("--radius-3xl", `${r * 1.6}px`);
+  set("--shadow-lg", t.shape.shadow);
+  set("--shadow-xl", t.shape.shadow);
+  set("--shadow-2xl", t.shape.shadow);
+  set("--pm-border-width", t.shape["border-width"] ?? "1px");
+
+  const scale = parseFloat(t.shape["font-scale"]) || 1;
+  root.style.fontSize = `${(s.zoom || 100) * 0.16 * scale}px`;
+  set("--chat-w", CHAT_WIDTHS[s.chatWidth] ?? CHAT_WIDTHS.normal);
+  return t;
 }

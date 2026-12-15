@@ -2,7 +2,7 @@ import { useState } from "react";
 import { CheckCircle2, Download, Loader2, RefreshCw, XCircle } from "lucide-react";
 import { Modal, Field, inputCls, btnGhost, btnPrimary } from "./Modal";
 import type { ModelInfo, Settings } from "../lib/types";
-import { ACCENTS, FONTS } from "../lib/appearance";
+import { ACCENTS, APP_ICONS, FONTS, THEMES, type ThemeDef } from "../lib/appearance";
 import type { UpdateState } from "../lib/updater";
 
 export function SettingsDialog({
@@ -143,23 +143,69 @@ export function SettingsDialog({
       {tab === "appearance" && (
         <>
           <Section title="Theme">
-            <div className="flex gap-2">
-              {(["dark", "light", "system"] as const).map((t) => (
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+              {[{ id: "system", name: "Match system", description: "Dark or light, like Windows" } as const, ...THEMES].map((t) => {
+                const th = t.id === "system" ? null : (t as ThemeDef);
+                return (
+                  <button
+                    key={t.id}
+                    onClick={() => look({ themeId: t.id })}
+                    className={`overflow-hidden rounded-lg border text-left ${
+                      s.themeId === t.id ? "border-ember-400 ring-1 ring-ember-400" : "border-zinc-300 dark:border-zinc-700"
+                    }`}
+                  >
+                    <div
+                      className="flex h-14 items-end gap-1 p-2"
+                      style={{ background: th ? th.colors.bg : "linear-gradient(90deg,#1b1b1e 50%,#ffffff 50%)" }}
+                    >
+                      {th && (
+                        <>
+                          <span className="h-5 w-5" style={{ background: th.colors["bg-sidebar"], borderRadius: th.shape["radius-sm"], border: `1px solid ${th.colors.border}` }} />
+                          <span className="h-5 w-8" style={{ background: th.colors["user-bubble"], borderRadius: th.shape["radius-sm"] }} />
+                          <span className="h-5 w-5" style={{ background: th.colors.accent, borderRadius: th.shape["radius-sm"] }} />
+                        </>
+                      )}
+                    </div>
+                    <div className="px-2.5 py-2">
+                      <div className="text-sm font-medium">{t.name}</div>
+                      <div className="line-clamp-2 text-[11px] leading-snug text-zinc-500">{t.description}</div>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </Section>
+          <Section title="App icon">
+            <div className="grid grid-cols-4 gap-2">
+              {APP_ICONS.map((ic) => (
                 <button
-                  key={t}
-                  onClick={() => look({ theme: t })}
-                  className={`rounded-lg border px-4 py-2 text-sm capitalize ${
-                    s.theme === t ? "border-ember-400 bg-ember-500/15" : "border-zinc-300 dark:border-zinc-700"
+                  key={ic.id}
+                  onClick={() => look({ appIcon: ic.id })}
+                  className={`rounded-lg border p-2 text-center ${
+                    s.appIcon === ic.id ? "border-ember-400 bg-ember-500/15" : "border-zinc-300 dark:border-zinc-700"
                   }`}
                 >
-                  {t}
+                  <img
+                    src={`/app-icons/${ic.id}.png`}
+                    alt=""
+                    className="mx-auto h-12 w-12 rounded-md"
+                    style={{ imageRendering: "pixelated", background: ic.dark ? "#2a2a2e" : undefined }}
+                  />
+                  <div className="mt-1 text-[11px] leading-tight text-zinc-500">{ic.label}</div>
                 </button>
               ))}
             </div>
+            <p className="mt-1 text-xs text-zinc-500">Changes the icon on the window and taskbar. Your desktop shortcut keeps the icon it was installed with.</p>
           </Section>
           <Section title="Accent colour">
-            <div className="flex gap-3">
-              {(Object.keys(ACCENTS) as Settings["accent"][]).map((a) => (
+            <div className="flex items-center gap-3">
+              <button
+                onClick={() => look({ accent: "theme" })}
+                className={`rounded-full border px-3 py-1.5 text-xs ${s.accent === "theme" ? "border-ember-400 bg-ember-500/15" : "border-zinc-300 dark:border-zinc-700"}`}
+              >
+                Theme's own
+              </button>
+              {(Object.keys(ACCENTS) as (keyof typeof ACCENTS)[]).map((a) => (
                 <button
                   key={a}
                   title={a}
@@ -171,18 +217,18 @@ export function SettingsDialog({
             </div>
           </Section>
           <Section title="Font">
-            <div className="grid grid-cols-4 gap-2">
-              {(Object.keys(FONTS) as Settings["font"][]).map((f) => (
+            <div className="grid grid-cols-5 gap-2">
+              {([["theme", "Theme's own", "inherit"], ...(Object.keys(FONTS) as (keyof typeof FONTS)[]).map((f) => [f, FONTS[f].label, FONTS[f].css])] as [Settings["font"], string, string][]).map(([f, label, css]) => (
                 <button
                   key={f}
                   onClick={() => look({ font: f })}
-                  style={{ fontFamily: FONTS[f].css }}
+                  style={{ fontFamily: css }}
                   className={`rounded-lg border px-3 py-3 text-left text-sm ${
                     s.font === f ? "border-ember-400 bg-ember-500/15" : "border-zinc-300 dark:border-zinc-700"
                   }`}
                 >
                   <div className="text-lg leading-none">Aa</div>
-                  <div className="mt-1 text-xs text-zinc-500">{FONTS[f].label}</div>
+                  <div className="mt-1 text-xs text-zinc-500">{label}</div>
                 </button>
               ))}
             </div>
@@ -204,6 +250,22 @@ export function SettingsDialog({
               </button>
             </div>
             <p className="mt-1 text-xs text-zinc-500">Make everything bigger or smaller. Shortcuts: Ctrl and +, Ctrl and -, Ctrl and 0.</p>
+          </Section>
+          <Section title="Thoughts">
+            <div className="flex gap-2">
+              {([false, true] as const).map((o) => (
+                <button
+                  key={String(o)}
+                  onClick={() => look({ thoughtsOpen: o })}
+                  className={`rounded-lg border px-4 py-2 text-sm ${
+                    s.thoughtsOpen === o ? "border-ember-400 bg-ember-500/15" : "border-zinc-300 dark:border-zinc-700"
+                  }`}
+                >
+                  {o ? "Open by default" : "Collapsed by default"}
+                </button>
+              ))}
+            </div>
+            <p className="mt-1 text-xs text-zinc-500">How a model's thinking is shown above its answer. You can still open or close each one.</p>
           </Section>
           <Section title="Chat width">
             <div className="flex gap-2">

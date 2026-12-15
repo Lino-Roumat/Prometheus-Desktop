@@ -22,6 +22,7 @@ import {
 import type { Chat, Folder, Project } from "../lib/types";
 import { ContextMenu, type CtxItem } from "./ContextMenu";
 import { IconPicker } from "./IconPicker";
+import { NavButtons, type NavProps } from "./TopBar";
 
 type MenuTarget = { kind: "chat"; chat: Chat } | { kind: "folder"; folder: Folder } | { kind: "project"; project: Project } | { kind: "bg" };
 
@@ -90,6 +91,7 @@ export function Sidebar(props: {
   onOpenKnowledge: () => void;
   searchRef: RefObject<HTMLInputElement | null>;
   searchSignal: number;
+  nav: NavProps;
 }) {
   const [q, setQ] = useState("");
   const [searching, setSearching] = useState(false);
@@ -269,14 +271,8 @@ export function Sidebar(props: {
       className="flex h-full w-full flex-col bg-zinc-50 dark:bg-zinc-950"
       onContextMenu={(e) => openMenu(e, { kind: "bg" })}
     >
-      <div data-tauri-drag-region className="flex h-11 shrink-0 items-center justify-end px-2">
-        <button
-          title="Hide sidebar (Ctrl+B)"
-          onClick={props.onHideSidebar}
-          className="rounded-md p-1.5 text-zinc-500 hover:bg-zinc-200 hover:text-zinc-900 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
-        >
-          <PanelLeftClose size={17} />
-        </button>
+      <div data-tauri-drag-region className="flex h-11 shrink-0 items-center px-2">
+        <NavButtons nav={props.nav} sidebarOpen onToggle={props.onHideSidebar} />
       </div>
 
       <div className="space-y-0.5 px-3">

@@ -1,0 +1,383 @@
+{
+  "version": 1,
+  "note": "Tokens map 1:1 to CSS variables --pm-<kebab-name>. Apply with <html data-theme=\"id\">. Fonts are free (OFL) and bundled in fonts/.",
+  "fonts": {
+    "inter": {
+      "family": "Inter",
+      "files": {
+        "400": "inter-latin-400-normal.woff2",
+        "700": "inter-latin-700-normal.woff2"
+      }
+    },
+    "lora": {
+      "family": "Lora",
+      "files": {
+        "400": "lora-latin-400-normal.woff2",
+        "700": "lora-latin-700-normal.woff2"
+      }
+    },
+    "jetbrains": {
+      "family": "JetBrains Mono",
+      "files": {
+        "400": "jetbrains-mono-latin-400-normal.woff2"
+      }
+    },
+    "pixel": {
+      "family": "Press Start 2P",
+      "files": {
+        "400": "press-start-2p-latin-400-normal.woff2"
+      }
+    },
+    "silkscreen": {
+      "family": "Silkscreen",
+      "files": {
+        "400": "silkscreen-latin-400-normal.woff2",
+        "700": "silkscreen-latin-700-normal.woff2"
+      }
+    },
+    "vt323": {
+      "family": "VT323",
+      "files": {
+        "400": "vt323-latin-400-normal.woff2"
+      }
+    }
+  },
+  "themes": [
+    {
+      "id": "prometheus-dark",
+      "name": "Prometheus Dark",
+      "mode": "dark",
+      "description": "The current look, refined: neutral charcoal with a violet accent.",
+      "fonts": {
+        "ui": "'Inter', system-ui, sans-serif",
+        "body": "'Inter', system-ui, sans-serif",
+        "heading": "'Inter', system-ui, sans-serif",
+        "mono": "'JetBrains Mono', Consolas, monospace"
+      },
+      "shape": {
+        "radius": "12px",
+        "radius-sm": "8px",
+        "border-width": "1px",
+        "shadow": "0 4px 16px rgba(0,0,0,.35)",
+        "font-scale": "1"
+      },
+      "colors": {
+        "bg": "#1b1b1e",
+        "bg-sidebar": "#0b0b0d",
+        "bg-elevated": "#26262a",
+        "bg-hover": "#2c2c31",
+        "bg-active": "#38383f",
+        "border": "#2f2f35",
+        "text": "#e8e8ec",
+        "text-muted": "#a3a3ad",
+        "text-faint": "#6d6d78",
+        "accent": "#8b7cf6",
+        "accent-hover": "#a094f8",
+        "accent-text": "#ffffff",
+        "user-bubble": "#2e2849",
+        "user-bubble-text": "#ece9ff",
+        "code-bg": "#0d0d10",
+        "code-text": "#d6d6e0",
+        "link": "#9fb4ff",
+        "success": "#34d399",
+        "warning": "#fbbf24",
+        "danger": "#f87171",
+        "focus-ring": "#8b7cf6"
+      }
+    },
+    {
+      "id": "daylight",
+      "name": "Daylight",
+      "mode": "light",
+      "description": "Clean, bright and calm. Soft grey sidebar, blue-violet accent.",
+      "fonts": {
+        "ui": "'Inter', system-ui, sans-serif",
+        "body": "'Inter', system-ui, sans-serif",
+        "heading": "'Inter', system-ui, sans-serif",
+        "mono": "'JetBrains Mono', Consolas, monospace"
+      },
+      "shape": {
+        "radius": "12px",
+        "radius-sm": "8px",
+        "border-width": "1px",
+        "shadow": "0 4px 16px rgba(20,20,40,.10)",
+        "font-scale": "1"
+      },
+      "colors": {
+        "bg": "#ffffff",
+        "bg-sidebar": "#f3f4f7",
+        "bg-elevated": "#f7f8fa",
+        "bg-hover": "#eceef3",
+        "bg-active": "#e0e3ec",
+        "border": "#dfe2ea",
+        "text": "#1c1d24",
+        "text-muted": "#5b5f6e",
+        "text-faint": "#8f93a3",
+        "accent": "#5b4fe0",
+        "accent-hover": "#4a3fcc",
+        "accent-text": "#ffffff",
+        "user-bubble": "#e9e6ff",
+        "user-bubble-text": "#241c66",
+        "code-bg": "#f1f2f6",
+        "code-text": "#262833",
+        "link": "#2f5bd8",
+        "success": "#12805c",
+        "warning": "#a15c00",
+        "danger": "#c62828",
+        "focus-ring": "#5b4fe0"
+      }
+    },
+    {
+      "id": "ember",
+      "name": "Ember",
+      "mode": "dark",
+      "description": "Warm and cosy, inspired by the Prometheus flame: deep brown-black with orange glow.",
+      "fonts": {
+        "ui": "'Inter', system-ui, sans-serif",
+        "body": "'Lora', Georgia, serif",
+        "heading": "'Lora', Georgia, serif",
+        "mono": "'JetBrains Mono', Consolas, monospace"
+      },
+      "shape": {
+        "radius": "14px",
+        "radius-sm": "9px",
+        "border-width": "1px",
+        "shadow": "0 6px 20px rgba(255,110,30,.12)",
+        "font-scale": "1"
+      },
+      "colors": {
+        "bg": "#1a1411",
+        "bg-sidebar": "#100b09",
+        "bg-elevated": "#261d18",
+        "bg-hover": "#2e231d",
+        "bg-active": "#3d2d24",
+        "border": "#3a2b22",
+        "text": "#f3e7dc",
+        "text-muted": "#b9a291",
+        "text-faint": "#7d6757",
+        "accent": "#ff7a1a",
+        "accent-hover": "#ff9340",
+        "accent-text": "#1a0e05",
+        "user-bubble": "#4a2a14",
+        "user-bubble-text": "#ffe9d6",
+        "code-bg": "#0e0907",
+        "code-text": "#f0dccb",
+        "link": "#ffb066",
+        "success": "#7bd88f",
+        "warning": "#ffc247",
+        "danger": "#ff6b5e",
+        "focus-ring": "#ff7a1a"
+      }
+    },
+    {
+      "id": "blockland",
+      "name": "Blockland",
+      "mode": "dark",
+      "description": "Pixel-art theme: square corners, chunky 2px borders, hard drop shadows, Silkscreen and VT323 pixel fonts. Original art, no third-party branding.",
+      "fonts": {
+        "ui": "'Silkscreen', monospace",
+        "body": "'VT323', monospace",
+        "heading": "'Press Start 2P', monospace",
+        "mono": "'VT323', monospace"
+      },
+      "shape": {
+        "radius": "0px",
+        "radius-sm": "0px",
+        "border-width": "2px",
+        "shadow": "4px 4px 0 rgba(0,0,0,.6)",
+        "font-scale": "1.25"
+      },
+      "colors": {
+        "bg": "#2b2d3a",
+        "bg-sidebar": "#1c1d27",
+        "bg-elevated": "#363949",
+        "bg-hover": "#434760",
+        "bg-active": "#53587a",
+        "border": "#0f1017",
+        "text": "#f2f2e6",
+        "text-muted": "#b8bacb",
+        "text-faint": "#7c7f99",
+        "accent": "#6bd64a",
+        "accent-hover": "#8cf06b",
+        "accent-text": "#0f1a0b",
+        "user-bubble": "#3b6e2c",
+        "user-bubble-text": "#f2fbe8",
+        "code-bg": "#14151d",
+        "code-text": "#9ff58a",
+        "link": "#5ec8ff",
+        "success": "#6bd64a",
+        "warning": "#ffd23f",
+        "danger": "#ff5a4d",
+        "focus-ring": "#ffd23f"
+      }
+    },
+    {
+      "id": "high-contrast",
+      "name": "High Contrast",
+      "mode": "dark",
+      "description": "Maximum legibility: pure black, white text, strong yellow accent, thick focus rings. Meets WCAG AAA.",
+      "fonts": {
+        "ui": "'Inter', system-ui, sans-serif",
+        "body": "'Inter', system-ui, sans-serif",
+        "heading": "'Inter', system-ui, sans-serif",
+        "mono": "'JetBrains Mono', Consolas, monospace"
+      },
+      "shape": {
+        "radius": "6px",
+        "radius-sm": "4px",
+        "border-width": "2px",
+        "shadow": "none",
+        "font-scale": "1.08"
+      },
+      "colors": {
+        "bg": "#000000",
+        "bg-sidebar": "#000000",
+        "bg-elevated": "#0d0d0d",
+        "bg-hover": "#1f1f1f",
+        "bg-active": "#333333",
+        "border": "#ffffff",
+        "text": "#ffffff",
+        "text-muted": "#e0e0e0",
+        "text-faint": "#b3b3b3",
+        "accent": "#ffe600",
+        "accent-hover": "#fff15c",
+        "accent-text": "#000000",
+        "user-bubble": "#ffffff",
+        "user-bubble-text": "#000000",
+        "code-bg": "#000000",
+        "code-text": "#ffffff",
+        "link": "#6fd0ff",
+        "success": "#3dff8b",
+        "warning": "#ffe600",
+        "danger": "#ff6666",
+        "focus-ring": "#ffe600"
+      }
+    },
+    {
+      "id": "ocean",
+      "name": "Ocean",
+      "mode": "dark",
+      "description": "Deep navy with aqua and coral touches. Cool and colourful.",
+      "fonts": {
+        "ui": "'Inter', system-ui, sans-serif",
+        "body": "'Inter', system-ui, sans-serif",
+        "heading": "'Inter', system-ui, sans-serif",
+        "mono": "'JetBrains Mono', Consolas, monospace"
+      },
+      "shape": {
+        "radius": "14px",
+        "radius-sm": "9px",
+        "border-width": "1px",
+        "shadow": "0 6px 20px rgba(0,180,220,.12)",
+        "font-scale": "1"
+      },
+      "colors": {
+        "bg": "#0f1b2d",
+        "bg-sidebar": "#091321",
+        "bg-elevated": "#17273d",
+        "bg-hover": "#1d3250",
+        "bg-active": "#264267",
+        "border": "#223654",
+        "text": "#e6f1fb",
+        "text-muted": "#97b0c8",
+        "text-faint": "#5f7a96",
+        "accent": "#22d3ee",
+        "accent-hover": "#67e3f5",
+        "accent-text": "#04222a",
+        "user-bubble": "#164e63",
+        "user-bubble-text": "#d7f6ff",
+        "code-bg": "#08101c",
+        "code-text": "#cfe7f7",
+        "link": "#7dd3fc",
+        "success": "#4ade80",
+        "warning": "#fcd34d",
+        "danger": "#fb7185",
+        "focus-ring": "#22d3ee"
+      }
+    },
+    {
+      "id": "orchid",
+      "name": "Orchid",
+      "mode": "light",
+      "description": "Playful light theme: soft lilac surfaces, magenta accent, rounded and friendly.",
+      "fonts": {
+        "ui": "'Inter', system-ui, sans-serif",
+        "body": "'Inter', system-ui, sans-serif",
+        "heading": "'Inter', system-ui, sans-serif",
+        "mono": "'JetBrains Mono', Consolas, monospace"
+      },
+      "shape": {
+        "radius": "18px",
+        "radius-sm": "12px",
+        "border-width": "1px",
+        "shadow": "0 6px 20px rgba(160,40,160,.14)",
+        "font-scale": "1"
+      },
+      "colors": {
+        "bg": "#fdf8ff",
+        "bg-sidebar": "#f4e9fb",
+        "bg-elevated": "#ffffff",
+        "bg-hover": "#f0e0fa",
+        "bg-active": "#e6cdf5",
+        "border": "#e6d3f2",
+        "text": "#2a1736",
+        "text-muted": "#6d5580",
+        "text-faint": "#9b86ab",
+        "accent": "#c026d3",
+        "accent-hover": "#a21caf",
+        "accent-text": "#ffffff",
+        "user-bubble": "#fbd6f7",
+        "user-bubble-text": "#4a0f55",
+        "code-bg": "#f6ecfb",
+        "code-text": "#3b2150",
+        "link": "#7c3aed",
+        "success": "#15803d",
+        "warning": "#a16207",
+        "danger": "#be123c",
+        "focus-ring": "#c026d3"
+      }
+    },
+    {
+      "id": "forest",
+      "name": "Forest",
+      "mode": "dark",
+      "description": "Mossy dark green with warm cream text and a lime accent. Easy on the eyes at night.",
+      "fonts": {
+        "ui": "'Inter', system-ui, sans-serif",
+        "body": "'Inter', system-ui, sans-serif",
+        "heading": "'Lora', Georgia, serif",
+        "mono": "'JetBrains Mono', Consolas, monospace"
+      },
+      "shape": {
+        "radius": "12px",
+        "radius-sm": "8px",
+        "border-width": "1px",
+        "shadow": "0 4px 16px rgba(0,0,0,.35)",
+        "font-scale": "1"
+      },
+      "colors": {
+        "bg": "#121a15",
+        "bg-sidebar": "#0a100c",
+        "bg-elevated": "#1b261f",
+        "bg-hover": "#223228",
+        "bg-active": "#2c4234",
+        "border": "#2a3b30",
+        "text": "#eaf0e4",
+        "text-muted": "#a5b5a6",
+        "text-faint": "#6a7d6e",
+        "accent": "#a3e635",
+        "accent-hover": "#bef264",
+        "accent-text": "#14210a",
+        "user-bubble": "#2d4a2a",
+        "user-bubble-text": "#effbe0",
+        "code-bg": "#0a110c",
+        "code-text": "#d9ecd0",
+        "link": "#86efac",
+        "success": "#4ade80",
+        "warning": "#facc15",
+        "danger": "#f87171",
+        "focus-ring": "#a3e635"
+      }
+    }
+  ]
+}
