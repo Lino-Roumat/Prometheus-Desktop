@@ -68,3 +68,21 @@ export function formatMs(ms: number | null | undefined) {
   if (ms < 60000) return `${(ms / 1000).toFixed(1)} s`;
   return `${Math.floor(ms / 60000)}m ${Math.round((ms % 60000) / 1000)}s`;
 }
+
+// ---- installing models ----
+export type PullEvent =
+  | { type: "progress"; status: string; total: number | null; completed: number | null }
+  | { type: "done" }
+  | { type: "cancelled" }
+  | { type: "error"; message: string };
+
+export function ollamaPull(req: { requestId: string; baseUrl: string; name: string }, onEvent: (e: PullEvent) => void) {
+  const channel = new Channel<PullEvent>();
+  channel.onmessage = onEvent;
+  return invoke<void>("ollama_pull", {
+    req: { request_id: req.requestId, base_url: req.baseUrl, name: req.name },
+    onEvent: channel,
+  });
+}
+export const ollamaDelete = (baseUrl: string, name: string) => invoke<void>("ollama_delete", { baseUrl, name });
+export const systemRamGb = () => invoke<number | null>("system_ram_gb");

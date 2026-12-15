@@ -43,6 +43,8 @@ export function startBackend(port = 5199) {
 export const initScript = (port) => `
 (() => {
   let cb = 1; const cancelled = new Set();
+  const models = [{ name: "mock:1b", size: 1e9, parameter_size: "1B", family: "mock", capabilities: [], quantization: null, context_length: 8192 }];
+  window.__models = models;
   const post = (op, query, values) => fetch("http://localhost:${port}/", { method: "POST", body: JSON.stringify({ op, query, values }) }).then((r) => r.json());
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   window.__TAURI_INTERNALS__ = {
@@ -58,7 +60,24 @@ export const initScript = (port) => `
       if (cmd === "plugin:app|version") return "0.0.0-test";
       if (cmd === "plugin:window|is_maximized") return false;
       if (cmd === "ollama_status") return { ok: true, version: "mock", error: null };
-      if (cmd === "ollama_models") return [{ name: "mock:1b", size: 1e9, parameter_size: "1B", family: "mock" }];
+      if (cmd === "ollama_models") return models.map((m) => ({ ...m }));
+      if (cmd === "system_ram_gb") return 16;
+      if (cmd === "ollama_delete") { const i = models.findIndex((m) => m.name === a.name); if (i >= 0) models.splice(i, 1); return null; }
+      if (cmd === "ollama_pull") {
+        const id = a.onEvent.id, rid = a.req.request_id, name = a.req.name;
+        let idx = 0; const send = (m) => window["_" + id]({ index: idx++, message: m });
+        const slow = /27b/.test(name) ? 400 : 60;
+        send({ type: "progress", status: "pulling manifest", total: null, completed: null });
+        for (let p = 1; p <= 5; p++) {
+          await sleep(slow);
+          if (cancelled.has(rid)) { send({ type: "cancelled" }); return null; }
+          send({ type: "progress", status: "pulling " + name, total: 500, completed: p * 100 });
+        }
+        if (name.startsWith("nope")) { send({ type: "error", message: "pull model manifest: file does not exist" }); return null; }
+        models.push({ name, size: 3e9, parameter_size: "4B", family: "mock", capabilities: ["vision"], quantization: null, context_length: 8192 });
+        send({ type: "done" });
+        return null;
+      }
       if (cmd === "ollama_cancel") { cancelled.add(a.requestId); return null; }
       if (cmd === "ollama_generate") return "Chat " + (a.messages.filter((m) => m.role === "user").pop()?.content ?? "").split(" ")[0];
       if (cmd === "ollama_chat") {

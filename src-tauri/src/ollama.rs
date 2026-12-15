@@ -317,3 +317,133 @@ async fn post_json(c: &reqwest::Client, base_url: &str, body: &serde_json::Value
 pub fn write_text_file(path: String, contents: String) -> Result<(), String> {
     std::fs::write(path, contents).map_err(|e| e.to_string())
 }
+
+// ---------------------------------------------------------------------------
+// Installing and removing models from inside the app
+// ---------------------------------------------------------------------------
+
+#[derive(Deserialize)]
+pub struct PullRequest {
+    request_id: String,
+    base_url: String,
+    name: String,
+}
+
+#[derive(Serialize, Clone)]
+#[serde(tag = "type", rename_all = "camelCase")]
+pub enum PullEvent {
+    Progress { status: String, total: Option<u64>, completed: Option<u64> },
+    Done,
+    Cancelled,
+    Error { message: String },
+}
+
+#[tauri::command]
+pub async fn ollama_pull(
+    req: PullRequest,
+    on_event: Channel<PullEvent>,
+    registry: State<'_, StreamRegistry>,
+) -> Result<(), String> {
+    let cancel = Arc::new(AtomicBool::new(false));
+    registry.0.lock().unwrap().insert(req.request_id.clone(), cancel.clone());
+    let result = run_pull(&req, &on_event, &cancel).await;
+    registry.0.lock().unwrap().remove(&req.request_id);
+    if let Err(message) = result {
+        let _ = on_event.send(PullEvent::Error { message });
+    }
+    Ok(())
+}
+
+async fn run_pull(req: &PullRequest, on_event: &Channel<PullEvent>, cancel: &AtomicBool) -> Result<(), String> {
+    let c = client(None)?;
+    let resp = c
+        .post(format!("{}/api/pull", base(&req.base_url)))
+        .json(&serde_json::json!({ "model": req.name, "stream": true }))
+        .send()
+        .await
+        .map_err(|e| format!("Could not reach Ollama. Is it running? ({e})"))?;
+    if !resp.status().is_success() {
+        let status = resp.status();
+        let text = resp.text().await.unwrap_or_default();
+        let msg = serde_json::from_str::<serde_json::Value>(&text)
+            .ok()
+            .and_then(|v| v.get("error").and_then(|e| e.as_str()).map(String::from))
+            .unwrap_or(text);
+        return Err(format!("Ollama error ({status}): {msg}"));
+    }
+    let mut stream = resp.bytes_stream();
+    let mut buf: Vec<u8> = Vec::new();
+    while let Some(chunk) = stream.next().await {
+        if cancel.load(Ordering::Relaxed) {
+            let _ = on_event.send(PullEvent::Cancelled);
+            return Ok(());
+        }
+        buf.extend_from_slice(&chunk.map_err(|e| e.to_string())?);
+        while let Some(pos) = buf.iter().position(|&b| b == b'\n') {
+            let line: Vec<u8> = buf.drain(..=pos).collect();
+            let line = String::from_utf8_lossy(&line);
+            let line = line.trim();
+            if line.is_empty() {
+                continue;
+            }
+            let Ok(v) = serde_json::from_str::<serde_json::Value>(line) else { continue };
+            if let Some(err) = v.get("error").and_then(|e| e.as_str()) {
+                return Err(err.to_string());
+            }
+            let status = v.get("status").and_then(|s| s.as_str()).unwrap_or("").to_string();
+            if status == "success" {
+                let _ = on_event.send(PullEvent::Done);
+                return Ok(());
+            }
+            let _ = on_event.send(PullEvent::Progress {
+                status,
+                total: v.get("total").and_then(|x| x.as_u64()),
+                completed: v.get("completed").and_then(|x| x.as_u64()),
+            });
+        }
+    }
+    if cancel.load(Ordering::Relaxed) {
+        let _ = on_event.send(PullEvent::Cancelled);
+    } else {
+        let _ = on_event.send(PullEvent::Done);
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn ollama_delete(base_url: String, name: String) -> Result<(), String> {
+    let c = client(Some(Duration::from_secs(60)))?;
+    let resp = c
+        .delete(format!("{}/api/delete", base(&base_url)))
+        .json(&serde_json::json!({ "model": name }))
+        .send()
+        .await
+        .map_err(|e| e.to_string())?;
+    if resp.status().is_success() {
+        Ok(())
+    } else {
+        Err(format!("Ollama could not remove {name} ({})", resp.status()))
+    }
+}
+
+/// Installed memory (RAM) in GB, used to tell which models will run well. None if unknown.
+#[tauri::command]
+pub fn system_ram_gb() -> Option<f64> {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        let out = std::process::Command::new("powershell")
+            .args(["-NoProfile", "-NonInteractive", "-Command", "(Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory"])
+            .creation_flags(0x0800_0000)
+            .output()
+            .ok()?;
+        let bytes: f64 = String::from_utf8_lossy(&out.stdout).trim().parse().ok()?;
+        return Some((bytes / 1_073_741_824.0 * 10.0).round() / 10.0);
+    }
+    #[cfg(not(windows))]
+    {
+        let s = std::fs::read_to_string("/proc/meminfo").ok()?;
+        let kb: f64 = s.lines().find(|l| l.starts_with("MemTotal"))?.split_whitespace().nth(1)?.parse().ok()?;
+        Some((kb / 1_048_576.0 * 10.0).round() / 10.0)
+    }
+}
