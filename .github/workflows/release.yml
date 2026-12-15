@@ -1,18 +1,42 @@
 name: Release
 
-# Builds the Windows installer and publishes it as a GitHub Release.
-# Triggered by pushing a version tag such as v0.1.0.
+# Every push to main whose app version (src-tauri/tauri.conf.json) has no
+# release yet builds the Windows installer and publishes it as a GitHub
+# Release, with the signed latest.json the in-app updater reads.
 on:
   push:
-    tags:
-      - "v*"
+    branches: [main]
   workflow_dispatch:
 
 permissions:
   contents: write
 
+concurrency:
+  group: release
+  cancel-in-progress: false
+
 jobs:
+  check-version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      release: ${{ steps.v.outputs.release }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: v
+        run: |
+          VERSION=$(jq -r .version src-tauri/tauri.conf.json)
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          if git ls-remote --exit-code --tags origin "refs/tags/v$VERSION" >/dev/null; then
+            echo "Release v$VERSION already exists, skipping."
+            echo "release=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "release=true" >> "$GITHUB_OUTPUT"
+          fi
+
   build-windows:
+    needs: check-version
+    if: needs.check-version.outputs.release == 'true'
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -36,9 +60,10 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""
         with:
-          tagName: ${{ github.ref_name }}
-          releaseName: "CamelAi ${{ github.ref_name }}"
-          releaseBody: "Download **CamelAi_*_x64-setup.exe** below and double-click it to install. Already installed? Just click Update in the app."
+          tagName: v__VERSION__
+          releaseName: "CamelAi v__VERSION__"
+          releaseCommitish: ${{ github.sha }}
+          releaseBody: "Download **CamelAi_${{ needs.check-version.outputs.version }}_x64-setup.exe** below and double-click it to install. Already installed? Just click Update now in the app."
           releaseDraft: false
           prerelease: false
           includeUpdaterJson: true

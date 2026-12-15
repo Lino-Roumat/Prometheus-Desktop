@@ -24,7 +24,7 @@ Knowledge bases (chat with your documents), long-term memory, web search, voice 
 
 ## Development
 
-Built with Tauri 2, React, TypeScript and Rust. Releases are built by GitHub Actions when a `v*` tag is pushed.
+Built with Tauri 2, React, TypeScript and Rust. Releases are built by GitHub Actions on every push to `main` that bumps the version in `src-tauri/tauri.conf.json`.
 
 ```
 npm install
