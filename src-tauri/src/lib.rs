@@ -35,6 +35,12 @@ fn migrations() -> Vec<Migration> {
             sql: include_str!("../migrations/005_rename_prometheus.sql"),
             kind: MigrationKind::Up,
         },
+        Migration {
+            version: 6,
+            description: "chat folders",
+            sql: include_str!("../migrations/006_folders.sql"),
+            kind: MigrationKind::Up,
+        },
     ]
 }
 

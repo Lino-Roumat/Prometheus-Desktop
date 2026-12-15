@@ -6,6 +6,7 @@ import { Sidebar } from "./components/Sidebar";
 import { AssistantMessage, UserMessage, useSpeech } from "./components/MessageView";
 import { Composer, type ComposerHandle } from "./components/Composer";
 import { ModelDropdown } from "./components/ModelDropdown";
+import { TopBar } from "./components/TopBar";
 import { SettingsDialog } from "./components/SettingsDialog";
 import { ProjectDialog } from "./components/ProjectDialog";
 import { PromptsDialog } from "./components/PromptsDialog";
@@ -25,6 +26,7 @@ import {
   type Project,
   type SavedPrompt,
   type Settings,
+  type Folder as ChatFolder,
 } from "./lib/types";
 
 interface Draft {
@@ -115,6 +117,9 @@ export default function App() {
 
   const [projects, setProjects] = useState<Project[]>([]);
   const [chats, setChats] = useState<Chat[]>([]);
+  const [folders, setFolders] = useState<ChatFolder[]>([]);
+  const [linkedChatIds, setLinkedChatIds] = useState<string[]>([]);
+  const [searchSignal, setSearchSignal] = useState(0);
   const [notes, setNotes] = useState<Note[]>([]);
   const [prompts, setPrompts] = useState<SavedPrompt[]>([]);
   const [view, setView] = useState<"chat" | "notes">("chat");
@@ -174,6 +179,7 @@ export default function App() {
       setSettings(s);
       setProjects(await db.listProjects());
       setChats(await db.listChats());
+      setFolders(await db.listFolders());
       setNotes(await db.listNotes());
       setPrompts(await db.listPrompts());
       setVersion(await appVersion().catch(() => ""));
@@ -230,6 +236,7 @@ export default function App() {
       return;
     }
     reloadMessages(activeChatId);
+    setLinkedChatIds([]);
     stickToBottom.current = true;
     setShowSummary(false);
   }, [activeChatId]);
@@ -263,8 +270,19 @@ export default function App() {
   const runAssistant = async (chat: Chat, history: Message[], model: string) => {
     const project = projects.find((p) => p.id === chat.project_id) ?? null;
     const replyTo = [...history].reverse().find((m) => m.role === "user")?.id ?? null;
+    let sys = buildSystemPrompt(chat, project);
+    for (const id of linkedChatIds) {
+      const other = chats.find((c) => c.id === id);
+      if (!other || other.id === chat.id) continue;
+      const msgs = (await db.listMessages(id)).filter((m) => m.active !== 0 || m.role === "user");
+      const text = msgs
+        .map((m) => `${m.role === "user" ? "User" : "Assistant"}: ${m.content}`)
+        .join("\n\n")
+        .slice(-6000);
+      sys += `\n\nFor reference, here is another conversation ("${other.title}") the user wants you to use as context:\n${text}`;
+    }
     const payload: ChatMsg[] = [
-      { role: "system", content: buildSystemPrompt(chat, project) },
+      { role: "system", content: sys },
       ...history.map((m) => ({ role: m.role, content: m.content }) as ChatMsg),
     ];
     const requestId = db.uid();
@@ -562,8 +580,7 @@ export default function App() {
         newChat();
       } else if (mod && e.key.toLowerCase() === "k") {
         e.preventDefault();
-        searchRef.current?.focus();
-        searchRef.current?.select();
+        setSearchSignal((n) => n + 1);
       } else if (mod && e.key === ",") {
         e.preventDefault();
         setShowSettings(true);
@@ -636,6 +653,29 @@ export default function App() {
         onOpenNotes={() => setView("notes")}
         notesCount={notes.length}
         searchRef={searchRef}
+        searchSignal={searchSignal}
+        folders={folders}
+        onMoveChat={async (c, folderId) => {
+          await db.updateChat({ id: c.id, folder_id: folderId });
+          reloadChats();
+        }}
+        onCreateFolder={async (name) => {
+          await db.createFolder(name);
+          setFolders(await db.listFolders());
+        }}
+        onRenameFolder={async (f, name) => {
+          await db.updateFolder(f.id, { name });
+          setFolders(await db.listFolders());
+        }}
+        onDeleteFolder={async (f) => {
+          await db.deleteFolder(f.id);
+          setFolders(await db.listFolders());
+          reloadChats();
+        }}
+        onToggleFolder={async (f) => {
+          await db.updateFolder(f.id, { collapsed: f.collapsed ? 0 : 1 });
+          setFolders(await db.listFolders());
+        }}
       />
 
       <main className="flex min-w-0 flex-1 flex-col">
@@ -661,12 +701,12 @@ export default function App() {
 
         {view === "notes" ? (
           <>
-            <header className="flex h-12 shrink-0 items-center gap-2 border-b border-zinc-200 px-4 dark:border-zinc-800">
-              <span className="text-[17px] font-semibold">Notes</span>
+            <TopBar>
+              <span className="text-[15px] font-semibold">Notes</span>
               <span className="text-sm text-zinc-500">Answers you saved, and your own notes</span>
               <div className="flex-1" />
               <PrivacyBadge ollamaUrl={settings.ollamaUrl} />
-            </header>
+            </TopBar>
             <NotesView
               notes={notes}
               onSave={async (n) => {
@@ -690,28 +730,16 @@ export default function App() {
           </>
         ) : (
           <>
-            <header className="flex h-12 shrink-0 items-center gap-2 border-b border-zinc-200 px-3 dark:border-zinc-800">
-              <ModelDropdown
-                models={models}
-                value={currentModel}
-                defaultModel={settings.defaultModel}
-                onSetDefault={(m) => updateSettings({ defaultModel: m })}
-                onChange={async (m) => {
-                  if (activeChat) {
-                    await db.updateChat({ id: activeChat.id, model: m });
-                    reloadChats();
-                  } else setPendingModel(m);
-                }}
-              />
+            <TopBar>
+              <span className="max-w-[50%] truncate text-sm font-medium text-zinc-600 dark:text-zinc-300">{activeChat?.title ?? "New chat"}</span>
               {activeProject && (
                 <span className="flex items-center gap-1.5 rounded-md bg-zinc-100 px-2 py-1 text-xs text-zinc-500 dark:bg-zinc-800">
                   <Folder size={12} /> {activeProject.name}
                 </span>
               )}
               <div className="flex-1" />
-              <span className="max-w-[40%] truncate text-sm text-zinc-500">{activeChat?.title}</span>
               <PrivacyBadge ollamaUrl={settings.ollamaUrl} />
-            </header>
+            </TopBar>
 
             <div
               ref={scrollRef}
@@ -833,6 +861,25 @@ export default function App() {
               prompts={prompts}
               onManagePrompts={() => setPromptsDialog({ initial: null })}
               placeholder={currentModel ? `Message ${currentModel}…` : "Install a model in Ollama to start chatting"}
+              chats={chats.filter((c) => c.id !== activeChatId)}
+              linkedChats={chats.filter((c) => linkedChatIds.includes(c.id))}
+              onLinkChat={(c) => setLinkedChatIds((l) => (l.includes(c.id) ? l : [...l, c.id]))}
+              onUnlinkChat={(id) => setLinkedChatIds((l) => l.filter((x) => x !== id))}
+              modelPicker={
+                <ModelDropdown
+                  compact
+                  models={models}
+                  value={currentModel}
+                  defaultModel={settings.defaultModel}
+                  onSetDefault={(m) => updateSettings({ defaultModel: m })}
+                  onChange={async (m) => {
+                    if (activeChat) {
+                      await db.updateChat({ id: activeChat.id, model: m });
+                      reloadChats();
+                    } else setPendingModel(m);
+                  }}
+                />
+              }
               gauge={
                 activeChat && contextUsed > 0 ? (
                   <ContextGauge

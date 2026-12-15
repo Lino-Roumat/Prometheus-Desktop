@@ -1,0 +1,7 @@
+CREATE TABLE IF NOT EXISTS folders (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  collapsed INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL
+);
+ALTER TABLE chats ADD COLUMN folder_id TEXT;

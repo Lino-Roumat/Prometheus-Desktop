@@ -16,6 +16,14 @@ export interface Chat {
   created_at: number;
   updated_at: number;
   summary: string | null;
+  folder_id: string | null;
+}
+
+export interface Folder {
+  id: string;
+  name: string;
+  collapsed: number;
+  created_at: number;
 }
 
 export interface Message {

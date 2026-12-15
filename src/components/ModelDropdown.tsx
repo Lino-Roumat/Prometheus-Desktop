@@ -36,12 +36,14 @@ export function ModelDropdown({
   defaultModel,
   onChange,
   onSetDefault,
+  compact,
 }: {
   models: ModelInfo[];
   value: string;
   defaultModel: string;
   onChange: (m: string) => void;
   onSetDefault: (m: string) => void;
+  compact?: boolean;
 }) {
   const [q, setQ] = useState("");
   const list = useMemo(() => models.filter((m) => m.name.toLowerCase().includes(q.toLowerCase())), [models, q]);
@@ -49,15 +51,17 @@ export function ModelDropdown({
   return (
     <Popover
       className="w-[380px] p-0"
+      side={compact ? "top" : "bottom"}
+      align={compact ? "right" : "left"}
       trigger={(toggle, open) => (
         <button
           onClick={toggle}
-          className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[17px] font-semibold tracking-tight hover:bg-zinc-100 dark:hover:bg-zinc-800 ${
-            open ? "bg-zinc-100 dark:bg-zinc-800" : ""
+          className={`flex items-center gap-1 rounded-lg px-2 py-1 text-sm font-medium text-zinc-600 hover:bg-zinc-200 dark:text-zinc-300 dark:hover:bg-zinc-700 ${
+            open ? "bg-zinc-200 dark:bg-zinc-700" : ""
           }`}
         >
-          {value || "Choose a model"}
-          <ChevronDown size={16} className="text-zinc-500" />
+          <span className="max-w-[180px] truncate">{value || "Choose a model"}</span>
+          <ChevronDown size={14} className="text-zinc-500" />
         </button>
       )}
     >

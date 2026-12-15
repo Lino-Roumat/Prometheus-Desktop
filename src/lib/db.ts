@@ -1,5 +1,5 @@
 import Database from "@tauri-apps/plugin-sql";
-import type { Chat, Message, Note, Project, SavedPrompt, Settings } from "./types";
+import type { Chat, Folder, Message, Note, Project, SavedPrompt, Settings } from "./types";
 import { DEFAULT_SETTINGS } from "./types";
 
 let dbPromise: Promise<Database> | null = null;
@@ -78,6 +78,7 @@ export async function createChat(projectId: string | null, model: string | null)
     created_at: now(),
     updated_at: now(),
     summary: null,
+    folder_id: null,
   };
   await (await db()).execute(
     "INSERT INTO chats (id, project_id, title, model, pinned, created_at, updated_at, summary) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)",
@@ -89,7 +90,7 @@ export async function createChat(projectId: string | null, model: string | null)
 export async function updateChat(c: Pick<Chat, "id"> & Partial<Chat>) {
   const fields: string[] = [];
   const values: unknown[] = [];
-  for (const k of ["title", "model", "pinned", "project_id", "summary"] as const) {
+  for (const k of ["title", "model", "pinned", "project_id", "summary", "folder_id"] as const) {
     if (k in c) {
       values.push(c[k]);
       fields.push(`${k} = $${values.length}`);
@@ -187,4 +188,27 @@ export async function savePrompt(p: Omit<SavedPrompt, "created_at">) {
 
 export async function deletePrompt(id: string) {
   await (await db()).execute("DELETE FROM prompts WHERE id = $1", [id]);
+}
+
+// ---------- folders ----------
+export async function listFolders(): Promise<Folder[]> {
+  return (await db()).select<Folder[]>("SELECT * FROM folders ORDER BY created_at");
+}
+
+export async function createFolder(name: string): Promise<Folder> {
+  const f: Folder = { id: uid(), name, collapsed: 0, created_at: now() };
+  await (await db()).execute("INSERT INTO folders (id, name, collapsed, created_at) VALUES ($1,$2,$3,$4)", [f.id, f.name, 0, f.created_at]);
+  return f;
+}
+
+export async function updateFolder(id: string, patch: { name?: string; collapsed?: number }) {
+  const d = await db();
+  if (patch.name !== undefined) await d.execute("UPDATE folders SET name = $1 WHERE id = $2", [patch.name, id]);
+  if (patch.collapsed !== undefined) await d.execute("UPDATE folders SET collapsed = $1 WHERE id = $2", [patch.collapsed, id]);
+}
+
+export async function deleteFolder(id: string) {
+  const d = await db();
+  await d.execute("UPDATE chats SET folder_id = NULL WHERE folder_id = $1", [id]);
+  await d.execute("DELETE FROM folders WHERE id = $1", [id]);
 }

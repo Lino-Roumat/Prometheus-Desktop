@@ -1,7 +1,7 @@
 import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
-import { ArrowUp, BookMarked, Settings2, Square } from "lucide-react";
-import type { SavedPrompt } from "../lib/types";
-import { IconBtn } from "./ui";
+import { ArrowUp, BookMarked, FileImage, MessageSquareShare, Plus, Settings2, Square, X } from "lucide-react";
+import type { Chat, SavedPrompt } from "../lib/types";
+import { Divider, IconBtn, MenuItem, MenuLabel, Popover } from "./ui";
 
 export interface ComposerHandle {
   focus: () => void;
@@ -19,8 +19,17 @@ export const Composer = forwardRef<
     prompts: SavedPrompt[];
     onManagePrompts: () => void;
     gauge?: React.ReactNode;
+    modelPicker?: React.ReactNode;
+    chats: Chat[];
+    linkedChats: Chat[];
+    onLinkChat: (c: Chat) => void;
+    onUnlinkChat: (id: string) => void;
   }
->(function Composer({ onSend, onStop, streaming, disabled, placeholder, prompts, onManagePrompts, gauge }, handle) {
+>(function Composer(
+  { onSend, onStop, streaming, disabled, placeholder, prompts, onManagePrompts, gauge, modelPicker, chats, linkedChats, onLinkChat, onUnlinkChat },
+  handle,
+) {
+  const [chatPicker, setChatPicker] = useState(false);
   const [text, setText] = useState("");
   const [slashIndex, setSlashIndex] = useState(0);
   const ref = useRef<HTMLTextAreaElement>(null);
@@ -98,6 +107,18 @@ export const Composer = forwardRef<
             </button>
           </div>
         )}
+        {linkedChats.length > 0 && (
+          <div className="flex flex-wrap gap-1.5 px-3 pt-3">
+            {linkedChats.map((c) => (
+              <span key={c.id} className="flex items-center gap-1.5 rounded-lg bg-zinc-200 px-2 py-1 text-xs dark:bg-zinc-700">
+                <MessageSquareShare size={12} /> <span className="max-w-[200px] truncate">{c.title}</span>
+                <button onClick={() => onUnlinkChat(c.id)} title="Remove">
+                  <X size={12} />
+                </button>
+              </span>
+            ))}
+          </div>
+        )}
         <textarea
           ref={ref}
           rows={1}
@@ -130,14 +151,56 @@ export const Composer = forwardRef<
           className="block max-h-[280px] w-full resize-none bg-transparent px-4 pb-1 pt-3 text-[15px] outline-none placeholder:text-zinc-500"
         />
         <div className="flex items-center gap-1 px-2 pb-2">
-          <IconBtn label="Saved prompts (type /)" onClick={() => { setText("/"); ref.current?.focus(); }}>
-            <BookMarked size={16} />
-          </IconBtn>
-          <IconBtn label="Manage saved prompts" onClick={onManagePrompts}>
-            <Settings2 size={16} />
-          </IconBtn>
+          <Popover
+            side="top"
+            className="w-72"
+            trigger={(toggle, open) => (
+              <IconBtn label="Add to your message" onClick={() => { setChatPicker(false); toggle(); }} active={open} className="!h-8 !w-8">
+                <Plus size={18} />
+              </IconBtn>
+            )}
+          >
+            {(close) =>
+              chatPicker ? (
+                <div className="max-h-72 overflow-y-auto">
+                  <MenuLabel>Use another chat as context</MenuLabel>
+                  {chats.slice(0, 30).map((c) => (
+                    <MenuItem
+                      key={c.id}
+                      label={<span className="block max-w-[210px] truncate">{c.title}</span>}
+                      onClick={() => {
+                        close();
+                        setChatPicker(false);
+                        onLinkChat(c);
+                      }}
+                    />
+                  ))}
+                  {chats.length === 0 && <div className="px-2.5 py-2 text-zinc-500">No other chats yet.</div>}
+                </div>
+              ) : (
+                <>
+                  <MenuItem icon={<FileImage size={15} />} label="Add files or pictures" hint="Soon" onClick={() => {}} />
+                  <Divider />
+                  <MenuItem
+                    icon={<BookMarked size={15} />}
+                    label="Insert a saved prompt"
+                    hint="/"
+                    onClick={() => {
+                      close();
+                      setText("/");
+                      setTimeout(() => ref.current?.focus(), 0);
+                    }}
+                  />
+                  <MenuItem icon={<Settings2 size={15} />} label="Manage saved prompts" onClick={() => { close(); onManagePrompts(); }} />
+                  <Divider />
+                  <MenuItem icon={<MessageSquareShare size={15} />} label="Use another chat as context…" onClick={() => setChatPicker(true)} />
+                </>
+              )
+            }
+          </Popover>
           <div className="flex-1" />
           {gauge}
+          {modelPicker}
           {streaming ? (
             <button
               onClick={onStop}
