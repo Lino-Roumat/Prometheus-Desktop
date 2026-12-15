@@ -2,7 +2,7 @@ import { useState } from "react";
 import { CheckCircle2, Download, Loader2, RefreshCw, XCircle } from "lucide-react";
 import { Modal, Field, inputCls, btnGhost, btnPrimary } from "./Modal";
 import type { ModelInfo, Settings } from "../lib/types";
-import { ACCENTS, APP_ICONS, FONTS, THEMES, type ThemeDef } from "../lib/appearance";
+import { ACCENTS, APP_ICONS, FONTS, THEMES, resolveTheme, systemIsDark } from "../lib/appearance";
 import type { UpdateState } from "../lib/updater";
 
 export function SettingsDialog({
@@ -143,32 +143,47 @@ export function SettingsDialog({
       {tab === "appearance" && (
         <>
           <Section title="Theme">
+            <div className="mb-3 flex flex-wrap items-center gap-2">
+              {([
+                ["system", "Match Windows"],
+                ["light", "Light"],
+                ["dark", "Dark"],
+              ] as const).map(([m, label]) => (
+                <button
+                  key={m}
+                  onClick={() => look({ colorMode: m })}
+                  className={`rounded-lg border px-3 py-1.5 text-sm ${
+                    s.colorMode === m ? "border-ember-400 bg-ember-500/15 font-medium" : "border-zinc-300 dark:border-zinc-700"
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+              <span className="text-xs text-zinc-500">
+                {s.colorMode === "system"
+                  ? `Follows your Windows setting (now ${systemIsDark() ? "dark" : "light"}).`
+                  : "Every theme has a dark and a light version."}
+              </span>
+            </div>
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-              {[{ id: "system", name: "Match system", description: "Dark or light, like Windows" } as const, ...THEMES].map((t) => {
-                const th = t.id === "system" ? null : (t as ThemeDef);
+              {THEMES.map((f) => {
+                const th = resolveTheme(f.id, s.colorMode);
                 return (
                   <button
-                    key={t.id}
-                    onClick={() => look({ themeId: t.id })}
+                    key={f.id}
+                    onClick={() => look({ themeId: f.id })}
                     className={`overflow-hidden rounded-lg border text-left ${
-                      s.themeId === t.id ? "border-ember-400 ring-1 ring-ember-400" : "border-zinc-300 dark:border-zinc-700"
+                      s.themeId === f.id ? "border-ember-400 ring-1 ring-ember-400" : "border-zinc-300 dark:border-zinc-700"
                     }`}
                   >
-                    <div
-                      className="flex h-14 items-end gap-1 p-2"
-                      style={{ background: th ? th.colors.bg : "linear-gradient(90deg,#1b1b1e 50%,#ffffff 50%)" }}
-                    >
-                      {th && (
-                        <>
-                          <span className="h-5 w-5" style={{ background: th.colors["bg-sidebar"], borderRadius: th.shape["radius-sm"], border: `1px solid ${th.colors.border}` }} />
-                          <span className="h-5 w-8" style={{ background: th.colors["user-bubble"], borderRadius: th.shape["radius-sm"] }} />
-                          <span className="h-5 w-5" style={{ background: th.colors.accent, borderRadius: th.shape["radius-sm"] }} />
-                        </>
-                      )}
+                    <div className="flex h-14 items-end gap-1 p-2" style={{ background: th.colors.bg }}>
+                      <span className="h-5 w-5" style={{ background: th.colors["bg-sidebar"], borderRadius: th.shape["radius-sm"], border: `1px solid ${th.colors.border}` }} />
+                      <span className="h-5 w-8" style={{ background: th.colors["user-bubble"], borderRadius: th.shape["radius-sm"] }} />
+                      <span className="h-5 w-5" style={{ background: th.colors.accent, borderRadius: th.shape["radius-sm"] }} />
                     </div>
                     <div className="px-2.5 py-2">
-                      <div className="text-sm font-medium">{t.name}</div>
-                      <div className="line-clamp-2 text-[11px] leading-snug text-zinc-500">{t.description}</div>
+                      <div className="text-sm font-medium">{f.name}</div>
+                      <div className="line-clamp-2 text-[11px] leading-snug text-zinc-500">{f.description}</div>
                     </div>
                   </button>
                 );
@@ -195,7 +210,7 @@ export function SettingsDialog({
                 </button>
               ))}
             </div>
-            <p className="mt-1 text-xs text-zinc-500">Changes the icon on the window and taskbar. Your desktop shortcut keeps the icon it was installed with.</p>
+            <p className="mt-1 text-xs text-zinc-500">Changes the icon on the window and taskbar. Also updates your Desktop, Start menu and pinned taskbar shortcuts.</p>
           </Section>
           <Section title="Accent colour">
             <div className="flex items-center gap-3">

@@ -1,6 +1,7 @@
 import Database from "@tauri-apps/plugin-sql";
 import type { Chat, Folder, Message, Note, Project, SavedPrompt, Settings } from "./types";
 import { DEFAULT_SETTINGS } from "./types";
+import { familyId } from "./appearance";
 
 let dbPromise: Promise<Database> | null = null;
 function db() {
@@ -30,7 +31,18 @@ export async function loadSettings(): Promise<Settings> {
     s.themeId = t === "light" ? "daylight" : t === "system" ? "system" : "ember";
     if (!rows.some((r) => r.key === "accent")) s.accent = "theme";
   }
+  // v0.3.3: each theme now has a dark and a light version. Keep an older saved choice looking the same.
+  if (!rows.some((r) => r.key === "colorMode")) {
+    const old = String(s.themeId);
+    s.colorMode = old === "system" ? "system" : old === "daylight" || old === "orchid" ? "light" : "dark";
+  }
+  s.themeId = old_system(String(s.themeId)) ? "prometheus" : familyId(String(s.themeId));
   return s as unknown as Settings;
+}
+const old_system = (id: string) => id === "system";
+
+export async function saveSettingsPatch(patch: Partial<Settings>) {
+  await saveSettings(patch as Settings);
 }
 
 export async function saveSettings(s: Settings) {

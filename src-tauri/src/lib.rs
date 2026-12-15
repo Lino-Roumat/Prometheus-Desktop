@@ -1,4 +1,5 @@
 mod ollama;
+mod shortcut_icon;
 
 use tauri::Manager;
 use tauri_plugin_sql::{Migration, MigrationKind};
@@ -84,6 +85,7 @@ pub fn run() {
             ollama::ollama_cancel,
             ollama::ollama_generate,
             ollama::write_text_file,
+            shortcut_icon::apply_shortcut_icon,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Prometheus");
