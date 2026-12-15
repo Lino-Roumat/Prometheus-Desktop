@@ -61,9 +61,9 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""
         with:
           tagName: v__VERSION__
-          releaseName: "CamelAi v__VERSION__"
+          releaseName: "Prometheus v__VERSION__"
           releaseCommitish: ${{ github.sha }}
-          releaseBody: "Download **CamelAi_${{ needs.check-version.outputs.version }}_x64-setup.exe** below and double-click it to install. Already installed? Just click Update now in the app."
+          releaseBody: "Download **Prometheus_${{ needs.check-version.outputs.version }}_x64-setup.exe** below and double-click it to install. Already installed? Just click Update now in the app."
           releaseDraft: false
           prerelease: false
           includeUpdaterJson: true

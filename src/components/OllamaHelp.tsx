@@ -3,16 +3,16 @@ import { RefreshCw } from "lucide-react";
 
 export function OllamaHelp({ reason, onRetry }: { reason: "offline" | "no-models"; onRetry: () => void }) {
   return (
-    <div className="mx-auto mt-6 max-w-xl rounded-xl border border-sand-500/40 bg-sand-500/10 p-5 text-sm">
+    <div className="mx-auto mt-6 max-w-xl rounded-xl border border-ember-500/40 bg-ember-500/10 p-5 text-sm">
       {reason === "offline" ? (
         <>
-          <div className="mb-1 font-semibold">CamelAi can't find Ollama</div>
+          <div className="mb-1 font-semibold">Prometheus can't find Ollama</div>
           <p className="mb-3 text-zinc-600 dark:text-zinc-300">
             Ollama runs your AI models. Make sure it is open (look for the llama icon near the clock). If it isn't
             installed, download it, install it, then click Retry.
           </p>
           <div className="flex gap-2">
-            <button onClick={() => openUrl("https://ollama.com/download")} className="rounded-lg bg-sand-500 px-3 py-1.5 font-medium text-white hover:bg-sand-400">
+            <button onClick={() => openUrl("https://ollama.com/download")} className="rounded-lg bg-ember-500 px-3 py-1.5 font-medium text-white hover:bg-ember-400">
               Download Ollama
             </button>
             <button onClick={onRetry} className="flex items-center gap-1.5 rounded-lg border border-zinc-400/50 px-3 py-1.5 hover:bg-zinc-500/10">

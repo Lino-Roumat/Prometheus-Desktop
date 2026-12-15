@@ -79,7 +79,7 @@ export function NotesView({
               value={editing.content}
               onChange={(e) => setEditing({ ...editing, content: e.target.value })}
               placeholder="Write your note… (Markdown works)"
-              className="min-h-[420px] w-full resize-y rounded-xl border border-zinc-300 bg-transparent p-4 text-[15px] leading-relaxed outline-none focus:border-sand-400 dark:border-zinc-700"
+              className="min-h-[420px] w-full resize-y rounded-xl border border-zinc-300 bg-transparent p-4 text-[15px] leading-relaxed outline-none focus:border-ember-400 dark:border-zinc-700"
             />
             <div className="mt-3 flex justify-end gap-2">
               <button onClick={() => setEditing(null)} className="rounded-lg px-4 py-2 text-sm hover:bg-zinc-200 dark:hover:bg-zinc-800">
@@ -92,7 +92,7 @@ export function NotesView({
                   setSelected(id);
                   setEditing(null);
                 }}
-                className="rounded-lg bg-sand-500 px-4 py-2 text-sm font-medium text-white hover:bg-sand-400 disabled:opacity-40"
+                className="rounded-lg bg-ember-500 px-4 py-2 text-sm font-medium text-white hover:bg-ember-400 disabled:opacity-40"
               >
                 Save note
               </button>
@@ -126,7 +126,7 @@ export function NotesView({
               </IconBtn>
             </div>
             {note.source_chat_id && (
-              <button onClick={() => onOpenChat(note.source_chat_id!)} className="mb-4 text-xs text-sand-400 hover:underline">
+              <button onClick={() => onOpenChat(note.source_chat_id!)} className="mb-4 text-xs text-ember-400 hover:underline">
                 Open the chat this came from
               </button>
             )}

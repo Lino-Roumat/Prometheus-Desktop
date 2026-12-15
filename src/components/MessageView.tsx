@@ -106,7 +106,7 @@ export function UserMessage({
             }
             if (e.key === "Escape") setEditing(false);
           }}
-          className="min-h-[90px] w-full resize-y rounded-2xl border border-sand-400 bg-zinc-50 px-4 py-3 text-[15px] outline-none dark:bg-zinc-800"
+          className="min-h-[90px] w-full resize-y rounded-2xl border border-ember-400 bg-zinc-50 px-4 py-3 text-[15px] outline-none dark:bg-zinc-800"
         />
         <div className="mt-2 flex justify-end gap-2">
           <button onClick={() => { setEditing(false); setText(msg.content); }} className="rounded-lg px-3 py-1.5 text-sm hover:bg-zinc-200 dark:hover:bg-zinc-800">
@@ -118,7 +118,7 @@ export function UserMessage({
               setEditing(false);
               onEdit(text.trim());
             }}
-            className="rounded-lg bg-sand-500 px-3 py-1.5 text-sm font-medium text-white hover:bg-sand-400 disabled:opacity-40"
+            className="rounded-lg bg-ember-500 px-3 py-1.5 text-sm font-medium text-white hover:bg-ember-400 disabled:opacity-40"
           >
             Send
           </button>
@@ -129,7 +129,7 @@ export function UserMessage({
 
   return (
     <div className="flex flex-col items-end">
-      <div className="max-w-[80%] whitespace-pre-wrap break-words rounded-2xl rounded-br-md bg-sand-600/25 px-4 py-2.5 text-[15px] leading-relaxed dark:bg-sand-500/20">
+      <div className="max-w-[80%] whitespace-pre-wrap break-words rounded-2xl rounded-br-md bg-ember-600/25 px-4 py-2.5 text-[15px] leading-relaxed dark:bg-ember-500/20">
         {msg.content}
       </div>
       <div className="mt-1 flex items-center gap-0.5">

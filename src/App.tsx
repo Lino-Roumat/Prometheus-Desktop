@@ -471,9 +471,9 @@ export default function App() {
 
   const exportChat = async () => {
     if (!activeChat) return;
-    const lines = [`# ${activeChat.title}`, "", `_Exported from CamelAi on ${new Date().toLocaleString()}_`, ""];
+    const lines = [`# ${activeChat.title}`, "", `_Exported from Prometheus on ${new Date().toLocaleString()}_`, ""];
     for (const m of historyFrom(items)) {
-      lines.push(m.role === "user" ? "## You" : `## CamelAi${m.model ? ` (${m.model})` : ""}`, "", m.content, "");
+      lines.push(m.role === "user" ? "## You" : `## Prometheus${m.model ? ` (${m.model})` : ""}`, "", m.content, "");
     }
     const safe = activeChat.title.replace(/[\\/:*?"<>|]/g, "").slice(0, 80) || "chat";
     const path = await saveDialog({
@@ -640,10 +640,10 @@ export default function App() {
 
       <main className="flex min-w-0 flex-1 flex-col">
         {update.kind === "available" && !bannerDismissed && (
-          <div className="flex items-center gap-3 bg-sand-500/15 px-4 py-2 text-sm">
-            <Download size={16} className="text-sand-400" />
-            <span className="flex-1">A new version of CamelAi ({update.update.version}) is ready.</span>
-            <button onClick={installNow} className="rounded-md bg-sand-500 px-3 py-1 font-medium text-white hover:bg-sand-400">
+          <div className="flex items-center gap-3 bg-ember-500/15 px-4 py-2 text-sm">
+            <Download size={16} className="text-ember-400" />
+            <span className="flex-1">A new version of Prometheus ({update.update.version}) is ready.</span>
+            <button onClick={installNow} className="rounded-md bg-ember-500 px-3 py-1 font-medium text-white hover:bg-ember-400">
               Update now
             </button>
             <button onClick={() => setBannerDismissed(true)} className="text-zinc-500 hover:text-zinc-200">
@@ -652,9 +652,9 @@ export default function App() {
           </div>
         )}
         {(update.kind === "downloading" || update.kind === "installing") && (
-          <div className="bg-sand-500/15 px-4 py-2 text-sm">
+          <div className="bg-ember-500/15 px-4 py-2 text-sm">
             {update.kind === "installing"
-              ? "Installing the update. CamelAi will restart in a moment…"
+              ? "Installing the update. Prometheus will restart in a moment…"
               : `Downloading the update${update.percent != null ? ` (${update.percent}%)` : "…"}`}
           </div>
         )}

@@ -89,12 +89,12 @@ export function ModelDropdown({
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-1.5">
                     <span className="font-medium">{m.name}</span>
-                    {m.name === defaultModel && <Star size={12} className="fill-sand-400 text-sand-400" />}
+                    {m.name === defaultModel && <Star size={12} className="fill-ember-400 text-ember-400" />}
                     <CapabilityBadges caps={m.capabilities} />
                   </div>
                   <div className="mt-0.5 text-xs text-zinc-500">{modelMeta(m)}</div>
                 </div>
-                {m.name === value && <Check size={16} className="mt-0.5 text-sand-400" />}
+                {m.name === value && <Check size={16} className="mt-0.5 text-ember-400" />}
               </button>
             ))}
           </div>

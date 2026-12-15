@@ -33,14 +33,14 @@ export function SettingsDialog({
       <Section title="App updates">
         <div className="flex items-center gap-3 rounded-lg border border-zinc-200 p-3 dark:border-zinc-700">
           <div className="flex-1 text-sm">
-            <div className="font-medium">CamelAi v{version}</div>
+            <div className="font-medium">Prometheus v{version}</div>
             <div className="text-zinc-500">
               {update.kind === "idle" && "Updates are checked automatically when the app starts."}
               {update.kind === "checking" && "Checking for updates…"}
               {update.kind === "none" && "You have the latest version."}
               {update.kind === "available" && `Version ${update.update.version} is ready to install.`}
               {update.kind === "downloading" && `Downloading update${update.percent != null ? ` (${update.percent}%)` : "…"}`}
-              {update.kind === "installing" && "Installing. CamelAi will restart by itself."}
+              {update.kind === "installing" && "Installing. Prometheus will restart by itself."}
               {update.kind === "error" && `Could not check for updates: ${update.message}`}
             </div>
           </div>
@@ -58,7 +58,7 @@ export function SettingsDialog({
         </div>
         <label className="mt-3 flex items-center gap-2 text-sm">
           <input type="checkbox" checked={s.autoUpdate} onChange={(e) => set("autoUpdate", e.target.checked)} />
-          Check for updates when CamelAi starts
+          Check for updates when Prometheus starts
         </label>
       </Section>
 
@@ -98,7 +98,7 @@ export function SettingsDialog({
               step={0.1}
               value={s.temperature}
               onChange={(e) => set("temperature", Number(e.target.value))}
-              className="w-full accent-sand-500"
+              className="w-full accent-ember-500"
             />
           </Field>
           <Field label="Memory length (context)" hint="How much of the conversation the model can see. More uses more RAM.">
@@ -120,7 +120,7 @@ export function SettingsDialog({
               key={t}
               onClick={() => set("theme", t)}
               className={`rounded-lg border px-4 py-2 text-sm capitalize ${
-                s.theme === t ? "border-sand-400 bg-sand-500/15" : "border-zinc-300 dark:border-zinc-700"
+                s.theme === t ? "border-ember-400 bg-ember-500/15" : "border-zinc-300 dark:border-zinc-700"
               }`}
             >
               {t}

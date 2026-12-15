@@ -1,13 +1,13 @@
-# CamelAi
+# Prometheus
 
 A private desktop app for chatting with your local AI models (via [Ollama](https://ollama.com)).
 
 ## Install
 
 1. Install [Ollama](https://ollama.com/download) and download at least one model.
-2. Download **CamelAi_x.y.z_x64-setup.exe** from the [latest release](https://github.com/Lino-Roumat/camelai-desktop/releases/latest) and double-click it.
+2. Download **Prometheus_x.y.z_x64-setup.exe** from the [latest release](https://github.com/Lino-Roumat/prometheus-desktop/releases/latest) and double-click it.
    - If Windows shows "Windows protected your PC", click **More info**, then **Run anyway**.
-3. Updates: CamelAi checks for new versions when it starts. Click **Update now** and it installs and restarts by itself.
+3. Updates: Prometheus checks for new versions when it starts. Click **Update now** and it installs and restarts by itself.
 
 ## Features
 

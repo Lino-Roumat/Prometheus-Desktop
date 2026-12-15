@@ -66,7 +66,7 @@ export const Composer = forwardRef<
 
   return (
     <div className="mx-auto w-full max-w-3xl px-4 pb-3">
-      <div className="relative rounded-2xl border border-zinc-300 bg-zinc-50 shadow-sm focus-within:border-sand-400 dark:border-zinc-700 dark:bg-zinc-800">
+      <div className="relative rounded-2xl border border-zinc-300 bg-zinc-50 shadow-sm focus-within:border-ember-400 dark:border-zinc-700 dark:bg-zinc-800">
         {slash != null && (
           <div className="absolute bottom-full left-0 z-30 mb-2 w-full rounded-xl border border-zinc-200 bg-white p-1 text-sm shadow-xl dark:border-zinc-700 dark:bg-zinc-800">
             <div className="px-2.5 pb-1 pt-1.5 text-[11px] font-medium uppercase tracking-wide text-zinc-500">Saved prompts</div>
@@ -126,7 +126,7 @@ export const Composer = forwardRef<
               send();
             }
           }}
-          placeholder={placeholder ?? "Message CamelAi…"}
+          placeholder={placeholder ?? "Message Prometheus…"}
           className="block max-h-[280px] w-full resize-none bg-transparent px-4 pb-1 pt-3 text-[15px] outline-none placeholder:text-zinc-500"
         />
         <div className="flex items-center gap-1 px-2 pb-2">
@@ -151,7 +151,7 @@ export const Composer = forwardRef<
               onClick={send}
               disabled={!text.trim() || disabled}
               title="Send (Enter)"
-              className="ml-1 flex h-8 w-8 items-center justify-center rounded-full bg-sand-500 text-white transition hover:bg-sand-400 disabled:opacity-30"
+              className="ml-1 flex h-8 w-8 items-center justify-center rounded-full bg-ember-500 text-white transition hover:bg-ember-400 disabled:opacity-30"
             >
               <ArrowUp size={18} />
             </button>

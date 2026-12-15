@@ -68,7 +68,7 @@ export interface Settings {
 export const DEFAULT_SETTINGS: Settings = {
   ollamaUrl: "http://127.0.0.1:11434",
   defaultModel: "",
-  systemPrompt: "You are CamelAi, a helpful, accurate and friendly assistant running locally on the user's computer.",
+  systemPrompt: "You are Prometheus, a helpful, accurate and friendly assistant running locally on the user's computer.",
   temperature: 0.7,
   numCtx: 8192,
   theme: "dark",

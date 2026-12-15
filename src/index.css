@@ -5,14 +5,14 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
-  --color-sand-50: #fbf8f3;
-  --color-sand-100: #f4ede1;
-  --color-sand-200: #e8dcc6;
-  --color-sand-300: #d6c19d;
-  --color-sand-400: #c4a574;
-  --color-sand-500: #b08a52;
-  --color-sand-600: #8f6d3e;
-  --color-sand-700: #6e5332;
+  --color-ember-50: #fff6ed;
+  --color-ember-100: #ffe9d4;
+  --color-ember-200: #ffcfa8;
+  --color-ember-300: #ffad70;
+  --color-ember-400: #fb8a3c;
+  --color-ember-500: #ea6a1f;
+  --color-ember-600: #c25118;
+  --color-ember-700: #9a3e17;
   --font-sans: "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, sans-serif;
 }
 
@@ -31,7 +31,7 @@ body {
 .prose :not(pre) > code::before, .prose :not(pre) > code::after { content: none; }
 
 @keyframes blink { 50% { opacity: 0; } }
-.cursor-blink::after { content: "▍"; margin-left: 2px; animation: blink 1s step-end infinite; color: var(--color-sand-400); }
+.cursor-blink::after { content: "▍"; margin-left: 2px; animation: blink 1s step-end infinite; color: var(--color-ember-400); }
 
 .dark { color-scheme: dark; }
 html:not(.dark) { color-scheme: light; }

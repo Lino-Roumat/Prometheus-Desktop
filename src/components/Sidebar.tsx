@@ -66,7 +66,7 @@ function ChatRow({
       onClick={onSelect}
       onMouseLeave={() => setMenu(false)}
     >
-      {chat.pinned ? <Pin size={13} className="shrink-0 text-sand-400" /> : null}
+      {chat.pinned ? <Pin size={13} className="shrink-0 text-ember-400" /> : null}
       <span className="flex-1 truncate">{chat.title}</span>
       <button
         className="opacity-0 group-hover:opacity-100"
@@ -175,7 +175,7 @@ export function Sidebar(props: {
     <aside className="flex h-full w-72 shrink-0 flex-col border-r border-zinc-200 bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-950">
       <div className="flex items-center gap-2 px-4 pb-2 pt-4">
         <img src="/logo.svg" alt="" className="h-7 w-7" />
-        <span className="text-lg font-semibold tracking-tight">CamelAi</span>
+        <span className="text-lg font-semibold tracking-tight">Prometheus</span>
       </div>
 
       <div className="px-3">
@@ -273,7 +273,7 @@ export function Sidebar(props: {
       >
         <SettingsIcon size={16} />
         Settings
-        {props.updateDot && <span className="h-2 w-2 rounded-full bg-sand-400" />}
+        {props.updateDot && <span className="h-2 w-2 rounded-full bg-ember-400" />}
         <span className="ml-auto text-xs text-zinc-500">v{props.version}</span>
       </button>
     </aside>

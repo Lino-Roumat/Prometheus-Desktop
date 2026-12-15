@@ -21,7 +21,7 @@ export function UsageBadge({ u }: { u: Usage }) {
       </span>
       <div className="pointer-events-none absolute bottom-full right-0 z-40 mb-2 w-[420px] rounded-xl border border-zinc-200 bg-white p-4 opacity-0 shadow-2xl transition group-hover/usage:pointer-events-auto group-hover/usage:opacity-100 dark:border-zinc-700 dark:bg-zinc-850 dark:bg-zinc-800">
         <div className="mb-3 flex items-center gap-3">
-          <div className="flex h-9 w-9 items-center justify-center rounded-full bg-sand-500/20 text-sand-400">
+          <div className="flex h-9 w-9 items-center justify-center rounded-full bg-ember-500/20 text-ember-400">
             <Cpu size={18} />
           </div>
           <div className="flex-1">

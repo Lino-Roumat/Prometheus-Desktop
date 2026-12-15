@@ -1,11 +1,20 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
   <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#e2b979"/>
-      <stop offset="1" stop-color="#a8743a"/>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2a1a12"/>
+      <stop offset="1" stop-color="#120b08"/>
+    </linearGradient>
+    <linearGradient id="outer" x1="0" y1="1" x2="0" y2="0">
+      <stop offset="0" stop-color="#e0401a"/>
+      <stop offset="0.55" stop-color="#f7801f"/>
+      <stop offset="1" stop-color="#ffb347"/>
+    </linearGradient>
+    <linearGradient id="inner" x1="0" y1="1" x2="0" y2="0">
+      <stop offset="0" stop-color="#ffd27a"/>
+      <stop offset="1" stop-color="#fff3cf"/>
     </linearGradient>
   </defs>
   <rect x="16" y="16" width="480" height="480" rx="112" fill="url(#bg)"/>
-  <circle cx="368" cy="150" r="42" fill="#fff6e6" opacity="0.9"/>
-  <path d="M72 372 C 120 372, 132 236, 196 236 C 244 236, 248 316, 268 316 C 288 316, 292 196, 352 196 C 412 196, 412 372, 440 372 Q 456 372 456 390 Q 456 408 438 408 L 74 408 Q 56 408 56 390 Q 56 372 72 372 Z" fill="#fffaf2"/>
+  <path d="M256 72 C 286 150, 372 190, 372 300 C 372 372, 320 432, 256 432 C 192 432, 140 372, 140 300 C 140 236, 182 204, 200 156 C 214 200, 228 214, 246 222 C 238 170, 236 120, 256 72 Z" fill="url(#outer)"/>
+  <path d="M258 236 C 270 280, 318 300, 318 352 C 318 390, 290 416, 256 416 C 222 416, 194 390, 194 354 C 194 316, 226 300, 238 270 C 246 290, 254 296, 262 298 C 256 280, 252 262, 258 236 Z" fill="url(#inner)"/>
 </svg>

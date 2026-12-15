@@ -4,6 +4,7 @@ import { DEFAULT_SETTINGS } from "./types";
 
 let dbPromise: Promise<Database> | null = null;
 function db() {
+  // File name kept from the app's first name (CamelAi) so existing chats carry over.
   if (!dbPromise) dbPromise = Database.load("sqlite:camelai.db");
   return dbPromise;
 }

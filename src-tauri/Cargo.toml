@@ -1,12 +1,12 @@
 [package]
-name = "camelai"
-version = "0.2.0"
-description = "CamelAi: chat with your local AI models"
+name = "prometheus"
+version = "0.2.1"
+description = "Prometheus: chat with your local AI models"
 authors = ["Lino"]
 edition = "2021"
 
 [lib]
-name = "camelai_lib"
+name = "prometheus_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]

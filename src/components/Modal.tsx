@@ -20,9 +20,9 @@ export function Modal({ title, onClose, children, wide }: { title: string; onClo
 }
 
 export const inputCls =
-  "w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm outline-none focus:border-sand-400 dark:border-zinc-700 dark:bg-zinc-800";
+  "w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm outline-none focus:border-ember-400 dark:border-zinc-700 dark:bg-zinc-800";
 export const btnPrimary =
-  "rounded-lg bg-sand-500 px-4 py-2 text-sm font-medium text-white hover:bg-sand-400 disabled:opacity-40";
+  "rounded-lg bg-ember-500 px-4 py-2 text-sm font-medium text-white hover:bg-ember-400 disabled:opacity-40";
 export const btnGhost =
   "rounded-lg border border-zinc-300 px-4 py-2 text-sm hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-800";
 

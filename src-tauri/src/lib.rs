@@ -29,6 +29,12 @@ fn migrations() -> Vec<Migration> {
             sql: include_str!("../migrations/004_seed_prompts.sql"),
             kind: MigrationKind::Up,
         },
+        Migration {
+            version: 5,
+            description: "rename CamelAi to Prometheus",
+            sql: include_str!("../migrations/005_rename_prometheus.sql"),
+            kind: MigrationKind::Up,
+        },
     ]
 }
 
@@ -54,7 +60,8 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(
             tauri_plugin_sql::Builder::default()
-                .add_migrations("sqlite:camelai.db", migrations())
+                // The database keeps its original file name so existing chats carry over.
+        .add_migrations("sqlite:camelai.db", migrations())
                 .build(),
         )
         .manage(ollama::StreamRegistry::default())
@@ -67,5 +74,5 @@ pub fn run() {
             ollama::write_text_file,
         ])
         .run(tauri::generate_context!())
-        .expect("error while running CamelAi");
+        .expect("error while running Prometheus");
 }

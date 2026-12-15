@@ -17,7 +17,7 @@ export function ContextGauge({
   const pct = max ? Math.min(1, used / max) : 0;
   const r = 8;
   const c = 2 * Math.PI * r;
-  const color = pct > 0.9 ? "#ef4444" : pct > 0.7 ? "#eab308" : "#c4a574";
+  const color = pct > 0.9 ? "#ef4444" : pct > 0.7 ? "#eab308" : "#fb8a3c";
   return (
     <div className="group/gauge relative flex h-8 w-8 items-center justify-center">
       <svg width="22" height="22" viewBox="0 0 22 22" className="-rotate-90">
@@ -52,7 +52,7 @@ export function ContextGauge({
           <button
             disabled={busy}
             onClick={onSummarize}
-            className="mt-2 w-full rounded-lg bg-sand-500 px-3 py-1.5 text-xs font-medium text-white hover:bg-sand-400 disabled:opacity-40"
+            className="mt-2 w-full rounded-lg bg-ember-500 px-3 py-1.5 text-xs font-medium text-white hover:bg-ember-400 disabled:opacity-40"
           >
             Summarize and continue in a new chat
           </button>

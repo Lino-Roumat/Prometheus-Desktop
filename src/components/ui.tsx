@@ -113,7 +113,7 @@ export function MenuItem({
       {icon && <span className="text-zinc-500 dark:text-zinc-400">{icon}</span>}
       <span className="flex-1">{label}</span>
       {hint && <span className="text-xs text-zinc-500">{hint}</span>}
-      {checked && <span className="text-sand-400">✓</span>}
+      {checked && <span className="text-ember-400">✓</span>}
     </button>
   );
 }
