@@ -1,13 +1,14 @@
 {
   "name": "prometheus",
   "private": true,
-  "version": "0.3.6",
+  "version": "0.3.7",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
     "preview": "vite preview",
-    "tauri": "tauri"
+    "tauri": "tauri",
+    "test:e2e": "node tests/e2e/chat-switching.mjs"
   },
   "dependencies": {
     "@tauri-apps/api": "^2",

@@ -1,0 +1,80 @@
+// A stand-in for the Tauri backend, so the real app UI can be driven in a normal browser:
+// real SQLite (node:sqlite) with the app's real migrations, and a fake Ollama that streams words.
+import http from "node:http";
+import fs from "node:fs";
+import path from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { fileURLToPath } from "node:url";
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const migDir = path.join(here, "../../src-tauri/migrations");
+
+export function startBackend(port = 5199) {
+  const db = new DatabaseSync(":memory:");
+  for (const f of fs.readdirSync(migDir).filter((f) => f.endsWith(".sql")).sort()) db.exec(fs.readFileSync(path.join(migDir, f), "utf8"));
+  const conv = (q) => q.replace(/\$(\d+)/g, "?$1");
+  const server = http.createServer((req, res) => {
+    let body = "";
+    req.on("data", (c) => (body += c));
+    req.on("end", () => {
+      res.setHeader("Access-Control-Allow-Origin", "*");
+      res.setHeader("Access-Control-Allow-Headers", "*");
+      if (req.method === "OPTIONS") return res.end();
+      try {
+        const { op, query, values } = JSON.parse(body);
+        let out;
+        if (op === "select") out = db.prepare(conv(query)).all(...values);
+        else if (op === "execute") {
+          const r = db.prepare(conv(query)).run(...values);
+          out = [Number(r.changes), Number(r.lastInsertRowid)];
+        } else out = null;
+        res.setHeader("Content-Type", "application/json");
+        res.end(JSON.stringify(out));
+      } catch (e) {
+        res.statusCode = 500;
+        res.end(String(e));
+      }
+    });
+  });
+  return new Promise((resolve) => server.listen(port, () => resolve({ server, db, port })));
+}
+
+/** Injected into the page before the app loads: fakes window.__TAURI_INTERNALS__. */
+export const initScript = (port) => `
+(() => {
+  let cb = 1; const cancelled = new Set();
+  const post = (op, query, values) => fetch("http://localhost:${port}/", { method: "POST", body: JSON.stringify({ op, query, values }) }).then((r) => r.json());
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  window.__TAURI_INTERNALS__ = {
+    metadata: { currentWindow: { label: "main" }, currentWebview: { label: "main", windowLabel: "main" } },
+    transformCallback(f) { const id = cb++; window["_" + id] = f; return id; },
+    unregisterCallback(id) { delete window["_" + id]; },
+    convertFileSrc: (p) => p,
+    async invoke(cmd, a = {}) {
+      if (cmd === "plugin:sql|load") return a.db;
+      if (cmd === "plugin:sql|select") return post("select", a.query, a.values);
+      if (cmd === "plugin:sql|execute") return post("execute", a.query, a.values);
+      if (cmd === "plugin:event|listen") return 1;
+      if (cmd === "plugin:app|version") return "0.0.0-test";
+      if (cmd === "plugin:window|is_maximized") return false;
+      if (cmd === "ollama_status") return { ok: true, version: "mock", error: null };
+      if (cmd === "ollama_models") return [{ name: "mock:1b", size: 1e9, parameter_size: "1B", family: "mock" }];
+      if (cmd === "ollama_cancel") { cancelled.add(a.requestId); return null; }
+      if (cmd === "ollama_generate") return "Chat " + (a.messages.filter((m) => m.role === "user").pop()?.content ?? "").split(" ")[0];
+      if (cmd === "ollama_chat") {
+        const id = a.onEvent.id, rid = a.req.request_id;
+        const last = a.req.messages.filter((m) => m.role === "user").pop()?.content ?? "";
+        const slow = /slow/.test(last) ? 700 : 40;
+        let idx = 0; const send = (m) => window["_" + id]({ index: idx++, message: m });
+        for (const w of ("Mock answer to: " + last).split(" ")) {
+          if (cancelled.has(rid)) { send({ type: "cancelled" }); return null; }
+          await sleep(slow); send({ type: "token", text: w + " " });
+        }
+        send({ type: "done", promptTokens: 5, outputTokens: 5, evalDurationNs: 1e9, promptEvalDurationNs: 1, loadDurationNs: 1, totalDurationNs: 1e9 });
+        return null;
+      }
+      return null;
+    },
+  };
+})();
+`;
