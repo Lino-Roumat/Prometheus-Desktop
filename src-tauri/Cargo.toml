@@ -1,6 +1,6 @@
 [package]
 name = "prometheus"
-version = "0.3.4"
+version = "0.3.5"
 description = "Prometheus: chat with your local AI models"
 authors = ["Lino"]
 edition = "2021"

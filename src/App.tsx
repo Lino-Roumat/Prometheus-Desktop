@@ -235,7 +235,7 @@ export default function App() {
     const mq = window.matchMedia("(prefers-color-scheme: dark)");
     mq.addEventListener("change", apply);
     return () => mq.removeEventListener("change", apply);
-  }, [settings.themeId, settings.colorMode, settings.accent, settings.font, settings.zoom, settings.chatWidth]);
+  }, [settings.themeId, settings.colorMode, settings.accent, settings.font, settings.headingFont, settings.codeFont, settings.zoom, settings.chatWidth]);
 
   // Window + taskbar icon, and the Desktop / Start menu / pinned shortcuts. Waits until the saved
   // choice is loaded, so the default icon can never overwrite it on start-up.

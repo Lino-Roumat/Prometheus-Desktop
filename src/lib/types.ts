@@ -77,7 +77,9 @@ export interface Settings {
   autoUpdate: boolean;
   translateLang: string;
   accent: "theme" | "ember" | "sky" | "emerald" | "violet" | "rose";
-  font: "theme" | "system" | "serif" | "rounded" | "mono";
+  font: string;
+  headingFont: string;
+  codeFont: string;
   zoom: number;
   chatWidth: "narrow" | "normal" | "wide";
   sidebarPinned: boolean;
@@ -98,6 +100,8 @@ export const DEFAULT_SETTINGS: Settings = {
   translateLang: "French",
   accent: "theme",
   font: "theme",
+  headingFont: "theme",
+  codeFont: "theme",
   zoom: 100,
   chatWidth: "normal",
   sidebarPinned: true,

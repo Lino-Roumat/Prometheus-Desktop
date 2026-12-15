@@ -1,0 +1,107 @@
+{
+ "canvas": [
+  24,
+  24
+ ],
+ "poses": [
+  "idle",
+  "blink",
+  "happy",
+  "talking",
+  "thinking",
+  "sleeping",
+  "error",
+  "celebrate",
+  "searching"
+ ],
+ "animations": {
+  "idle": {
+   "frames": 8,
+   "durations_ms": [
+    600,
+    160,
+    160,
+    160,
+    600,
+    110,
+    600,
+    160
+   ],
+   "strip": "animations/mascot-idle-strip.png",
+   "frame_size": [
+    24,
+    24
+   ]
+  },
+  "thinking": {
+   "frames": 4,
+   "durations_ms": [
+    300,
+    300,
+    300,
+    300
+   ],
+   "strip": "animations/mascot-thinking-strip.png",
+   "frame_size": [
+    24,
+    24
+   ]
+  },
+  "sleeping": {
+   "frames": 4,
+   "durations_ms": [
+    500,
+    500,
+    500,
+    500
+   ],
+   "strip": "animations/mascot-sleeping-strip.png",
+   "frame_size": [
+    24,
+    24
+   ]
+  },
+  "celebrate": {
+   "frames": 4,
+   "durations_ms": [
+    140,
+    140,
+    140,
+    140
+   ],
+   "strip": "animations/mascot-celebrate-strip.png",
+   "frame_size": [
+    24,
+    24
+   ]
+  },
+  "talking": {
+   "frames": 4,
+   "durations_ms": [
+    130,
+    130,
+    130,
+    130
+   ],
+   "strip": "animations/mascot-talking-strip.png",
+   "frame_size": [
+    24,
+    24
+   ]
+  },
+  "searching": {
+   "frames": 4,
+   "durations_ms": [
+    200,
+    200,
+    200,
+    200
+   ],
+   "strip": "animations/mascot-searching-strip.png",
+   "frame_size": [
+    24,
+    24
+   ]
+  }
+ }
+}
