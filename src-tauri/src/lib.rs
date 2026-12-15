@@ -85,6 +85,9 @@ pub fn run() {
             ollama::ollama_cancel,
             ollama::ollama_generate,
             ollama::write_text_file,
+            ollama::ollama_pull,
+            ollama::ollama_delete,
+            ollama::system_ram_gb,
             shortcut_icon::apply_shortcut_icon,
         ])
         .run(tauri::generate_context!())

@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Brain, Check, ChevronDown, Eye, Search, Star, Wrench } from "./icons";
+import { Brain, Check, ChevronDown, Download, Eye, Search, Star, Wrench } from "./icons";
 import type { ModelInfo } from "../lib/types";
 import { formatSize, formatTokens } from "../lib/ollama";
 import { Popover } from "./ui";
@@ -36,6 +36,7 @@ export function ModelDropdown({
   defaultModel,
   onChange,
   onSetDefault,
+  onGetModels,
   compact,
 }: {
   models: ModelInfo[];
@@ -43,6 +44,7 @@ export function ModelDropdown({
   defaultModel: string;
   onChange: (m: string) => void;
   onSetDefault: (m: string) => void;
+  onGetModels?: () => void;
   compact?: boolean;
 }) {
   const [q, setQ] = useState("");
@@ -102,6 +104,17 @@ export function ModelDropdown({
               </button>
             ))}
           </div>
+          {onGetModels && (
+            <button
+              onClick={() => {
+                onGetModels();
+                close();
+              }}
+              className="flex w-full items-center gap-2 border-t border-zinc-200 px-4 py-2.5 text-left text-xs text-ember-500 hover:text-ember-400 dark:border-zinc-700"
+            >
+              <Download size={13} /> Get more models…
+            </button>
+          )}
           {value && value !== defaultModel && (
             <button
               onClick={() => {

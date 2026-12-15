@@ -18,7 +18,8 @@ import { OllamaHelp } from "./components/OllamaHelp";
 import { ContextGauge } from "./components/ContextGauge";
 import { PrivacyBadge } from "./components/PrivacyBadge";
 import * as db from "./lib/db";
-import { ollamaCancel, ollamaChat, ollamaGenerate, ollamaModels, ollamaStatus, type ChatMsg } from "./lib/ollama";
+import { ollamaCancel, ollamaChat, ollamaGenerate, ollamaModels, ollamaPull, ollamaStatus, type ChatMsg } from "./lib/ollama";
+import { ModelsDialog, type InstallState } from "./components/ModelsDialog";
 import { appVersion, checkForUpdate, installUpdate, type UpdateState } from "./lib/updater";
 import {
   DEFAULT_SETTINGS,
@@ -162,6 +163,9 @@ export default function App() {
   const [drafts, setDrafts] = useState<Record<string, Draft>>({});
   const [translations, setTranslations] = useState<Record<string, TranslationDraft>>({});
   const [pendingModel, setPendingModel] = useState<string>("");
+  const [showModels, setShowModels] = useState(false);
+  const [installs, setInstalls] = useState<Record<string, InstallState>>({});
+  const installIds = useRef<Record<string, string>>({});
   const [searchHits, setSearchHits] = useState<Set<string> | null>(null);
   const [summarizing, setSummarizing] = useState(false);
   const [showSummary, setShowSummary] = useState(false);
@@ -172,6 +176,8 @@ export default function App() {
   const [update, setUpdate] = useState<UpdateState>({ kind: "idle" });
   const [bannerDismissed, setBannerDismissed] = useState(false);
 
+  const settingsRef = useRef(settings);
+  settingsRef.current = settings;
   const activeChatRef = useRef<string | null>(null);
   activeChatRef.current = activeChatId;
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -205,6 +211,37 @@ export default function App() {
       setUpdate(silent ? { kind: "idle" } : { kind: "error", message: String(e) });
     }
   }, []);
+
+  const installModel = async (name: string) => {
+    const requestId = db.uid();
+    installIds.current[name] = requestId;
+    setInstalls((i) => ({ ...i, [name]: { status: "Starting…", percent: null } }));
+    const finish = (err?: string) => {
+      delete installIds.current[name];
+      setInstalls((i) => {
+        const n = { ...i };
+        if (err) n[name] = { status: "", percent: null, error: err };
+        else delete n[name];
+        return n;
+      });
+      refreshModels(settingsRef.current.ollamaUrl);
+    };
+    try {
+      await ollamaPull({ requestId, baseUrl: settingsRef.current.ollamaUrl, name }, (ev) => {
+        if (ev.type === "progress") {
+          const pct = ev.total && ev.completed != null ? Math.min(100, Math.floor((ev.completed / ev.total) * 100)) : null;
+          setInstalls((i) => (i[name] ? { ...i, [name]: { status: ev.status, percent: pct ?? i[name].percent } } : i));
+        } else if (ev.type === "done" || ev.type === "cancelled") finish();
+        else if (ev.type === "error") finish(ev.message);
+      });
+    } catch (e) {
+      finish(String(e));
+    }
+  };
+  const cancelInstall = (name: string) => {
+    const id = installIds.current[name];
+    if (id) ollamaCancel(id);
+  };
 
   useEffect(() => {
     (async () => {
@@ -947,7 +984,7 @@ export default function App() {
               }}
             >
               {ollamaOk === false && <OllamaHelp reason="offline" onRetry={() => refreshModels(settings.ollamaUrl)} />}
-              {ollamaOk && models.length === 0 && <OllamaHelp reason="no-models" onRetry={() => refreshModels(settings.ollamaUrl)} />}
+              {ollamaOk && models.length === 0 && <OllamaHelp reason="no-models" onRetry={() => refreshModels(settings.ollamaUrl)} onGetModels={() => setShowModels(true)} />}
 
               {activeChat?.summary && (
                 <div className="mx-auto mt-4 px-4" style={{ maxWidth: "var(--chat-w, 48rem)" }}>
@@ -1070,6 +1107,7 @@ export default function App() {
                   value={currentModel}
                   defaultModel={settings.defaultModel}
                   onSetDefault={(m) => updateSettings({ defaultModel: m })}
+                  onGetModels={() => setShowModels(true)}
                   onChange={async (m) => {
                     if (activeChat) {
                       await db.updateChat({ id: activeChat.id, model: m });
@@ -1112,6 +1150,18 @@ export default function App() {
             setShowSettings(false);
             if (urlChanged) refreshModels(s.ollamaUrl);
           }}
+        />
+      )}
+
+      {showModels && (
+        <ModelsDialog
+          baseUrl={settings.ollamaUrl}
+          models={models}
+          installs={installs}
+          onInstall={installModel}
+          onCancel={cancelInstall}
+          onChanged={() => refreshModels(settings.ollamaUrl)}
+          onClose={() => setShowModels(false)}
         />
       )}
 
