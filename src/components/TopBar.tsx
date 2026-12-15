@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Copy, Minus, Square, X } from "lucide-react";
+import { Copy, Minus, PanelLeft, Square, X } from "lucide-react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 
 /** Window buttons (minimize, maximize, close), since the app draws its own title bar. */
@@ -31,9 +31,18 @@ export function WindowControls() {
 }
 
 /** The bar across the top of the main area. Drag it to move the window. */
-export function TopBar({ children }: { children?: React.ReactNode }) {
+export function TopBar({ children, onShowSidebar }: { children?: React.ReactNode; onShowSidebar?: () => void }) {
   return (
     <header data-tauri-drag-region className="flex h-11 shrink-0 items-center gap-2 pl-3">
+      {onShowSidebar && (
+        <button
+          title="Show sidebar (Ctrl+B)"
+          onClick={onShowSidebar}
+          className="rounded-md p-1.5 text-zinc-500 hover:bg-zinc-200 hover:text-zinc-900 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
+        >
+          <PanelLeft size={17} />
+        </button>
+      )}
       <div data-tauri-drag-region className="flex min-w-0 flex-1 items-center gap-2">
         {children}
       </div>

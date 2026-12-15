@@ -3,6 +3,7 @@ export interface Project {
   name: string;
   instructions: string;
   model: string | null;
+  icon: string | null;
   created_at: number;
   updated_at: number;
 }
@@ -17,6 +18,7 @@ export interface Chat {
   updated_at: number;
   summary: string | null;
   folder_id: string | null;
+  icon: string | null;
 }
 
 export interface Folder {
@@ -40,6 +42,7 @@ export interface Message {
   output_tokens: number | null;
   ttft_ms: number | null;
   total_ms: number | null;
+  thinking_ms: number | null;
   translation: string | null;
   translation_lang: string | null;
   reply_to: string | null;
@@ -71,6 +74,12 @@ export interface Settings {
   theme: "dark" | "light" | "system";
   autoUpdate: boolean;
   translateLang: string;
+  accent: "ember" | "sky" | "emerald" | "violet" | "rose";
+  font: "system" | "serif" | "rounded" | "mono";
+  zoom: number;
+  chatWidth: "narrow" | "normal" | "wide";
+  sidebarPinned: boolean;
+  sidebarWidth: number;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -82,6 +91,12 @@ export const DEFAULT_SETTINGS: Settings = {
   theme: "dark",
   autoUpdate: true,
   translateLang: "French",
+  accent: "ember",
+  font: "system",
+  zoom: 100,
+  chatWidth: "normal",
+  sidebarPinned: true,
+  sidebarWidth: 288,
 };
 
 export interface ModelInfo {

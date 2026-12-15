@@ -1,0 +1,3 @@
+ALTER TABLE chats ADD COLUMN icon TEXT;
+ALTER TABLE projects ADD COLUMN icon TEXT;
+ALTER TABLE messages ADD COLUMN thinking_ms INTEGER;

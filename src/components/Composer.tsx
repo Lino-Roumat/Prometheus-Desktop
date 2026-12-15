@@ -74,7 +74,7 @@ export const Composer = forwardRef<
   };
 
   return (
-    <div className="mx-auto w-full max-w-3xl px-4 pb-3">
+    <div className="mx-auto w-full px-4 pb-3" style={{ maxWidth: "var(--chat-w, 48rem)" }}>
       <div className="relative rounded-2xl border border-zinc-300 bg-zinc-50 shadow-sm focus-within:border-ember-400 dark:border-zinc-700 dark:bg-zinc-800">
         {slash != null && (
           <div className="absolute bottom-full left-0 z-30 mb-2 w-full rounded-xl border border-zinc-200 bg-white p-1 text-sm shadow-xl dark:border-zinc-700 dark:bg-zinc-800">

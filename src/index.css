@@ -44,3 +44,54 @@ select {
   padding-right: 2.25rem !important;
 }
 .dark select option { background: #27272a; color: #f4f4f5; }
+
+/* ---------- mascot animations ---------- */
+.mascot * { transform-box: fill-box; }
+.mascot-bob { transform-origin: 50% 100%; }
+.mascot-eyes, .mascot-mouth { transform-origin: 50% 50%; }
+.mascot-flame { transform-origin: 50% 100%; }
+.mascot-mouth { opacity: 0; }
+@keyframes m-bob { 50% { transform: translateY(-0.5px); } }
+@keyframes m-blink { 0%, 92%, 100% { transform: scaleY(1); } 96% { transform: scaleY(0.1); } }
+@keyframes m-flicker { 50% { transform: scaleY(1.08) skewX(2deg); } }
+@keyframes m-sway { 0%, 100% { transform: rotate(-4deg); } 50% { transform: rotate(4deg); } }
+@keyframes m-look { 0%, 100% { transform: translate(-0.6px, -1px); } 50% { transform: translate(0.6px, -1.4px); } }
+@keyframes m-hop { 0%, 100% { transform: translateY(0) scale(1.03, 0.97); } 40% { transform: translateY(-1.4px) scale(0.98, 1.03); } }
+@keyframes m-talk { 0%, 100% { opacity: 0; transform: scaleY(0.4); } 50% { opacity: 1; transform: scaleY(1.6); } }
+@keyframes m-type { 0%, 100% { transform: translate(-0.35px, 0); } 25% { transform: translate(0.35px, -0.3px); } 50% { transform: translate(-0.2px, 0.2px); } 75% { transform: translate(0.3px, -0.2px); } }
+@keyframes m-dot { 0%, 60%, 100% { transform: translateY(0); opacity: 0.5; } 30% { transform: translateY(-3px); opacity: 1; } }
+@keyframes m-pulse { 50% { opacity: 0.4; } }
+.mascot-dot { display: block; width: 3px; height: 3px; border-radius: 9999px; background: currentColor; color: #a1a1aa; animation: m-dot 1s infinite; }
+.mascot-code { animation: m-pulse 0.9s infinite; }
+
+.mascot-idle .mascot-bob { animation: m-bob 3s ease-in-out infinite; }
+.mascot-idle .mascot-eyes { animation: m-blink 5s infinite; }
+.mascot-idle .mascot-flame { animation: m-flicker 1.6s ease-in-out infinite; }
+
+.mascot-thinking .mascot-bob { animation: m-sway 1.8s ease-in-out infinite; }
+.mascot-thinking .mascot-eyes { animation: m-look 2.4s ease-in-out infinite; }
+.mascot-thinking .mascot-flame { animation: m-flicker 1.2s ease-in-out infinite; }
+
+.mascot-speaking .mascot-bob { animation: m-hop 0.55s ease-in-out infinite; }
+.mascot-speaking .mascot-eyes { animation: m-blink 2.6s infinite; }
+.mascot-speaking .mascot-mouth { animation: m-talk 0.55s ease-in-out infinite; }
+.mascot-speaking .mascot-flame { animation: m-flicker 0.7s ease-in-out infinite; }
+
+.mascot-coding .mascot-bob { animation: m-type 0.28s linear infinite; }
+.mascot-coding .mascot-eyes { transform: scaleY(0.55); }
+.mascot-coding .mascot-flame { animation: m-flicker 0.4s ease-in-out infinite; }
+
+.mascot-error .mascot-eyes { transform: translateY(0.8px) scaleY(0.6); }
+.mascot-error .mascot-bob { transform: rotate(-3deg); }
+
+/* shimmering "Thinking…" label */
+@keyframes shimmer { to { background-position: -200% 0; } }
+.shimmer-text {
+  background: linear-gradient(90deg, #71717a 40%, #d4d4d8 50%, #71717a 60%);
+  background-size: 200% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: shimmer 1.8s linear infinite;
+}
+html:not(.dark) .shimmer-text { background-image: linear-gradient(90deg, #a1a1aa 40%, #27272a 50%, #a1a1aa 60%); }

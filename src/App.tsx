@@ -7,6 +7,8 @@ import { AssistantMessage, UserMessage, useSpeech } from "./components/MessageVi
 import { Composer, type ComposerHandle } from "./components/Composer";
 import { ModelDropdown } from "./components/ModelDropdown";
 import { TopBar } from "./components/TopBar";
+import { Mascot } from "./components/Mascot";
+import { applyAppearance } from "./lib/appearance";
 import { SettingsDialog } from "./components/SettingsDialog";
 import { ProjectDialog } from "./components/ProjectDialog";
 import { PromptsDialog } from "./components/PromptsDialog";
@@ -68,6 +70,7 @@ const emptyMessage = (over: Partial<Message>): Message => ({
   output_tokens: null,
   ttft_ms: null,
   total_ms: null,
+  thinking_ms: null,
   translation: null,
   translation_lang: null,
   reply_to: null,
@@ -120,6 +123,8 @@ export default function App() {
   const [folders, setFolders] = useState<ChatFolder[]>([]);
   const [linkedChatIds, setLinkedChatIds] = useState<string[]>([]);
   const [searchSignal, setSearchSignal] = useState(0);
+  const [peek, setPeek] = useState(false);
+  const [dragWidth, setDragWidth] = useState<number | null>(null);
   const [notes, setNotes] = useState<Note[]>([]);
   const [prompts, setPrompts] = useState<SavedPrompt[]>([]);
   const [view, setView] = useState<"chat" | "notes">("chat");
@@ -208,6 +213,10 @@ export default function App() {
     return () => mq.removeEventListener("change", apply);
   }, [settings.theme]);
 
+  useEffect(() => {
+    applyAppearance(settings);
+  }, [settings.accent, settings.font, settings.zoom, settings.chatWidth]);
+
   const updateSettings = async (patch: Partial<Settings>) => {
     const s = { ...settings, ...patch };
     setSettings(s);
@@ -288,6 +297,8 @@ export default function App() {
     const requestId = db.uid();
     const startedAt = Date.now();
     let firstAt: number | null = null;
+    let firstThinkAt: number | null = null;
+    let thinkEndAt: number | null = null;
     let content = "";
     let thinking = "";
     setDrafts((d) => ({ ...d, [chat.id]: { requestId, content: "", thinking: "", model, replyTo, startedAt } }));
@@ -307,6 +318,7 @@ export default function App() {
         reply_to: replyTo,
         ttft_ms: firstAt ? firstAt - startedAt : null,
         total_ms: Date.now() - startedAt,
+        thinking_ms: firstThinkAt ? (thinkEndAt ?? Date.now()) - firstThinkAt : null,
         created_at: Math.max(Date.now(), startedAt + 1),
         ...stats,
       });
@@ -329,8 +341,11 @@ export default function App() {
         async (ev) => {
           if (ev.type === "token" || ev.type === "thinking") {
             firstAt ??= Date.now();
-            if (ev.type === "token") content += ev.text;
-            else thinking += ev.text;
+            if (ev.type === "thinking") firstThinkAt ??= Date.now();
+            if (ev.type === "token") {
+              if (!content && firstThinkAt) thinkEndAt = Date.now();
+              content += ev.text;
+            } else thinking += ev.text;
             if (!pending) {
               pending = true;
               requestAnimationFrame(flush);
@@ -581,6 +596,19 @@ export default function App() {
       } else if (mod && e.key.toLowerCase() === "k") {
         e.preventDefault();
         setSearchSignal((n) => n + 1);
+      } else if (mod && e.key.toLowerCase() === "b") {
+        e.preventDefault();
+        updateSettings({ sidebarPinned: !settings.sidebarPinned });
+        setPeek(false);
+      } else if (mod && (e.key === "=" || e.key === "+")) {
+        e.preventDefault();
+        updateSettings({ zoom: Math.min(150, settings.zoom + 10) });
+      } else if (mod && e.key === "-") {
+        e.preventDefault();
+        updateSettings({ zoom: Math.max(80, settings.zoom - 10) });
+      } else if (mod && e.key === "0") {
+        e.preventDefault();
+        updateSettings({ zoom: 100 });
       } else if (mod && e.key === ",") {
         e.preventDefault();
         setShowSettings(true);
@@ -611,9 +639,33 @@ export default function App() {
     );
   };
 
-  return (
-    <div className="flex h-full">
-      <Sidebar
+  const pinned = settings.sidebarPinned;
+  const width = Math.min(480, Math.max(220, dragWidth ?? settings.sidebarWidth));
+  const startResize = (e: React.MouseEvent) => {
+    e.preventDefault();
+    const startX = e.clientX;
+    const startW = width;
+    let last = startW;
+    const move = (ev: MouseEvent) => {
+      last = Math.min(480, Math.max(220, startW + ev.clientX - startX));
+      setDragWidth(last);
+    };
+    const up = () => {
+      window.removeEventListener("mousemove", move);
+      window.removeEventListener("mouseup", up);
+      document.body.style.cursor = "";
+      document.body.style.userSelect = "";
+      setDragWidth(null);
+      updateSettings({ sidebarWidth: last });
+    };
+    document.body.style.cursor = "col-resize";
+    document.body.style.userSelect = "none";
+    window.addEventListener("mousemove", move);
+    window.addEventListener("mouseup", up);
+  };
+
+  const sidebarEl = (
+    <Sidebar
         chats={chats}
         projects={projects}
         activeChatId={activeChatId}
@@ -650,8 +702,19 @@ export default function App() {
         version={version}
         updateDot={update.kind === "available"}
         view={view}
-        onOpenNotes={() => setView("notes")}
-        notesCount={notes.length}
+        onOpenKnowledge={() => setView("notes")}
+        onHideSidebar={() => {
+          setPeek(false);
+          updateSettings({ sidebarPinned: false });
+        }}
+        onSetChatIcon={async (c, icon) => {
+          await db.updateChat({ id: c.id, icon });
+          reloadChats();
+        }}
+        onSetProjectIcon={async (p, icon) => {
+          await db.updateProject({ ...p, icon });
+          setProjects(await db.listProjects());
+        }}
         searchRef={searchRef}
         searchSignal={searchSignal}
         folders={folders}
@@ -659,8 +722,10 @@ export default function App() {
           await db.updateChat({ id: c.id, folder_id: folderId });
           reloadChats();
         }}
-        onCreateFolder={async (name) => {
-          await db.createFolder(name);
+        onCreateFolder={async (name, chatId) => {
+          const f = await db.createFolder(name);
+          if (chatId) await db.updateChat({ id: chatId, folder_id: f.id });
+          reloadChats();
           setFolders(await db.listFolders());
         }}
         onRenameFolder={async (f, name) => {
@@ -677,6 +742,34 @@ export default function App() {
           setFolders(await db.listFolders());
         }}
       />
+  );
+
+  return (
+    <div className="flex h-full">
+      {pinned ? (
+        <div style={{ width }} className="relative shrink-0 border-r border-zinc-200 dark:border-zinc-800">
+          {sidebarEl}
+          <div
+            onMouseDown={startResize}
+            onDoubleClick={() => updateSettings({ sidebarWidth: 288 })}
+            title="Drag to resize"
+            className="absolute -right-1 top-0 z-30 h-full w-2 cursor-col-resize hover:bg-ember-400/40 active:bg-ember-400/60"
+          />
+        </div>
+      ) : (
+        <>
+          <div className="fixed bottom-0 left-0 top-11 z-30 w-2" onMouseEnter={() => setPeek(true)} />
+          {peek && (
+            <div
+              style={{ width }}
+              className="fixed bottom-0 left-0 top-0 z-40 border-r border-zinc-200 shadow-2xl dark:border-zinc-800"
+              onMouseLeave={() => setPeek(false)}
+            >
+              {sidebarEl}
+            </div>
+          )}
+        </>
+      )}
 
       <main className="flex min-w-0 flex-1 flex-col">
         {update.kind === "available" && !bannerDismissed && (
@@ -701,9 +794,9 @@ export default function App() {
 
         {view === "notes" ? (
           <>
-            <TopBar>
-              <span className="text-[15px] font-semibold">Notes</span>
-              <span className="text-sm text-zinc-500">Answers you saved, and your own notes</span>
+            <TopBar onShowSidebar={pinned ? undefined : () => { setPeek(false); updateSettings({ sidebarPinned: true }); }}>
+              <span className="text-[15px] font-semibold">Knowledge</span>
+              <span className="text-sm text-zinc-500">Your notes and saved answers. Files and albums are coming soon.</span>
               <div className="flex-1" />
               <PrivacyBadge ollamaUrl={settings.ollamaUrl} />
             </TopBar>
@@ -730,7 +823,7 @@ export default function App() {
           </>
         ) : (
           <>
-            <TopBar>
+            <TopBar onShowSidebar={pinned ? undefined : () => { setPeek(false); updateSettings({ sidebarPinned: true }); }}>
               <span className="max-w-[50%] truncate text-sm font-medium text-zinc-600 dark:text-zinc-300">{activeChat?.title ?? "New chat"}</span>
               {activeProject && (
                 <span className="flex items-center gap-1.5 rounded-md bg-zinc-100 px-2 py-1 text-xs text-zinc-500 dark:bg-zinc-800">
@@ -753,7 +846,7 @@ export default function App() {
               {ollamaOk && models.length === 0 && <OllamaHelp reason="no-models" onRetry={() => refreshModels(settings.ollamaUrl)} />}
 
               {activeChat?.summary && (
-                <div className="mx-auto mt-4 max-w-3xl px-4">
+                <div className="mx-auto mt-4 px-4" style={{ maxWidth: "var(--chat-w, 48rem)" }}>
                   <button
                     onClick={() => setShowSummary((s) => !s)}
                     className="flex w-full items-center gap-2 rounded-xl border border-zinc-200 px-4 py-2 text-left text-sm text-zinc-500 hover:text-zinc-300 dark:border-zinc-800"
@@ -768,7 +861,7 @@ export default function App() {
               )}
 
               {showList ? (
-                <div className="mx-auto max-w-3xl space-y-6 px-4 py-6">
+                <div className="mx-auto space-y-6 px-4 py-6" style={{ maxWidth: "var(--chat-w, 48rem)" }}>
                   {items.map((it) => {
                     if (it.kind === "user") {
                       return (
@@ -830,7 +923,7 @@ export default function App() {
                 ollamaOk !== false &&
                 !activeChat?.summary && (
                   <div className="mx-auto flex h-full max-w-2xl flex-col items-center justify-center px-6 text-center">
-                    <img src="/logo.svg" alt="" className="mb-4 h-16 w-16 opacity-90" />
+                    <Mascot state="idle" size={72} className="mb-4" />
                     <h1 className="mb-1 text-2xl font-semibold">{activeProject ? activeProject.name : "How can I help you today?"}</h1>
                     <p className="mb-6 text-sm text-zinc-500">
                       {activeProject ? "New chats here follow this project's instructions." : "Private AI that runs entirely on your computer."}
@@ -906,6 +999,7 @@ export default function App() {
           onCheckUpdate={() => doCheckUpdate(false)}
           onInstallUpdate={installNow}
           onClose={() => setShowSettings(false)}
+          onAppearance={(patch) => updateSettings(patch)}
           onSave={async (s) => {
             await db.saveSettings(s);
             const urlChanged = s.ollamaUrl !== settings.ollamaUrl;

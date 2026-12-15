@@ -42,7 +42,7 @@ export async function listProjects(): Promise<Project[]> {
 }
 
 export async function createProject(name: string, instructions = "", model: string | null = null): Promise<Project> {
-  const p: Project = { id: uid(), name, instructions, model, created_at: now(), updated_at: now() };
+  const p: Project = { id: uid(), name, instructions, model, icon: null, created_at: now(), updated_at: now() };
   await (await db()).execute(
     "INSERT INTO projects (id, name, instructions, model, created_at, updated_at) VALUES ($1,$2,$3,$4,$5,$6)",
     [p.id, p.name, p.instructions, p.model, p.created_at, p.updated_at],
@@ -52,8 +52,8 @@ export async function createProject(name: string, instructions = "", model: stri
 
 export async function updateProject(p: Project) {
   await (await db()).execute(
-    "UPDATE projects SET name=$1, instructions=$2, model=$3, updated_at=$4 WHERE id=$5",
-    [p.name, p.instructions, p.model, now(), p.id],
+    "UPDATE projects SET name=$1, instructions=$2, model=$3, icon=$4, updated_at=$5 WHERE id=$6",
+    [p.name, p.instructions, p.model, p.icon ?? null, now(), p.id],
   );
 }
 
@@ -79,6 +79,7 @@ export async function createChat(projectId: string | null, model: string | null)
     updated_at: now(),
     summary: null,
     folder_id: null,
+    icon: null,
   };
   await (await db()).execute(
     "INSERT INTO chats (id, project_id, title, model, pinned, created_at, updated_at, summary) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)",
@@ -90,7 +91,7 @@ export async function createChat(projectId: string | null, model: string | null)
 export async function updateChat(c: Pick<Chat, "id"> & Partial<Chat>) {
   const fields: string[] = [];
   const values: unknown[] = [];
-  for (const k of ["title", "model", "pinned", "project_id", "summary", "folder_id"] as const) {
+  for (const k of ["title", "model", "pinned", "project_id", "summary", "folder_id", "icon"] as const) {
     if (k in c) {
       values.push(c[k]);
       fields.push(`${k} = $${values.length}`);
@@ -124,7 +125,7 @@ export async function listMessages(chatId: string): Promise<Message[]> {
 
 const MSG_COLS = [
   "id", "chat_id", "role", "content", "thinking", "model", "error", "tokens_per_sec", "created_at",
-  "prompt_tokens", "output_tokens", "ttft_ms", "total_ms", "translation", "translation_lang", "reply_to", "active",
+  "prompt_tokens", "output_tokens", "ttft_ms", "total_ms", "thinking_ms", "translation", "translation_lang", "reply_to", "active",
 ] as const;
 
 export async function insertMessage(m: Message) {

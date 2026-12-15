@@ -41,6 +41,12 @@ fn migrations() -> Vec<Migration> {
             sql: include_str!("../migrations/006_folders.sql"),
             kind: MigrationKind::Up,
         },
+        Migration {
+            version: 7,
+            description: "chat and project icons, thinking time",
+            sql: include_str!("../migrations/007_icons_thinking.sql"),
+            kind: MigrationKind::Up,
+        },
     ]
 }
 

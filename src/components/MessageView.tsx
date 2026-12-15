@@ -3,7 +3,6 @@ import {
   AlertTriangle,
   AtSign,
   BookmarkPlus,
-  Brain,
   Check,
   ChevronDown,
   ChevronLeft,
@@ -24,6 +23,7 @@ import {
 import { Markdown } from "./Markdown";
 import { IconBtn, MenuItem, MenuLabel, Popover, Divider } from "./ui";
 import { UsageBadge } from "./UsageCard";
+import { Mascot, type MascotState } from "./Mascot";
 import { CapabilityBadges } from "./ModelDropdown";
 import type { Message, ModelInfo } from "../lib/types";
 
@@ -184,26 +184,44 @@ export function AssistantMessage({
   translationDraft?: { lang: string; text: string } | null;
   actions?: AssistantActions;
 }) {
-  const [showThinking, setShowThinking] = useState(false);
+  const [userOpen, setUserOpen] = useState<boolean | null>(null);
   const [saved, setSaved] = useState(false);
   const { copied, copy } = useCopy();
   const thinking = msg.thinking?.trim();
+  const thinkingNow = !!streaming && !msg.content;
+  const showThinking = userOpen ?? thinkingNow;
+  const openFence = ((msg.content.match(/```/g) ?? []).length % 2) === 1;
+  const mascotState: MascotState = msg.error
+    ? "error"
+    : streaming
+      ? msg.content
+        ? openFence
+          ? "coding"
+          : "speaking"
+        : "thinking"
+      : "idle";
+  const thoughtLabel = thinkingNow
+    ? "Thinking…"
+    : msg.thinking_ms
+      ? `Thought for ${(msg.thinking_ms / 1000).toFixed(1)} seconds`
+      : "Thoughts";
   const translation = translationDraft ?? (msg.translation ? { lang: msg.translation_lang ?? "", text: msg.translation } : null);
 
   return (
-    <div>
+    <div className="flex gap-3">
+      <Mascot state={mascotState} size={32} className="mt-0.5" />
+      <div className="min-w-0 flex-1">
       {thinking && (
-        <div className="mb-2">
+        <div className="mb-3">
           <button
-            onClick={() => setShowThinking((s) => !s)}
-            className="flex items-center gap-1.5 text-xs text-zinc-500 hover:text-zinc-300"
+            onClick={() => setUserOpen(!showThinking)}
+            className="flex items-center gap-2 text-[15px] text-zinc-500 hover:text-zinc-700 dark:hover:text-zinc-300"
           >
-            <Brain size={13} />
-            {streaming && !msg.content ? "Thinking…" : "Thoughts"}
-            {showThinking ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
+            {showThinking ? <ChevronDown size={15} /> : <ChevronRight size={15} />}
+            <span className={thinkingNow ? "shimmer-text" : ""}>{thoughtLabel}</span>
           </button>
           {showThinking && (
-            <div className="mt-2 whitespace-pre-wrap border-l-2 border-zinc-700 pl-3 text-sm text-zinc-500">{thinking}</div>
+            <div className="mt-3 whitespace-pre-wrap pl-[23px] text-[14.5px] leading-relaxed text-zinc-500 dark:text-zinc-400">{thinking}</div>
           )}
         </div>
       )}
@@ -349,6 +367,7 @@ export function AssistantMessage({
           <UsageBadge u={msg} />
         </div>
       )}
+      </div>
     </div>
   );
 }
