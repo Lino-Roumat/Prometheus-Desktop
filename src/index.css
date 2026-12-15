@@ -1,0 +1,46 @@
+@import "tailwindcss";
+@plugin "@tailwindcss/typography";
+@import "highlight.js/styles/github-dark.css";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --color-sand-50: #fbf8f3;
+  --color-sand-100: #f4ede1;
+  --color-sand-200: #e8dcc6;
+  --color-sand-300: #d6c19d;
+  --color-sand-400: #c4a574;
+  --color-sand-500: #b08a52;
+  --color-sand-600: #8f6d3e;
+  --color-sand-700: #6e5332;
+  --font-sans: "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, sans-serif;
+}
+
+html, body, #root { height: 100%; }
+body {
+  margin: 0;
+  @apply bg-white text-zinc-900 dark:bg-zinc-900 dark:text-zinc-100 antialiased;
+  font-family: var(--font-sans);
+}
+
+* { scrollbar-width: thin; scrollbar-color: rgb(113 113 122 / 0.4) transparent; }
+
+.prose pre { @apply bg-zinc-950 rounded-lg p-0 overflow-hidden; }
+.prose pre code.hljs { @apply block p-4 overflow-x-auto text-[13px] leading-relaxed; background: transparent; }
+.prose :not(pre) > code { @apply rounded bg-zinc-200/70 dark:bg-zinc-700/70 px-1 py-0.5 text-[0.9em] font-normal; }
+.prose :not(pre) > code::before, .prose :not(pre) > code::after { content: none; }
+
+@keyframes blink { 50% { opacity: 0; } }
+.cursor-blink::after { content: "▍"; margin-left: 2px; animation: blink 1s step-end infinite; color: var(--color-sand-400); }
+
+.dark { color-scheme: dark; }
+html:not(.dark) { color-scheme: light; }
+select {
+  appearance: none;
+  -webkit-appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2371717a' stroke-width='2'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.75rem center;
+  padding-right: 2.25rem !important;
+}
+.dark select option { background: #27272a; color: #f4f4f5; }

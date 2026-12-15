@@ -1,0 +1,261 @@
+//! Talks to a local Ollama server. All HTTP runs here (not in the webview) so
+//! there are no CORS problems, and streaming can be cancelled.
+
+use futures_util::StreamExt;
+use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+use tauri::ipc::Channel;
+use tauri::State;
+
+#[derive(Default)]
+pub struct StreamRegistry(Mutex<HashMap<String, Arc<AtomicBool>>>);
+
+fn client(timeout: Option<Duration>) -> Result<reqwest::Client, String> {
+    let mut b = reqwest::Client::builder().no_proxy();
+    if let Some(t) = timeout {
+        b = b.timeout(t);
+    }
+    b.build().map_err(|e| e.to_string())
+}
+
+fn base(url: &str) -> String {
+    url.trim().trim_end_matches('/').to_string()
+}
+
+#[derive(Serialize)]
+pub struct OllamaStatus {
+    ok: bool,
+    version: Option<String>,
+    error: Option<String>,
+}
+
+#[tauri::command]
+pub async fn ollama_status(base_url: String) -> OllamaStatus {
+    let c = match client(Some(Duration::from_secs(3))) {
+        Ok(c) => c,
+        Err(e) => return OllamaStatus { ok: false, version: None, error: Some(e) },
+    };
+    match c.get(format!("{}/api/version", base(&base_url))).send().await {
+        Ok(r) if r.status().is_success() => {
+            let v: serde_json::Value = r.json().await.unwrap_or_default();
+            OllamaStatus {
+                ok: true,
+                version: v.get("version").and_then(|x| x.as_str()).map(String::from),
+                error: None,
+            }
+        }
+        Ok(r) => OllamaStatus { ok: false, version: None, error: Some(format!("HTTP {}", r.status())) },
+        Err(e) => OllamaStatus { ok: false, version: None, error: Some(e.to_string()) },
+    }
+}
+
+#[derive(Serialize, Deserialize, Clone)]
+pub struct ModelInfo {
+    name: String,
+    size: u64,
+    parameter_size: Option<String>,
+    family: Option<String>,
+}
+
+#[tauri::command]
+pub async fn ollama_models(base_url: String) -> Result<Vec<ModelInfo>, String> {
+    let c = client(Some(Duration::from_secs(10)))?;
+    let v: serde_json::Value = c
+        .get(format!("{}/api/tags", base(&base_url)))
+        .send()
+        .await
+        .map_err(|e| format!("Could not reach Ollama: {e}"))?
+        .json()
+        .await
+        .map_err(|e| e.to_string())?;
+    let mut out = vec![];
+    if let Some(models) = v.get("models").and_then(|m| m.as_array()) {
+        for m in models {
+            let details = m.get("details");
+            out.push(ModelInfo {
+                name: m.get("name").and_then(|x| x.as_str()).unwrap_or_default().to_string(),
+                size: m.get("size").and_then(|x| x.as_u64()).unwrap_or(0),
+                parameter_size: details
+                    .and_then(|d| d.get("parameter_size"))
+                    .and_then(|x| x.as_str())
+                    .map(String::from),
+                family: details.and_then(|d| d.get("family")).and_then(|x| x.as_str()).map(String::from),
+            });
+        }
+    }
+    out.sort_by(|a, b| a.name.cmp(&b.name));
+    Ok(out)
+}
+
+#[derive(Deserialize, Serialize, Clone)]
+pub struct ChatMessage {
+    role: String,
+    content: String,
+}
+
+#[derive(Deserialize)]
+pub struct ChatRequest {
+    request_id: String,
+    base_url: String,
+    model: String,
+    messages: Vec<ChatMessage>,
+    temperature: Option<f64>,
+    num_ctx: Option<u64>,
+}
+
+#[derive(Serialize, Clone)]
+#[serde(tag = "type", rename_all = "camelCase")]
+pub enum StreamEvent {
+    Token { text: String },
+    Thinking { text: String },
+    Done { eval_count: Option<u64>, eval_duration_ns: Option<u64> },
+    Cancelled,
+    Error { message: String },
+}
+
+#[tauri::command]
+pub async fn ollama_chat(
+    req: ChatRequest,
+    on_event: Channel<StreamEvent>,
+    registry: State<'_, StreamRegistry>,
+) -> Result<(), String> {
+    let cancel = Arc::new(AtomicBool::new(false));
+    registry.0.lock().unwrap().insert(req.request_id.clone(), cancel.clone());
+    let result = run_chat(&req, &on_event, &cancel).await;
+    registry.0.lock().unwrap().remove(&req.request_id);
+    if let Err(message) = result {
+        let _ = on_event.send(StreamEvent::Error { message });
+    }
+    Ok(())
+}
+
+async fn run_chat(req: &ChatRequest, on_event: &Channel<StreamEvent>, cancel: &AtomicBool) -> Result<(), String> {
+    let mut options = serde_json::Map::new();
+    if let Some(t) = req.temperature {
+        options.insert("temperature".into(), t.into());
+    }
+    if let Some(n) = req.num_ctx {
+        options.insert("num_ctx".into(), n.into());
+    }
+    let body = serde_json::json!({
+        "model": req.model,
+        "messages": req.messages,
+        "stream": true,
+        "options": options,
+    });
+    let c = client(None)?;
+    let resp = c
+        .post(format!("{}/api/chat", base(&req.base_url)))
+        .json(&body)
+        .send()
+        .await
+        .map_err(|e| format!("Could not reach Ollama. Is it running? ({e})"))?;
+    if !resp.status().is_success() {
+        let status = resp.status();
+        let text = resp.text().await.unwrap_or_default();
+        let msg = serde_json::from_str::<serde_json::Value>(&text)
+            .ok()
+            .and_then(|v| v.get("error").and_then(|e| e.as_str()).map(String::from))
+            .unwrap_or(text);
+        return Err(format!("Ollama error ({status}): {msg}"));
+    }
+    let mut stream = resp.bytes_stream();
+    let mut buf: Vec<u8> = Vec::new();
+    while let Some(chunk) = stream.next().await {
+        if cancel.load(Ordering::Relaxed) {
+            let _ = on_event.send(StreamEvent::Cancelled);
+            return Ok(());
+        }
+        let chunk = chunk.map_err(|e| e.to_string())?;
+        buf.extend_from_slice(&chunk);
+        while let Some(pos) = buf.iter().position(|&b| b == b'\n') {
+            let line: Vec<u8> = buf.drain(..=pos).collect();
+            let line = String::from_utf8_lossy(&line);
+            let line = line.trim();
+            if line.is_empty() {
+                continue;
+            }
+            let v: serde_json::Value = match serde_json::from_str(line) {
+                Ok(v) => v,
+                Err(_) => continue,
+            };
+            if let Some(err) = v.get("error").and_then(|e| e.as_str()) {
+                return Err(err.to_string());
+            }
+            if let Some(msg) = v.get("message") {
+                if let Some(t) = msg.get("thinking").and_then(|x| x.as_str()) {
+                    if !t.is_empty() {
+                        let _ = on_event.send(StreamEvent::Thinking { text: t.to_string() });
+                    }
+                }
+                if let Some(t) = msg.get("content").and_then(|x| x.as_str()) {
+                    if !t.is_empty() {
+                        let _ = on_event.send(StreamEvent::Token { text: t.to_string() });
+                    }
+                }
+            }
+            if v.get("done").and_then(|d| d.as_bool()) == Some(true) {
+                let _ = on_event.send(StreamEvent::Done {
+                    eval_count: v.get("eval_count").and_then(|x| x.as_u64()),
+                    eval_duration_ns: v.get("eval_duration").and_then(|x| x.as_u64()),
+                });
+                return Ok(());
+            }
+        }
+    }
+    if cancel.load(Ordering::Relaxed) {
+        let _ = on_event.send(StreamEvent::Cancelled);
+    } else {
+        let _ = on_event.send(StreamEvent::Done { eval_count: None, eval_duration_ns: None });
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub fn ollama_cancel(request_id: String, registry: State<'_, StreamRegistry>) {
+    if let Some(flag) = registry.0.lock().unwrap().get(&request_id) {
+        flag.store(true, Ordering::Relaxed);
+    }
+}
+
+/// One-shot, non-streaming completion (used for chat titles).
+#[tauri::command]
+pub async fn ollama_generate(base_url: String, model: String, messages: Vec<ChatMessage>) -> Result<String, String> {
+    let c = client(Some(Duration::from_secs(120)))?;
+    let mut body = serde_json::json!({
+        "model": model,
+        "messages": messages,
+        "stream": false,
+        "think": false,
+        "options": { "temperature": 0.2 }
+    });
+    let mut v = post_json(&c, &base_url, &body).await?;
+    // Some models reject the "think" option: retry without it.
+    if v.get("error").is_some() {
+        body.as_object_mut().unwrap().remove("think");
+        v = post_json(&c, &base_url, &body).await?;
+    }
+    if let Some(err) = v.get("error").and_then(|e| e.as_str()) {
+        return Err(err.to_string());
+    }
+    Ok(v.get("message")
+        .and_then(|m| m.get("content"))
+        .and_then(|c| c.as_str())
+        .unwrap_or_default()
+        .to_string())
+}
+
+async fn post_json(c: &reqwest::Client, base_url: &str, body: &serde_json::Value) -> Result<serde_json::Value, String> {
+    c
+        .post(format!("{}/api/chat", base(base_url)))
+        .json(body)
+        .send()
+        .await
+        .map_err(|e| e.to_string())?
+        .json()
+        .await
+        .map_err(|e| e.to_string())
+}
