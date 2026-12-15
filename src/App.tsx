@@ -970,7 +970,7 @@ export default function App() {
                     if (it.kind === "user") {
                       return (
                         <UserMessage
-                          key={it.msg.id}
+                          key={`u-${it.msg.id}`}
                           msg={it.msg}
                           disabled={busy}
                           onEdit={(t) => editUserMessage(it.msg, t)}
@@ -986,7 +986,7 @@ export default function App() {
                     const m = it.active;
                     return (
                       <AssistantMessage
-                        key={it.key}
+                        key={`a-${it.key}`}
                         msg={m}
                         busy={busy}
                         speaking={speakingId === m.id}
