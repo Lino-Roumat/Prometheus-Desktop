@@ -56,13 +56,13 @@ await page.waitForSelector("text=Mock answer to: describe");
 await page.evaluate(() => {
   const dt = new DataTransfer();
   dt.items.add(new File(["a,b\n1,2"], "table.csv", { type: "text/csv" }));
-  dt.items.add(new File(["%PDF-1.4"], "paper.pdf", { type: "application/pdf" }));
+  dt.items.add(new File(["PK"], "archive.zip", { type: "application/zip" }));
   const box = document.querySelector("textarea").closest("div.relative");
   box.dispatchEvent(new DragEvent("drop", { dataTransfer: dt, bubbles: true, cancelable: true }));
 });
 await page.waitForSelector("text=table.csv");
 check("dropped csv attached", true);
-check("unsupported pdf explained", await page.isVisible("text=paper.pdf: this kind of file isn't supported yet"));
+check("unsupported type explained", await page.isVisible("text=archive.zip: this kind of file isn't supported yet"));
 await page.click('button[aria-label="Remove table.csv"]');
 check("chip can be removed", (await page.locator("text=table.csv").count()) === 0);
 
@@ -74,6 +74,19 @@ await page.evaluate(() => {
   document.querySelector("textarea").dispatchEvent(e);
 });
 await page.waitForTimeout(500);
+
+// 4b. PDF and Word
+const fx = (n) => new URL("./fixtures/" + n, import.meta.url).pathname;
+await page.setInputFiles('[data-testid="file-input"]', [fx("hello.pdf"), fx("hello.docx")]);
+await page.waitForSelector("text=hello.docx", { timeout: 10000 });
+check("pdf and docx chips shown", (await page.locator("text=hello.pdf").count()) >= 1);
+await page.fill("textarea", "summarize the documents");
+await sendBtn.click();
+await page.waitForFunction(() => window.__chatReqs.length >= 3);
+const docReq = (await lastReq()).messages.filter((m) => m.role === "user").at(-1).content;
+check("model receives PDF text", docReq.includes("Hello PDF 777"), docReq.slice(0, 200));
+check("model receives Word text", docReq.includes("Hello Word 888"), docReq.slice(0, 200));
+await page.waitForSelector("text=Mock answer to: summarize");
 
 // 5. survives switching chats (stored in the database)
 await page.click("text=New chat"); await page.waitForTimeout(300);

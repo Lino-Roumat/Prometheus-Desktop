@@ -56,12 +56,49 @@ async function imageToJpeg(file: File): Promise<string> {
   }
 }
 
+async function pdfToText(file: File): Promise<string> {
+  const pdfjs = await import("pdfjs-dist");
+  const worker = (await import("pdfjs-dist/build/pdf.worker.min.mjs?url")).default;
+  pdfjs.GlobalWorkerOptions.workerSrc = worker;
+  const doc = await pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
+  const pages: string[] = [];
+  let total = 0;
+  for (let i = 1; i <= doc.numPages && total <= MAX_TEXT_CHARS; i++) {
+    const page = await doc.getPage(i);
+    const content = await page.getTextContent();
+    let t = "";
+    for (const it of content.items as { str?: string; hasEOL?: boolean }[]) {
+      t += (it.str ?? "") + (it.hasEOL ? "\n" : " ");
+    }
+    pages.push(`--- page ${i} ---\n${t.trim()}`);
+    total += t.length;
+  }
+  return pages.join("\n\n");
+}
+
+async function docxToText(file: File): Promise<string> {
+  const mammoth = await import("mammoth");
+  const r = await mammoth.extractRawText({ arrayBuffer: await file.arrayBuffer() });
+  return r.value;
+}
+
 /** Turns a dropped, pasted or picked file into an attachment, or says why it can't be used. */
 export async function fileToAttachment(file: File): Promise<{ attachment?: Attachment; error?: string }> {
   const name = file.name || "pasted-image.png";
   try {
     if (IMAGE_MIME.has(file.type)) {
       return { attachment: { name, kind: "image", mime: "image/jpeg", data: await imageToJpeg(file) } };
+    }
+    const isPdf = file.type === "application/pdf" || ext(name) === "pdf";
+    const isDocx = ext(name) === "docx" || file.type === "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+    if (isPdf || isDocx) {
+      let text = (isPdf ? await pdfToText(file) : await docxToText(file)).trim();
+      if (!text.replace(/--- page \d+ ---/g, "").trim()) {
+        return { error: `${name} has no text I can read${isPdf ? " (it may be a scan or pictures)" : ""}.` };
+      }
+      const truncated = text.length > MAX_TEXT_CHARS;
+      if (truncated) text = text.slice(0, MAX_TEXT_CHARS);
+      return { attachment: { name, kind: "text", mime: file.type || "application/octet-stream", text, truncated } };
     }
     if (file.type.startsWith("text/") || TEXT_EXT.has(ext(name)) || file.type === "application/json") {
       let text = await readAsText(file);
@@ -73,7 +110,7 @@ export async function fileToAttachment(file: File): Promise<{ attachment?: Attac
   } catch {
     return { error: `Could not read ${name}.` };
   }
-  return { error: `${name}: this kind of file isn't supported yet. Pictures and text files (txt, md, csv, json, code…) work.` };
+  return { error: `${name}: this kind of file isn't supported yet. Pictures, PDF, Word (.docx) and text files (txt, md, csv, json, code…) work.` };
 }
 
 /** What the model receives for a message: the text, the contents of attached files, and the pictures. */
