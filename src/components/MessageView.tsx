@@ -22,6 +22,8 @@ import {
   X,
 } from "./icons";
 import { Markdown } from "./Markdown";
+import { CreationCard, type CreationUi } from "./CreationCard";
+import { parseSegments } from "../lib/creations";
 import { IconBtn, MenuItem, MenuLabel, Popover, Divider } from "./ui";
 import { UsageBadge } from "./UsageCard";
 import { Mascot, type MascotState } from "./Mascot";
@@ -47,6 +49,7 @@ function useCopy() {
 
 function plainText(md: string) {
   return md
+    .replace(/(`{3,})\s*creation[\s\S]*?(\n\1\s*(\n|$)|$)/g, "(a creation)")
     .replace(/```[\s\S]*?```/g, (m) => m.replace(/```\w*\n?/g, ""))
     .replace(/[*_`#>]/g, "")
     .replace(/\[(.*?)\]\(.*?\)/g, "$1");
@@ -195,7 +198,9 @@ export function AssistantMessage({
   translationDraft,
   actions,
   thoughtsOpen = false,
+  creationUi,
 }: {
+  creationUi?: CreationUi;
   msg: Message;
   streaming?: boolean;
   busy: boolean;
@@ -249,7 +254,15 @@ export function AssistantMessage({
         </div>
       )}
       <div className={`prose prose-zinc max-w-none text-[15px] leading-relaxed dark:prose-invert`}>
-        {msg.content ? <Markdown text={msg.content} /> : null}
+        {msg.content
+          ? parseSegments(msg.content).map((seg, i) =>
+              seg.kind === "text" ? (
+                seg.text.trim() ? <Markdown key={i} text={seg.text} /> : null
+              ) : (
+                <CreationCard key={i} block={seg.block} idx={seg.idx} streaming={streaming} ui={streaming ? undefined : creationUi} />
+              ),
+            )
+          : null}
       </div>
       {!streaming && actions && parseSources(msg.sources).length > 0 && (
         <div className="mt-3" data-testid="sources">

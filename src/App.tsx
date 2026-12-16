@@ -23,6 +23,9 @@ import { NotesView } from "./components/NotesView";
 import { OllamaHelp } from "./components/OllamaHelp";
 import { ContextGauge } from "./components/ContextGauge";
 import { PrivacyBadge } from "./components/PrivacyBadge";
+import { CreationPanel } from "./components/CreationPanel";
+import { CreationsPage } from "./components/CreationsPage";
+import * as cr from "./lib/creations";
 import * as db from "./lib/db";
 import { ollamaCancel, ollamaChat, ollamaGenerate, ollamaModels, ollamaPull, ollamaStatus, type ChatMsg } from "./lib/ollama";
 import { parseAttachments, toPayload, type Attachment } from "./lib/attachments";
@@ -141,7 +144,7 @@ function useDelayedUnmount(show: boolean, ms: number) {
   return { mounted, visible };
 }
 
-type View = "chat" | "notes" | "knowledge" | "projects" | "project" | "settings";
+type View = "chat" | "notes" | "knowledge" | "projects" | "project" | "creations" | "settings";
 type NavEntry = { view: View; chatId: string | null; projectId: string | null };
 
 export default function App() {
@@ -173,6 +176,9 @@ export default function App() {
   const [dragWidth, setDragWidth] = useState<number | null>(null);
   const [notes, setNotes] = useState<Note[]>([]);
   const [prompts, setPrompts] = useState<SavedPrompt[]>([]);
+  const [creations, setCreations] = useState<cr.Creation[]>([]);
+  const [blockRefs, setBlockRefs] = useState<cr.BlockRef[]>([]);
+  const [openCreation, setOpenCreation] = useState<{ id: string; n: number | null } | null>(null);
   const [view, setView] = useState<View>("chat");
   const [settingsSection, setSettingsSection] = useState<SettingsSection>("general");
   const [activeChatId, setActiveChatId] = useState<string | null>(null);
@@ -271,6 +277,7 @@ export default function App() {
       setPrompts(await db.listPrompts());
       setCollections(await kb.listCollections());
       setProjectLinks(await kb.listProjectLinks());
+      setCreations(await cr.listCreations());
       setVersion(await appVersion().catch(() => ""));
       setLoaded(true);
       refreshModels(s.ollamaUrl);
@@ -414,6 +421,7 @@ export default function App() {
   };
 
   const items = useMemo(() => buildItems(messages), [messages]);
+  const openCreationData = openCreation ? creations.find((c) => c.id === openCreation.id) ?? null : null;
   const draft = activeChatId ? drafts[activeChatId] : undefined;
   const busy = !!draft;
 
@@ -423,6 +431,15 @@ export default function App() {
   }, [messages, draft?.content, draft?.thinking, translations]);
 
   const reloadChats = async () => setChats(await db.listChats());
+  const reloadCreations = async (chatId?: string | null) => {
+    setCreations(await cr.listCreations());
+    const id = chatId ?? activeChatRef.current;
+    if (id) setBlockRefs(await cr.listBlockRefs(id));
+  };
+  useEffect(() => {
+    if (activeChatId) cr.listBlockRefs(activeChatId).then(setBlockRefs);
+    else setBlockRefs([]);
+  }, [activeChatId]);
 
   // ---------- generating answers ----------
   const buildSystemPrompt = (chat: Chat | null, project: Project | null) => {
@@ -443,6 +460,9 @@ export default function App() {
     const project = projects.find((p) => p.id === chat.project_id) ?? null;
     const replyTo = [...history].reverse().find((m) => m.role === "user")?.id ?? null;
     let sys = buildSystemPrompt(chat, project);
+    sys += "\n\n" + cr.CREATIONS_PROMPT;
+    const existingCreations = await cr.listChatCreations(chat.id);
+    if (existingCreations.length) sys += "\n\n" + cr.creationsContext(existingCreations);
     for (const id of linkedChatIds) {
       const other = chats.find((c) => c.id === id);
       if (!other || other.id === chat.id) continue;
@@ -497,9 +517,22 @@ export default function App() {
         sources: sources.length && content ? JSON.stringify(sources) : null,
         ...stats,
       });
+      let madeCreation: string | null = null;
       if (content || msg.error) {
         await db.insertMessage(msg);
         if (replyTo) await db.setActiveVersion(chat.id, replyTo, msg.id);
+        if (content && cr.hasCreationBlock(content)) {
+          try {
+            madeCreation = await cr.saveCreationsFromAnswer(chat.id, msg.id, content);
+          } catch {
+            /* the answer is saved; the card will show a problem */
+          }
+        }
+      }
+      if (madeCreation) {
+        setCreations(await cr.listCreations());
+        setBlockRefs(await cr.listBlockRefs(chat.id));
+        setOpenCreation({ id: madeCreation, n: null });
       }
       setDrafts((d) => {
         const n = { ...d };
@@ -602,6 +635,9 @@ export default function App() {
     await runAssistant(chat, history, currentModel);
     if (needsTitle) autoTitle(chat, text || attachments[0]?.name || "Attachment", currentModel);
   };
+
+  const fixCreation = (title: string, problem: string) =>
+    send(`The creation "${title}" has a problem: ${problem}\nPlease fix it and send the complete updated creation again.`);
 
   /** New version of an answer, with the same or another model. */
   const answerAgain = async (group: AnswerItem, model: string) => {
@@ -883,6 +919,7 @@ export default function App() {
         onShowChats={() => { setView("chat"); setActiveProjectId(null); }}
         view={view}
         onOpenKnowledge={() => setView("knowledge")}
+        onOpenCreations={() => setView("creations")}
         nav={nav}
         onHideSidebar={() => {
           setPeek(false);
@@ -1023,6 +1060,21 @@ export default function App() {
               setActiveChatId(id);
             }}
           />
+        ) : view === "creations" ? (
+          <CreationsPage
+            creations={creations}
+            chatTitles={Object.fromEntries(chats.map((c) => [c.id, c.title]))}
+            onOpen={(c) => setOpenCreation({ id: c.id, n: null })}
+            onPin={async (c) => {
+              await cr.setPinned(c.id, !c.pinned);
+              setCreations(await cr.listCreations());
+            }}
+            onDelete={async (c) => {
+              await cr.deleteCreation(c.id);
+              if (openCreation?.id === c.id) setOpenCreation(null);
+              await reloadCreations();
+            }}
+          />
         ) : view === "projects" ? (
           <ProjectsPage
             projects={projects}
@@ -1151,6 +1203,13 @@ export default function App() {
                         models={models}
                         translateLang={settings.translateLang}
                         thoughtsOpen={settings.thoughtsOpen}
+                        creationUi={{
+                          refs: blockRefs,
+                          messageId: m.id,
+                          onOpen: (id, n) => setOpenCreation({ id, n }),
+                          onFix: fixCreation,
+                          onRetry: () => answerAgain(it, m.model && models.some((x) => x.name === m.model) ? m.model : currentModel),
+                        }}
                         translationDraft={translations[m.id] ? { lang: translations[m.id].lang, text: translations[m.id].text } : null}
                         versions={{
                           index: idx,
@@ -1266,6 +1325,25 @@ export default function App() {
           </>
         )}
       </main>
+      {openCreationData && (
+        <CreationPanel
+          creation={openCreationData}
+          focusN={openCreation?.n ?? null}
+          canFix={view === "chat" && activeChatId === openCreationData.chat_id && !busy}
+          onFix={fixCreation}
+          onClose={() => setOpenCreation(null)}
+          onChanged={() => {
+            setOpenCreation((o) => (o ? { ...o, n: null } : o));
+            reloadCreations();
+          }}
+          onOpenChat={() => {
+            if (openCreationData.chat_id) {
+              setView("chat");
+              setActiveChatId(openCreationData.chat_id);
+            }
+          }}
+        />
+      )}
       </div>
 
       {showSearch && (

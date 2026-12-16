@@ -21,6 +21,7 @@ import {
   Smile,
   Trash2,
   X,
+  Sparkles,
 } from "./icons";
 import type { Chat, Folder, Project } from "../lib/types";
 import { ContextMenu, type CtxItem } from "./ContextMenu";
@@ -90,8 +91,9 @@ export function Sidebar(props: {
   onOpenSettings: () => void;
   onHideSidebar: () => void;
   version: string;
-  view: "chat" | "notes" | "knowledge" | "projects" | "project" | "settings";
+  view: "chat" | "notes" | "knowledge" | "projects" | "project" | "creations" | "settings";
   onOpenKnowledge: () => void;
+  onOpenCreations: () => void;
   nav: NavProps;
   ollamaOk: boolean | null;
   updateVersion: string | null;
@@ -302,6 +304,7 @@ export function Sidebar(props: {
         />
         <NavItem icon={<MessageSquare size={16} />} label="Chats" active={props.view === "chat" && !props.activeProjectId} onClick={props.onShowChats} />
         <NavItem icon={<Library size={16} />} label="Knowledge" active={props.view === "notes" || props.view === "knowledge"} onClick={props.onOpenKnowledge} />
+        <NavItem icon={<Sparkles size={16} />} label="Creations" active={props.view === "creations"} onClick={props.onOpenCreations} />
         <NavItem icon={<Briefcase size={16} />} label="Projects" active={props.view === "projects" || props.view === "project" || (props.view === "chat" && !!props.activeProjectId)} onClick={props.onOpenProjects} />
       </div>
 

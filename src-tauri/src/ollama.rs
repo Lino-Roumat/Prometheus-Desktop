@@ -352,6 +352,12 @@ pub fn write_text_file(path: String, contents: String) -> Result<(), String> {
     std::fs::write(path, contents).map_err(|e| e.to_string())
 }
 
+/// Writes a binary file (a PNG picture of a creation) chosen by the user in a Save dialog.
+#[tauri::command]
+pub fn write_binary_file(path: String, bytes: Vec<u8>) -> Result<(), String> {
+    std::fs::write(path, bytes).map_err(|e| e.to_string())
+}
+
 // ---------------------------------------------------------------------------
 // Installing and removing models from inside the app
 // ---------------------------------------------------------------------------

@@ -66,6 +66,12 @@ fn migrations() -> Vec<Migration> {
             sql: include_str!("../migrations/010_project_knowledge.sql"),
             kind: MigrationKind::Up,
         },
+        Migration {
+            version: 11,
+            description: "creations and their versions",
+            sql: include_str!("../migrations/011_creations.sql"),
+            kind: MigrationKind::Up,
+        },
     ]
 }
 
@@ -104,6 +110,7 @@ pub fn run() {
             ollama::ollama_generate,
             ollama::ollama_embed,
             ollama::write_text_file,
+            ollama::write_binary_file,
             ollama::ollama_pull,
             ollama::ollama_delete,
             ollama::system_ram_gb,
