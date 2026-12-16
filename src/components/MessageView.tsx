@@ -12,6 +12,7 @@ import {
   FileText,
   Languages,
   Menu,
+  MessageSquareShare,
   NotebookPen,
   Pencil,
   RotateCcw,
