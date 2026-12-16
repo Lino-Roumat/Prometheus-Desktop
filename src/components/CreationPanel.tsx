@@ -8,7 +8,7 @@ import { play } from "../lib/sound";
 import { TYPE_LABEL, TypeIcon } from "./CreationCard";
 import * as cr from "../lib/creations";
 
-/** Side panel: Preview and Code tabs, version history, export. The preview runs in a locked sandbox. */
+/** Large viewer: Preview and Code tabs, version history, export. The preview runs in a locked sandbox. */
 export function CreationPanel({
   creation,
   focusN,
@@ -17,6 +17,7 @@ export function CreationPanel({
   onClose,
   onChanged,
   onOpenChat,
+  onResize,
 }: {
   creation: cr.Creation;
   focusN: number | null;
@@ -25,6 +26,7 @@ export function CreationPanel({
   onClose: () => void;
   onChanged: () => void;
   onOpenChat: () => void;
+  onResize: (w: number) => void;
 }) {
   const [versions, setVersions] = useState<cr.CreationVersion[]>([]);
   const [viewN, setViewN] = useState<number | null>(focusN);
@@ -105,13 +107,49 @@ export function CreationPanel({
     }
   };
 
+  // Esc closes the viewer (unless a dialog or menu is open)
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.defaultPrevented) return;
+      if (document.querySelector('[role="dialog"], [role="menu"]')) return;
+      onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
+  const startDrag = (e: React.PointerEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    const el = e.currentTarget;
+    el.setPointerCapture(e.pointerId); // keeps events coming even over the preview frame
+    const right = window.innerWidth;
+    const move = (ev: PointerEvent) => onResize(right - ev.clientX);
+    const up = () => {
+      el.removeEventListener("pointermove", move);
+      el.removeEventListener("pointerup", up);
+      document.body.style.userSelect = "";
+    };
+    document.body.style.userSelect = "none";
+    el.addEventListener("pointermove", move);
+    el.addEventListener("pointerup", up);
+  };
+
   const idx = versions.findIndex((v) => v.n === shownN);
 
   const errBtn = "!h-7 !text-err hover:!bg-err/10";
 
   return (
-    <aside data-testid="creation-panel" className="pm-panel-in flex h-full w-[46%] min-w-[340px] max-w-[780px] shrink-0 flex-col border-l border-line bg-bg">
-      <style>{`@keyframes pm-panel-in{from{opacity:0;transform:translateX(28px)}}.pm-panel-in{animation:pm-panel-in 320ms var(--ease-clay) both}`}</style>
+    <aside data-testid="creation-panel" className="pm-panel-in relative flex h-full min-w-0 flex-1 flex-col border-l border-r border-line bg-bg">
+      <style>{`@keyframes pm-panel-in{from{opacity:0}}.pm-panel-in{animation:pm-panel-in 180ms ease-out both}`}</style>
+      <div
+        data-testid="viewer-divider"
+        role="separator"
+        aria-orientation="vertical"
+        title="Drag to resize the chat"
+        onPointerDown={startDrag}
+        onDoubleClick={() => onResize(400)}
+        className="absolute -right-1 top-0 z-10 h-full w-2 cursor-col-resize hover:bg-ac/30 active:bg-ac/40"
+      />
       <div className="flex h-14 shrink-0 items-center gap-2.5 border-b border-line pl-4 pr-2">
         <IconTile size="sm"><TypeIcon type={creation.type} size={16} /></IconTile>
         <div className="min-w-0 flex-1">
@@ -162,7 +200,7 @@ export function CreationPanel({
             )}
           </Popover>
           <div className="mx-1 h-5 w-px bg-line" />
-          <IconBtn testId="panel-close" tip="bottom" label="Close panel" onClick={onClose}>
+          <IconBtn testId="panel-close" tip="bottom" label="Close (Esc)" onClick={onClose}>
             <X size={17} />
           </IconBtn>
         </div>

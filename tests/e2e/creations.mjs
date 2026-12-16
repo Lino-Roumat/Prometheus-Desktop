@@ -21,7 +21,7 @@ const check = (name, ok, extra = "") => { console.log((ok ? "PASS " : "FAIL ") +
 const queue = (t) => page.evaluate((x) => window.__replies.push(x), t);
 const ask = async (text, expectCards) => {
   const before = await page.locator('[data-testid="creation-card"]').count();
-  await page.fill("textarea", text);
+  await page.fill("main textarea", text);
   await page.keyboard.press("Enter");
   if (expectCards != null) await page.waitForFunction(([n]) => document.querySelectorAll('[data-testid="creation-card"]').length >= n && !document.querySelector("main").innerText.includes("Writing…") && !document.querySelector("main").innerText.includes("Stop"), [before + expectCards]);
 };
@@ -148,6 +148,18 @@ await page.locator('[data-testid="creation-tile"]', { hasText: "Hello page" }).c
 await page.waitForFunction(() => document.querySelector('[data-testid="panel-title"]')?.textContent === "Hello page");
 check("opening from the library shows the panel", true);
 await page.screenshot({ path: "/tmp/creations.png" });
+// large viewer layout: viewer takes most of the width, chat/library is a narrow column on the right
+const wPanel = await page.locator('[data-testid="creation-panel"]').boundingBox();
+const wMain = await page.locator('[data-testid="main-col"]').boundingBox();
+check("viewer is large and the other column is narrow, on the right", wPanel.width > wMain.width * 1.5 && wMain.x > wPanel.x, JSON.stringify([wPanel.width, wMain.width]));
+const dv = await page.locator('[data-testid="viewer-divider"]').boundingBox();
+await page.mouse.move(dv.x + 4, dv.y + 200); await page.mouse.down(); await page.mouse.move(dv.x - 96, dv.y + 200, { steps: 4 }); await page.mouse.up();
+await page.waitForTimeout(200);
+const wMain2 = await page.locator('[data-testid="main-col"]').boundingBox();
+check("divider resizes the column", wMain2.width > wMain.width + 60, JSON.stringify([wMain.width, wMain2.width]));
+await page.keyboard.press("Escape");
+await page.waitForSelector('[data-testid="creation-panel"]', { state: "detached" });
+check("Esc closes the viewer", true);
 check("no React errors", errors.length === 0, JSON.stringify(errors.slice(0, 3)));
 await browser.close(); server.close();
 console.log(failures ? `${failures} FAILED` : "ALL PASSED");
