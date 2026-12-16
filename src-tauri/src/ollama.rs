@@ -1,6 +1,7 @@
 //! Talks to a local Ollama server. All HTTP runs here (not in the webview) so
 //! there are no CORS problems, and streaming can be cancelled.
 
+use futures_util::future::{select, Either};
 use futures_util::StreamExt;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -161,7 +162,17 @@ pub async fn ollama_chat(
 ) -> Result<(), String> {
     let cancel = Arc::new(AtomicBool::new(false));
     registry.0.lock().unwrap().insert(req.request_id.clone(), cancel.clone());
-    let result = run_chat(&req, &on_event, &cancel).await;
+    // Also interrupt the HTTP request while the model is loading or the server is silent.
+    let result = match select(
+        Box::pin(run_chat(&req, &on_event, &cancel)),
+        Box::pin(crate::provider_core::cancelled(&cancel)),
+    ).await {
+        Either::Left((result, _)) => result,
+        Either::Right(_) => {
+            let _ = on_event.send(StreamEvent::Cancelled);
+            Ok(())
+        }
+    };
     registry.0.lock().unwrap().remove(&req.request_id);
     if let Err(message) = result {
         let _ = on_event.send(StreamEvent::Error { message });
@@ -251,14 +262,7 @@ async fn run_chat(req: &ChatRequest, on_event: &Channel<StreamEvent>, cancel: &A
     if cancel.load(Ordering::Relaxed) {
         let _ = on_event.send(StreamEvent::Cancelled);
     } else {
-        let _ = on_event.send(StreamEvent::Done {
-            prompt_tokens: None,
-            output_tokens: None,
-            eval_duration_ns: None,
-            prompt_eval_duration_ns: None,
-            load_duration_ns: None,
-            total_duration_ns: None,
-        });
+        return Err("The connection closed before the model finished its answer. Try again.".into());
     }
     Ok(())
 }

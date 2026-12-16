@@ -238,7 +238,7 @@ pub struct ChatParams<'a> {
     pub temperature: Option<f64>,
 }
 
-async fn cancelled(flag: &AtomicBool) {
+pub(crate) async fn cancelled(flag: &AtomicBool) {
     while !flag.load(Ordering::Relaxed) {
         tokio::time::sleep(Duration::from_millis(80)).await;
     }

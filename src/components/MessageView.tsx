@@ -32,6 +32,7 @@ import { CapabilityBadges } from "./ModelDropdown";
 import type { Message, ModelInfo } from "../lib/types";
 import { parseAttachments } from "../lib/attachments";
 import { parseSources } from "../lib/knowledge";
+import { STOPPED_RESPONSE } from "../lib/chatStream";
 import type { Source } from "../lib/types";
 
 export const LANGUAGES = ["English", "French", "Spanish", "German", "Italian", "Portuguese", "Arabic", "Chinese", "Japanese"];
@@ -101,7 +102,7 @@ export function UserMessage({
 }: {
   msg: Message;
   disabled: boolean;
-  onEdit: (text: string) => void;
+  onEdit: (text: string) => Promise<boolean>;
   onDelete: () => void;
   onSavePrompt: () => void;
 }) {
@@ -109,6 +110,10 @@ export function UserMessage({
   const [text, setText] = useState(msg.content);
   const { copied, copy } = useCopy();
 
+  const submitEdit = async () => {
+    if (disabled || !text.trim()) return;
+    if (await onEdit(text.trim())) setEditing(false);
+  };
   if (editing) {
     return (
       <div className="ml-auto w-full max-w-[80%]">
@@ -117,12 +122,9 @@ export function UserMessage({
           value={text}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === "Enter" && !e.shiftKey) {
+            if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
               e.preventDefault();
-              if (text.trim()) {
-                setEditing(false);
-                onEdit(text.trim());
-              }
+              void submitEdit();
             }
             if (e.key === "Escape") setEditing(false);
           }}
@@ -134,11 +136,8 @@ export function UserMessage({
           </Button>
           <Button
             variant="primary"
-            disabled={!text.trim()}
-            onClick={() => {
-              setEditing(false);
-              onEdit(text.trim());
-            }}
+            disabled={disabled || !text.trim()}
+            onClick={() => { void submitEdit(); }}
           >
             Send
           </Button>
@@ -173,7 +172,7 @@ export function UserMessage({
         <IconBtn size="sm" label={copied ? "Copied" : "Copy"} onClick={() => copy(msg.content)}>
           {copied ? <Check size={15} className="text-ok" /> : <Copy size={15} />}
         </IconBtn>
-        <IconBtn size="sm" label="Edit and resend" disabled={disabled} onClick={() => setEditing(true)}>
+        <IconBtn size="sm" label="Edit and resend" disabled={disabled} onClick={() => { setText(msg.content); setEditing(true); }}>
           <Pencil size={15} />
         </IconBtn>
         <IconBtn size="sm" label="Save as a prompt" onClick={onSavePrompt}>
@@ -233,7 +232,8 @@ export function AssistantMessage({
   const thinkingNow = !!streaming && !msg.content;
   const showThinking = userOpen ?? thoughtsOpen;
   const openFence = ((msg.content.match(/```/g) ?? []).length % 2) === 1;
-  const mascotState: MascotState = msg.error
+  const stopped = msg.error === STOPPED_RESPONSE;
+  const mascotState: MascotState = msg.error && !stopped
     ? "error"
     : streaming
       ? msg.content
@@ -307,8 +307,9 @@ export function AssistantMessage({
           </div>
         </div>
       )}
-      {msg.error && (
-        <div className="mt-3 flex animate-fade-in items-start gap-2.5 rounded-ctl border border-err/25 bg-errs px-3.5 py-2.5 text-[13.5px] leading-relaxed text-err">
+      {stopped && <p role="status" className="mt-2 text-[13px] text-mu">Response stopped. You can regenerate it.</p>}
+      {msg.error && !stopped && (
+        <div role="alert" className="mt-3 flex animate-fade-in items-start gap-2.5 rounded-ctl border border-err/25 bg-errs px-3.5 py-2.5 text-[13.5px] leading-relaxed text-err">
           <AlertTriangle size={16} className="mt-[3px] shrink-0" />
           <span className="min-w-0 break-words">{msg.error}</span>
         </div>
@@ -330,7 +331,7 @@ export function AssistantMessage({
       )}
 
       {!streaming && actions && (
-        <div data-testid="answer-actions" className="-ml-1.5 mt-2 flex min-w-0 items-center gap-0.5 opacity-0 transition-opacity duration-150 focus-within:opacity-100 group-hover/msg:opacity-100">
+        <div data-testid="answer-actions" className={`-ml-1.5 mt-2 flex min-w-0 items-center gap-0.5 transition-opacity duration-150 focus-within:opacity-100 group-hover/msg:opacity-100 ${msg.error ? "opacity-100" : "opacity-0"}`}>
           {versions && versions.count > 1 && (
             <div className="mr-1 flex items-center text-[12px] font-medium text-mu">
               <IconBtn label="Previous answer" onClick={versions.onPrev} disabled={versions.index === 0 || busy}>

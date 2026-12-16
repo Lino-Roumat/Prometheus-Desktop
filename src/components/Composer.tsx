@@ -5,6 +5,12 @@ import type { Chat, Collection, SavedPrompt } from "../lib/types";
 import type { Privacy } from "../lib/providers";
 import { Divider, IconBtn, MenuItem, MenuLabel, Popover, menuPanel } from "./ui";
 
+export interface ComposerDraft {
+  text: string;
+  attachments: Attachment[];
+  linkedChatIds: string[];
+}
+
 export interface ComposerHandle {
   focus: () => void;
   insert: (text: string) => void;
@@ -21,7 +27,13 @@ function privacyNote(modelName: string | undefined, p: Privacy | undefined) {
 export const Composer = forwardRef<
   ComposerHandle,
   {
-    onSend: (text: string, attachments: Attachment[]) => void;
+    onSend: (text: string, attachments: Attachment[]) => Promise<boolean>;
+    draft: ComposerDraft;
+    onDraftChange: (change: (draft: ComposerDraft) => ComposerDraft) => void;
+    blockedReason?: string;
+    operationNotice?: string;
+    stopDisabled?: boolean;
+    stopLabel?: string;
     canSeeImages?: boolean;
     onGetModels?: () => void;
     onStop: () => void;
@@ -45,13 +57,17 @@ export const Composer = forwardRef<
     onToggleCollection: (id: string) => void;
   }
 >(function Composer(
-  { onSend, canSeeImages = true, onGetModels, onStop, streaming, disabled, placeholder, prompts, onManagePrompts, gauge, modelPicker, modelName, privacy, chats, linkedChats, onLinkChat, onUnlinkChat, collections, knowledgeIds, projectKnowledgeIds = [], onToggleCollection },
+  { onSend, draft, onDraftChange, blockedReason, operationNotice, stopDisabled, stopLabel, canSeeImages = true, onGetModels, onStop, streaming, disabled, placeholder, prompts, onManagePrompts, gauge, modelPicker, modelName, privacy, chats, linkedChats, onLinkChat, onUnlinkChat, collections, knowledgeIds, projectKnowledgeIds = [], onToggleCollection },
   handle,
 ) {
   const [panel, setPanel] = useState<null | "chats" | "knowledge">(null);
-  const [text, setText] = useState("");
+  const { text, attachments: atts } = draft;
+  const setText = (value: string | ((current: string) => string)) =>
+    onDraftChange((d) => ({ ...d, text: typeof value === "function" ? value(d.text) : value }));
+  const setAtts = (value: Attachment[] | ((current: Attachment[]) => Attachment[])) =>
+    onDraftChange((d) => ({ ...d, attachments: typeof value === "function" ? value(d.attachments) : value }));
   const [slashIndex, setSlashIndex] = useState(0);
-  const [atts, setAtts] = useState<Attachment[]>([]);
+  const sending = useRef(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
@@ -73,7 +89,7 @@ export const Composer = forwardRef<
       if (r.attachment) added.push(r.attachment);
       else if (r.error) problems.push(r.error);
     }
-    if (added.length) setAtts((cur) => [...cur, ...added]);
+    if (added.length) setAtts((cur) => [...cur, ...added].slice(0, MAX_ATTACHMENTS));
     if (problems.length) setNotice(problems.join(" "));
   };
   const ref = useRef<HTMLTextAreaElement>(null);
@@ -111,13 +127,24 @@ export const Composer = forwardRef<
   };
 
   const canSend = (!!text.trim() || atts.length > 0) && !disabled && !needsVision;
-  const send = () => {
+  const send = async () => {
     const t = text.trim();
-    if ((!t && !atts.length) || streaming || disabled || needsVision) return;
-    onSend(t, atts);
-    setText("");
-    setAtts([]);
-    setNotice(null);
+    if ((!t && !atts.length) || streaming || disabled || needsVision || sending.current) return;
+    sending.current = true;
+    try {
+      // Only clear what was actually accepted. A failed or blocked send keeps the draft intact.
+      if (await onSend(t, atts)) {
+        onDraftChange((d) => ({ ...d,
+          text: d.text === text ? "" : d.text,
+          attachments: d.attachments.filter((a) => !atts.includes(a)),
+        }));
+        setNotice(null);
+      }
+    } catch (error) {
+      setNotice(`Could not send: ${String(error)}`);
+    } finally {
+      sending.current = false;
+    }
   };
 
   return (
@@ -167,6 +194,11 @@ export const Composer = forwardRef<
                 </button>
               </span>
             ))}
+          </div>
+        )}
+        {(blockedReason || operationNotice || stopLabel) && (
+          <div role="status" data-testid="chat-operation-status" className={`px-5 pt-3 text-[12.5px] leading-relaxed ${operationNotice ? "text-warn" : "text-mu"}`}>
+            {[operationNotice, blockedReason, stopLabel].filter(Boolean).join(" ")}
           </div>
         )}
         {(notice || needsVision) && (
@@ -277,7 +309,7 @@ export const Composer = forwardRef<
                 setSlashIndex((i) => (i - 1 + matches.length) % matches.length);
                 return;
               }
-              if (e.key === "Enter" || e.key === "Tab") {
+              if ((e.key === "Enter" || e.key === "Tab") && !e.nativeEvent.isComposing) {
                 e.preventDefault();
                 pick(matches[slashIndex]);
                 return;
@@ -363,9 +395,10 @@ export const Composer = forwardRef<
           {streaming ? (
             <button
               onClick={onStop}
-              title="Stop (Esc)"
+              title={stopLabel ?? "Stop (Esc)"}
               aria-label="Stop"
-              className="press ml-1.5 flex h-9 w-9 animate-pop-in items-center justify-center rounded-pill bg-inv text-invt hover:opacity-85"
+              disabled={stopDisabled}
+              className="press ml-1.5 flex h-9 w-9 animate-pop-in items-center justify-center rounded-pill bg-inv text-invt hover:opacity-85 disabled:opacity-50"
             >
               <Square size={12} fill="currentColor" />
             </button>
