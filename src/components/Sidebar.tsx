@@ -7,6 +7,8 @@ import {
   FolderInput,
   FolderPlus,
   Library,
+  MessageSquare,
+  Download,
   MoreHorizontal,
   Pencil,
   PanelLeftClose,
@@ -15,6 +17,7 @@ import {
   Plus,
   Search,
   Settings as SettingsIcon,
+  Settings2,
   Smile,
   Trash2,
   X,
@@ -22,16 +25,17 @@ import {
 import type { Chat, Folder, Project } from "../lib/types";
 import { ContextMenu, type CtxItem } from "./ContextMenu";
 import { IconPicker } from "./IconPicker";
-import { NavButtons, type NavProps } from "./TopBar";
+import type { NavProps } from "./TopBar";
+import { Mascot } from "./Mascot";
 
 type MenuTarget = { kind: "chat"; chat: Chat } | { kind: "folder"; folder: Folder } | { kind: "project"; project: Project } | { kind: "bg" };
 
 const rowCls = (active: boolean) =>
-  `group relative flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm ${
-    active ? "bg-zinc-200 dark:bg-zinc-700/70" : "hover:bg-zinc-200/60 dark:hover:bg-zinc-800"
+  `group relative flex cursor-pointer items-center gap-2 rounded-xl px-3 py-1.5 text-[13.5px] transition-colors duration-100 ${
+    active ? "bg-zinc-200 dark:bg-zinc-800" : "hover:bg-zinc-200/60 dark:hover:bg-zinc-900"
   }`;
 
-const inputRowCls = "w-full rounded-md bg-zinc-200 px-2 py-1.5 text-sm outline-none dark:bg-zinc-700";
+const inputRowCls = "w-full rounded-xl bg-zinc-200 px-2 py-1.5 text-sm outline-none dark:bg-zinc-700";
 
 function NavItem({
   icon,
@@ -49,11 +53,11 @@ function NavItem({
   return (
     <button
       onClick={onClick}
-      className={`flex w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-sm ${
-        active ? "bg-zinc-200 dark:bg-zinc-800" : "hover:bg-zinc-200/60 dark:hover:bg-zinc-800/70"
+      className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-sm transition-colors duration-100 ${
+        active ? "bg-zinc-200 font-medium dark:bg-zinc-800" : "hover:bg-zinc-200/60 dark:hover:bg-zinc-900"
       }`}
     >
-      <span className="text-zinc-500 dark:text-zinc-400">{icon}</span>
+      <span className="text-ember-500">{icon}</span>
       <span className="flex-1 text-left">{label}</span>
       {trailing}
     </button>
@@ -86,12 +90,15 @@ export function Sidebar(props: {
   onOpenSettings: () => void;
   onHideSidebar: () => void;
   version: string;
-  updateDot: boolean;
   view: "chat" | "notes";
   onOpenKnowledge: () => void;
   searchRef: RefObject<HTMLInputElement | null>;
   searchSignal: number;
   nav: NavProps;
+  ollamaOk: boolean | null;
+  updateVersion: string | null;
+  onUpdate: () => void;
+  onShowChats: () => void;
 }) {
   const [q, setQ] = useState("");
   const [searching, setSearching] = useState(false);
@@ -124,6 +131,24 @@ export function Sidebar(props: {
   const folderIds = new Set(props.folders.map((f) => f.id));
   const loose = scoped.filter((c) => !c.pinned && (!c.folder_id || !folderIds.has(c.folder_id)));
   const results = q.trim() ? scoped : null;
+  const groups = useMemo(() => {
+    const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+    const today = startOfDay(new Date());
+    const DAY = 86400000;
+    const out: { label: string; items: Chat[] }[] = [];
+    const add = (label: string, c: Chat) => {
+      let g = out.find((x) => x.label === label);
+      if (!g) out.push((g = { label, items: [] }));
+      g.items.push(c);
+    };
+    for (const c of loose) {
+      const raw = (c as unknown as { updated_at?: number | string }).updated_at;
+      const t = raw == null ? today : typeof raw === "number" ? (raw < 1e12 ? raw * 1000 : raw) : new Date(raw).getTime();
+      const age = today - startOfDay(new Date(t));
+      add(age <= 0 ? "Today" : age <= DAY ? "Yesterday" : age <= 7 * DAY ? "Last 7 days" : "Older", c);
+    }
+    return out;
+  }, [loose]);
 
   const openMenu = (e: React.MouseEvent, target: MenuTarget) => {
     e.preventDefault();
@@ -271,14 +296,21 @@ export function Sidebar(props: {
       className="flex h-full w-full flex-col bg-zinc-50 dark:bg-zinc-950"
       onContextMenu={(e) => openMenu(e, { kind: "bg" })}
     >
-      <div data-tauri-drag-region className="flex h-11 shrink-0 items-center px-2">
-        <NavButtons nav={props.nav} sidebarOpen onToggle={props.onHideSidebar} />
+      <div className="flex shrink-0 items-center gap-2 px-5 pb-3 pt-4">
+        <img src="/logo.svg" alt="" className="h-5 w-5" draggable={false} />
+        <span className="text-[15px] font-semibold">Prometheus</span>
       </div>
 
       <div className="space-y-0.5 px-3">
-        <NavItem icon={<Plus size={16} />} label={`New chat${activeProject ? ` in ${activeProject.name}` : ""}`} onClick={props.onNewChat} />
+        <button
+          onClick={props.onNewChat}
+          className="mb-2 flex w-full items-center justify-center gap-2 rounded-full bg-ember-500 px-4 py-2.5 text-sm font-semibold transition hover:bg-ember-600 active:scale-[0.98]"
+          style={{ color: "var(--pm-act, #fff)" }}
+        >
+          <Plus size={16} /> {`New chat${activeProject ? ` in ${activeProject.name}` : ""}`}
+        </button>
         {searching ? (
-          <div className="flex items-center gap-2 rounded-lg bg-zinc-200/70 px-2.5 py-1.5 dark:bg-zinc-800">
+          <div className="flex items-center gap-2 rounded-full bg-zinc-200/70 px-3 py-2 dark:bg-zinc-800">
             <Search size={15} className="text-zinc-500" />
             <input
               ref={props.searchRef}
@@ -309,8 +341,15 @@ export function Sidebar(props: {
             </button>
           </div>
         ) : (
-          <NavItem icon={<Search size={16} />} label="Search" onClick={() => setSearching(true)} />
+          <NavItem
+            icon={<Search size={16} />}
+            label="Search"
+            onClick={() => setSearching(true)}
+            trailing={<kbd className="rounded-md border border-zinc-300 px-1.5 text-[10.5px] text-zinc-500 dark:border-zinc-700" style={{ fontFamily: "var(--font-mono)" }}>Ctrl K</kbd>}
+          />
         )}
+        <NavItem icon={<MessageSquare size={16} />} label="Chats" active={props.view === "chat" && !props.activeProjectId} onClick={props.onShowChats} />
+        <NavItem icon={<Library size={16} />} label="Knowledge" active={props.view === "notes"} onClick={props.onOpenKnowledge} />
         <NavItem
           icon={<Briefcase size={16} />}
           label="Projects"
@@ -342,7 +381,6 @@ export function Sidebar(props: {
             </button>
           </div>
         )}
-        <NavItem icon={<Library size={16} />} label="Knowledge" active={props.view === "notes"} onClick={props.onOpenKnowledge} />
       </div>
 
       <div className="mt-3 flex-1 space-y-0.5 overflow-y-auto px-3 pb-3">
@@ -379,21 +417,41 @@ export function Sidebar(props: {
             )}
             {pinned.map(chatRow)}
             {props.folders.map(folderBlock)}
-            {loose.map(chatRow)}
+            {groups.map((g) => (
+              <div key={g.label}>
+                <div className="px-3 pb-1 pt-3 text-[11px] font-semibold uppercase tracking-wider text-zinc-500">{g.label}</div>
+                <div className="space-y-0.5">{g.items.map(chatRow)}</div>
+              </div>
+            ))}
             {props.chats.length === 0 && <div className="px-2 py-6 text-center text-xs text-zinc-500">No chats yet. Right-click here for options.</div>}
           </>
         )}
       </div>
 
-      <button
-        onClick={props.onOpenSettings}
-        className="flex items-center gap-2 border-t border-zinc-200 px-4 py-3 text-sm hover:bg-zinc-200/60 dark:border-zinc-800 dark:hover:bg-zinc-900"
-      >
-        <SettingsIcon size={16} />
-        Settings
-        {props.updateDot && <span className="h-2 w-2 rounded-full bg-ember-400" />}
-        <span className="ml-auto text-xs text-zinc-500">v{props.version}</span>
-      </button>
+      <div className="space-y-1 border-t border-zinc-200 px-3 pb-2 pt-3 dark:border-zinc-800">
+        {props.updateVersion && (
+          <button
+            onClick={props.onUpdate}
+            className="flex w-full items-center gap-2 rounded-xl bg-ember-500/15 px-2.5 py-1.5 text-left text-[13px] font-semibold text-ember-500 transition hover:bg-ember-500/25"
+          >
+            <Mascot state="celebrate" size={26} />
+            <span className="flex-1 truncate">Update ready: v{props.updateVersion}</span>
+            <Download size={14} />
+          </button>
+        )}
+        <div className="flex items-center gap-2 px-2.5 py-1 text-xs text-zinc-500">
+          <span className={`h-2 w-2 rounded-full ${props.ollamaOk === false ? "bg-red-500" : props.ollamaOk ? "bg-emerald-500" : "bg-zinc-400"}`} />
+          {props.ollamaOk === false ? "Ollama not running" : props.ollamaOk ? "Ollama connected" : "Checking Ollama…"}
+        </div>
+        <button
+          onClick={props.onOpenSettings}
+          className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-sm hover:bg-zinc-200/60 dark:hover:bg-zinc-900"
+        >
+          <Settings2 size={16} className="text-ember-500" />
+          Settings
+          <span className="ml-auto text-xs text-zinc-500">v{props.version}</span>
+        </button>
+      </div>
 
       {menu && <ContextMenu x={menu.x} y={menu.y} items={menuItems(menu.target)} onClose={() => setMenu(null)} />}
       {iconFor && (

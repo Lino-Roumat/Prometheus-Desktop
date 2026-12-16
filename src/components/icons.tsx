@@ -28,8 +28,11 @@ import {
   FolderPlus as LFolderPlus,
   Languages as LLanguages,
   Library as LLibrary,
+  Lightbulb as LLightbulb,
+  Sparkles as LSparkles,
   Loader2 as LLoader2,
   Menu as LMenu,
+  MessageSquare as LMessageSquare,
   MessageSquareShare as LMessageSquareShare,
   Minus as LMinus,
   MoreHorizontal as LMoreHorizontal,
@@ -114,6 +117,7 @@ export const Languages = LLanguages;
 export const Library = LLibrary;
 export const Loader2 = LLoader2;
 export const Menu = LMenu;
+export const MessageSquare = LMessageSquare;
 export const MessageSquareShare = LMessageSquareShare;
 export const Minus = LMinus;
 export const MoreHorizontal = LMoreHorizontal;
@@ -140,3 +144,5 @@ export const Volume2 = LVolume2;
 export const Wrench = LWrench;
 export const X = make(LX, "close");
 export const XCircle = LXCircle;
+export const Lightbulb = LLightbulb;
+export const Sparkles = LSparkles;

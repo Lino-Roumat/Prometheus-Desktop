@@ -6,7 +6,7 @@ export interface ThemeDef {
   name: string;
   mode: "dark" | "light";
   description: string;
-  fonts: { ui: string; body: string; heading: string; mono: string };
+  fonts: { ui: string; body: string; heading: string; display?: string; mono: string };
   shape: Record<string, string>;
   colors: Record<string, string>;
 }
@@ -143,6 +143,13 @@ export function applyAppearance(s: Pick<Settings, "themeId" | "colorMode" | "hea
   set("--font-sans", fontCss(s.font, t.fonts.ui));
   set("--font-heading", fontCss(s.headingFont, t.fonts.heading));
   set("--font-mono", fontCss(s.codeFont, t.fonts.mono));
+  // Big headings (home, empty states). Clay shows them in the pixel font unless the user picks another.
+  set("--font-display", fontCss(s.headingFont, t.fonts.display ?? t.fonts.heading));
+  set("--pm-act", t.colors["accent-text"] ?? "#ffffff");
+  set("--pm-line2", t.colors.line2 ?? t.colors.border);
+  set("--pm-acs", t.colors["accent-soft"] ?? mix(t.colors.accent, t.colors.bg, 0.88));
+  set("--pm-bub", t.colors["user-bubble"]);
+  set("--pm-bubt", t.colors["user-bubble-text"]);
   // Pixel fonts look much bigger than normal ones, so small text in them is scaled down a little.
   root.dataset.pixelBody = FONTS[s.font]?.pixel ? "1" : "";
 

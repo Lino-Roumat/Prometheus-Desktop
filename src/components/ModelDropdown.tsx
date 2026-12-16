@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Brain, Check, ChevronDown, Download, Eye, Search, Star, Wrench } from "./icons";
+import { Brain, Check, ChevronDown, Cpu, Download, Eye, Search, Star, Wrench } from "./icons";
 import type { ModelInfo } from "../lib/types";
 import { formatSize, formatTokens } from "../lib/ollama";
 import { Popover } from "./ui";
@@ -58,10 +58,11 @@ export function ModelDropdown({
       trigger={(toggle, open) => (
         <button
           onClick={toggle}
-          className={`flex items-center gap-1 rounded-lg px-2 py-1 text-sm font-medium text-zinc-600 hover:bg-zinc-200 dark:text-zinc-300 dark:hover:bg-zinc-700 ${
+          className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-semibold text-zinc-700 transition-colors duration-100 hover:bg-zinc-200 dark:text-zinc-200 dark:hover:bg-zinc-700 ${
             open ? "bg-zinc-200 dark:bg-zinc-700" : ""
           }`}
         >
+          <Cpu size={15} className="text-zinc-500" />
           <span className="max-w-[180px] truncate">{value || "Choose a model"}</span>
           <ChevronDown size={14} className="text-zinc-500" />
         </button>

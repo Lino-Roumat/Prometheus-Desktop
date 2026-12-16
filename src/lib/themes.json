@@ -44,6 +44,13 @@
   },
   "families": [
     {
+      "id": "clay",
+      "name": "Clay",
+      "description": "Warm, minimal, with a pixel touch. The default look.",
+      "dark": "clay-dark",
+      "light": "clay-light"
+    },
+    {
       "id": "prometheus",
       "name": "Prometheus",
       "description": "Neutral and calm with a violet accent. The default look.",
@@ -101,9 +108,102 @@
     "high-contrast": "high-contrast-dark",
     "ocean": "ocean-dark",
     "forest": "forest-dark",
-    "orchid": "orchid-light"
+    "orchid": "orchid-light",
+    "clay": "clay-dark"
   },
   "themes": [
+    {
+      "id": "clay-dark",
+      "name": "Clay Dark",
+      "mode": "dark",
+      "description": "Warm, minimal, with a pixel touch.",
+      "fonts": {
+        "ui": "'Inter', system-ui, sans-serif",
+        "body": "'Inter', system-ui, sans-serif",
+        "heading": "'Inter', system-ui, sans-serif",
+        "display": "'Silkscreen', monospace",
+        "mono": "'JetBrains Mono', Consolas, monospace"
+      },
+      "shape": {
+        "radius": "16px",
+        "radius-sm": "11px",
+        "border-width": "1px",
+        "shadow": "0 8px 28px rgba(0,0,0,.55)",
+        "font-scale": "1"
+      },
+      "colors": {
+        "bg": "#0a0908",
+        "bg-sidebar": "#000",
+        "bg-elevated": "#171512",
+        "bg-hover": "#211e19",
+        "bg-active": "#2e2a22",
+        "border": "#26231d",
+        "text": "#f6f1e7",
+        "text-muted": "#a99f8a",
+        "text-faint": "#7d7460",
+        "accent": "#e0805a",
+        "accent-hover": "#eb9873",
+        "accent-text": "#16130e",
+        "user-bubble": "#4a2a1c",
+        "user-bubble-text": "#ffe9d6",
+        "code-bg": "#0c0a07",
+        "code-text": "#ffd9a8",
+        "link": "#f0a587",
+        "success": "#7bd88f",
+        "warning": "#ffc247",
+        "danger": "#ff6b5e",
+        "focus-ring": "#e0805a",
+        "accent-soft": "#33201a",
+        "line2": "#3a352b"
+      },
+      "family": "clay"
+    },
+    {
+      "id": "clay-light",
+      "name": "Clay Light",
+      "mode": "light",
+      "description": "Warm, minimal, with a pixel touch.",
+      "fonts": {
+        "ui": "'Inter', system-ui, sans-serif",
+        "body": "'Inter', system-ui, sans-serif",
+        "heading": "'Inter', system-ui, sans-serif",
+        "display": "'Silkscreen', monospace",
+        "mono": "'JetBrains Mono', Consolas, monospace"
+      },
+      "shape": {
+        "radius": "16px",
+        "radius-sm": "11px",
+        "border-width": "1px",
+        "shadow": "0 8px 28px rgba(27,24,18,.14)",
+        "font-scale": "1"
+      },
+      "colors": {
+        "bg": "#fdfcfa",
+        "bg-sidebar": "#f5f3ee",
+        "bg-elevated": "#ffffff",
+        "bg-hover": "#ebe8df",
+        "bg-active": "#e3dfd3",
+        "border": "#e6e2d6",
+        "text": "#1b1812",
+        "text-muted": "#6a6252",
+        "text-faint": "#8b836f",
+        "accent": "#c6613f",
+        "accent-hover": "#a94e30",
+        "accent-text": "#ffffff",
+        "user-bubble": "#f5e1d6",
+        "user-bubble-text": "#3a1a0c",
+        "code-bg": "#1b1812",
+        "code-text": "#ffd9a8",
+        "link": "#a94e30",
+        "success": "#2f7d32",
+        "warning": "#8f5300",
+        "danger": "#c02a1c",
+        "focus-ring": "#c6613f",
+        "accent-soft": "#f9e8df",
+        "line2": "#d4cfc0"
+      },
+      "family": "clay"
+    },
     {
       "id": "prometheus-dark",
       "name": "Prometheus Dark",

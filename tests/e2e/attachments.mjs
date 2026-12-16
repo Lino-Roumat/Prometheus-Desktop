@@ -90,7 +90,7 @@ await page.waitForSelector("text=Mock answer to: summarize");
 
 // 5. survives switching chats (stored in the database)
 await page.click("text=New chat"); await page.waitForTimeout(300);
-await page.click("aside >> text=/Chat|notes|what/ >> nth=0"); await page.waitForTimeout(500);
+await page.click("aside div.group >> nth=0"); await page.waitForTimeout(500);
 check("attachments still there after reopening chat", (await page.locator("img[alt='shot.png']").count()) === 1 && (await page.locator("text=notes.txt").count()) >= 1);
 check("no React errors", errors.length === 0, JSON.stringify(errors.slice(0, 3)));
 await page.screenshot({ path: "/tmp/e2e-att.png" });

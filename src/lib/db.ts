@@ -36,6 +36,11 @@ export async function loadSettings(): Promise<Settings> {
     const old = String(s.themeId);
     s.colorMode = old === "system" ? "system" : old === "daylight" || old === "orchid" ? "light" : "dark";
   }
+  // v0.4.3: the Clay look becomes everyone's starting point once. They can switch back in Settings.
+  if (!rows.some((r) => r.key === "clayMigrated")) {
+    s.themeId = "clay";
+    await saveSettings({ themeId: "clay", clayMigrated: true } as unknown as Settings);
+  }
   s.themeId = old_system(String(s.themeId)) ? "prometheus" : familyId(String(s.themeId));
   return s as unknown as Settings;
 }
