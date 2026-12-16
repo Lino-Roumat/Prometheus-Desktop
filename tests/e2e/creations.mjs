@@ -37,6 +37,25 @@ check("answer shows a creation card, not a wall of code", await page.locator('[d
 check("text around the block is kept", (await page.locator("main").innerText()).includes("Here is your page.") && (await page.locator("main").innerText()).includes("Enjoy!"));
 await page.waitForSelector('[data-testid="creation-panel"]');
 check("panel opens by itself with the title", (await page.locator('[data-testid="panel-title"]').innerText()) === "Hello page");
+{
+  const box = await page.locator('[data-testid="creation-panel"]').boundingBox();
+  const radius = await page.locator('[data-testid="creation-panel"]').evaluate((e) => getComputedStyle(e).borderTopLeftRadius);
+  check("viewer floats as an inset rounded card", box.x >= 6 && box.y >= 40 && parseFloat(radius) >= 8, JSON.stringify({ x: box.x, y: box.y, radius }));
+  const acts = page.locator('[data-testid="answer-actions"]').first();
+  const op = () => acts.evaluate((e) => getComputedStyle(e).opacity);
+  await page.mouse.move(5, 5);
+  await page.waitForTimeout(300);
+  check("answer actions are hidden until hover", (await op()) === "0");
+  await page.locator('[data-testid="creation-card"]').first().locator("xpath=ancestor::div[contains(@class,'group/msg')][1]").hover();
+  await page.waitForTimeout(300);
+  check("answer actions show on hover", (await op()) === "1");
+  await page.mouse.move(5, 5);
+  const plusTip = await page.locator('button[aria-label="Add files, prompts or knowledge"] [role="tooltip"]').count();
+  check("the + button has no tooltip", plusTip === 0);
+  const hdr = await page.locator('[data-testid="sidebar-header"]').boundingBox();
+  const strip = await page.locator('[data-testid="window-strip"]').boundingBox();
+  check("sidebar header sits at the top-left, window strip starts to its right", hdr.y === 0 && strip.y === 0 && strip.x >= hdr.x + hdr.width - 1, JSON.stringify({ hdr, strip }));
+}
 const sys1 = await page.evaluate(() => window.__chatReqs.at(-1).messages.find((m) => m.role === "system").content);
 check("AI is taught the creation format", sys1.includes("```creation") && sys1.includes("self-contained"));
 check("saved in the database", db.prepare("SELECT COUNT(*) n FROM creations").get().n === 1 && db.prepare("SELECT COUNT(*) n FROM creation_versions").get().n === 1);
@@ -120,9 +139,25 @@ await ask("make a cut page", 1);
 await page.waitForSelector('[data-testid="creation-problem"]');
 check("a cut-off creation is flagged on its card", (await page.locator('[data-testid="creation-problem"]').innerText()).includes("cut off"));
 await queue("Redone.\n\n```creation\ntitle: Cut page\ntype: html\n---\n<h1>Whole</h1>\n```");
+const reqsBefore = await page.evaluate(() => window.__chatReqs.length);
+await page.evaluate(() => { window.__replies.unshift("Patched.\n\n```creation\ntitle: Cut page\ntype: html\n---\n<h1>Whole</h1>\n```"); });
+const progressSeen = await page.evaluate(async () => {
+  const b = document.querySelector('[data-testid="creation-fix"]');
+  b.click();
+  b.click();
+  for (let i = 0; i < 30; i++) {
+    await new Promise((r) => setTimeout(r, 10));
+    const t = document.querySelector('[data-testid="creation-progress"]');
+    if (t) return t.textContent + "|" + !!document.querySelector('[data-testid="creation-retry"]:disabled');
+  }
+  return false;
+});
+check("Fix it turns the card into an in-progress state with buttons disabled", progressSeen === "Fixing it…|true", String(progressSeen));
+await page.waitForTimeout(800);
+check("double-clicking Fix it sends only one request", (await page.evaluate(() => window.__chatReqs.length)) === reqsBefore + 1);
 await page.click('[data-testid="creation-retry"]');
-await page.waitForFunction(() => document.body.innerText.includes("Whole") || document.querySelectorAll('[data-testid="creation-problem"]').length === 0);
-await page.waitForTimeout(600);
+await page.waitForFunction((n) => window.__chatReqs.length === n + 2, reqsBefore);
+await page.waitForTimeout(800);
 check("Retry answers again and the problem is gone", (await page.locator('[data-testid="creation-problem"]').count()) === 0);
 
 // ---- library

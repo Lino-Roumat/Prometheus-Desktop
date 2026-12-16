@@ -286,7 +286,7 @@ export const Composer = forwardRef<
             side="top"
             className="w-72"
             trigger={(toggle, open) => (
-              <IconBtn label="Add files, prompts or knowledge" size="lg" onClick={() => { setPanel(null); toggle(); }} active={open}>
+              <IconBtn label="Add files, prompts or knowledge" tip="none" size="lg" onClick={() => { setPanel(null); toggle(); }} active={open}>
                 <Plus size={19} className={`transition-transform duration-200 ${open ? "rotate-45" : ""}`} />
               </IconBtn>
             )}

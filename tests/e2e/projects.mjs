@@ -26,8 +26,14 @@ const check = (name, ok, extra = "") => { console.log((ok ? "PASS " : "FAIL ") +
 const side = page.locator("aside");
 const system = async () => (await page.evaluate(() => window.__chatReqs.at(-1))).messages.find((m) => m.role === "system").content;
 
+// regression: a project chat opened straight from the chat list, then its project chip
+await side.getByText("Spanish verb drills").first().click();
+await page.click('[data-testid="project-chip"]');
+await page.waitForTimeout(300);
+check("project chip opens the project page even when the chat came from the chat list", await page.isVisible('[data-testid="tab-files"]'));
+
 await side.getByText("Projects", { exact: true }).click();
-await page.click("text=Spanish learning");
+await page.click("main >> text=Spanish learning");
 check("project page opens with tabs", await page.isVisible('[data-testid="tab-files"]') && await page.isVisible("button:has-text('New chat in project')"));
 check("Chats tab lists only this project's chats", (await page.locator('[data-testid="project-chat"]').count()) === 1 && await page.isVisible("text=Spanish verb drills"));
 
