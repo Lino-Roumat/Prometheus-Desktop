@@ -1035,7 +1035,7 @@ export default function App() {
           </div>
         )}
 
-        <div key={view === "project" ? `project-${activeProjectId}` : view === "chat" ? "chat" : `${view}-${navNonce}`} className="flex min-h-0 flex-1 animate-page-in flex-col">
+        <div key={view === "project" ? `project-${activeProjectId}` : view === "chat" ? "chat" : `${view}-${navNonce}`} className="flex min-h-0 flex-1 flex-col">
         {view === "settings" ? (
           <SettingsPage
             section={settingsSection}

@@ -148,7 +148,7 @@ export function KnowledgePage({
         <div className={pageBody}>
           <SearchField value={q} onChange={(e) => setQ(e.target.value)} onClear={() => setQ("")} placeholder="Search collections" className="max-w-[26rem]" />
           <SearchModelBanner cfg={cfg} installing={embedInstalling} onInstall={onInstallEmbed} needsEmbeds={needsEmbeds} />
-          <div className="stagger mt-5 grid grid-cols-[repeat(auto-fill,minmax(16.5rem,1fr))] gap-4">
+          <div className="mt-5 grid grid-cols-[repeat(auto-fill,minmax(16.5rem,1fr))] gap-4">
             {showNotes && (
               <LibraryCard
                 icon={<NotebookPen size={18} />}

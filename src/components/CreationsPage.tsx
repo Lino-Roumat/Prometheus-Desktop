@@ -141,7 +141,7 @@ export function CreationsPage({
               </EmptyState>
             </div>
           ) : (
-            <div className="stagger grid grid-cols-[repeat(auto-fill,minmax(15rem,1fr))] gap-4">
+            <div className="grid grid-cols-[repeat(auto-fill,minmax(15rem,1fr))] gap-4">
               {shown.map((c) => (
                 <div key={c.id} className="flex">
                 <div

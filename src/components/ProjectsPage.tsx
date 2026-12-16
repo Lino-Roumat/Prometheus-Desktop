@@ -40,7 +40,7 @@ export function ProjectsPage({
               A project keeps related chats together, with its own instructions and documents.
             </EmptyState>
           ) : (
-            <div className="stagger grid grid-cols-[repeat(auto-fill,minmax(16.5rem,1fr))] gap-4">
+            <div className="grid grid-cols-[repeat(auto-fill,minmax(16.5rem,1fr))] gap-4">
               {projects.map((p) => {
                 const n = chats.filter((c) => c.project_id === p.id).length;
                 const last = chats.filter((c) => c.project_id === p.id).reduce((m, c) => Math.max(m, c.updated_at), 0);
