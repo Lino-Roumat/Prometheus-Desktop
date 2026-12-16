@@ -4,7 +4,7 @@ import { DEFAULT_SETTINGS } from "./types";
 import { familyId } from "./appearance";
 
 let dbPromise: Promise<Database> | null = null;
-function db() {
+export function db() {
   // File name kept from the app's first name (CamelAi) so existing chats carry over.
   if (!dbPromise) dbPromise = Database.load("sqlite:camelai.db");
   return dbPromise;
@@ -108,6 +108,7 @@ export async function createChat(projectId: string | null, model: string | null)
     summary: null,
     folder_id: null,
     icon: null,
+    collections: null,
   };
   await (await db()).execute(
     "INSERT INTO chats (id, project_id, title, model, pinned, created_at, updated_at, summary) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)",
@@ -119,7 +120,7 @@ export async function createChat(projectId: string | null, model: string | null)
 export async function updateChat(c: Pick<Chat, "id"> & Partial<Chat>) {
   const fields: string[] = [];
   const values: unknown[] = [];
-  for (const k of ["title", "model", "pinned", "project_id", "summary", "folder_id", "icon"] as const) {
+  for (const k of ["title", "model", "pinned", "project_id", "summary", "folder_id", "icon", "collections"] as const) {
     if (k in c) {
       values.push(c[k]);
       fields.push(`${k} = $${values.length}`);
@@ -153,7 +154,7 @@ export async function listMessages(chatId: string): Promise<Message[]> {
 
 const MSG_COLS = [
   "id", "chat_id", "role", "content", "thinking", "model", "error", "tokens_per_sec", "created_at",
-  "prompt_tokens", "output_tokens", "ttft_ms", "total_ms", "thinking_ms", "translation", "translation_lang", "reply_to", "active", "attachments",
+  "prompt_tokens", "output_tokens", "ttft_ms", "total_ms", "thinking_ms", "translation", "translation_lang", "reply_to", "active", "attachments", "sources",
 ] as const;
 
 export async function insertMessage(m: Message) {

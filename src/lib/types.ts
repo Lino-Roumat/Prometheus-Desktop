@@ -19,6 +19,8 @@ export interface Chat {
   summary: string | null;
   folder_id: string | null;
   icon: string | null;
+  /** JSON list of knowledge collection ids this chat may read, or null */
+  collections: string | null;
 }
 
 export interface Folder {
@@ -48,6 +50,8 @@ export interface Message {
   reply_to: string | null;
   active: number;
   attachments: string | null;
+  /** JSON list of knowledge passages the answer was based on */
+  sources: string | null;
 }
 
 export interface Note {
@@ -87,6 +91,7 @@ export interface Settings {
   sidebarPinned: boolean;
   sidebarWidth: number;
   thoughtsOpen: boolean;
+  embedModel: string;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -110,6 +115,7 @@ export const DEFAULT_SETTINGS: Settings = {
   sidebarPinned: true,
   sidebarWidth: 288,
   thoughtsOpen: false,
+  embedModel: "",
 };
 
 export interface ModelInfo {
@@ -120,4 +126,39 @@ export interface ModelInfo {
   quantization: string | null;
   capabilities: string[];
   context_length: number | null;
+}
+
+export interface Collection {
+  id: string;
+  name: string;
+  icon: string | null;
+  created_at: number;
+  doc_count: number;
+  bytes: number;
+  indexing: number;
+  progress: number;
+}
+
+export interface KDocument {
+  id: string;
+  collection_id: string;
+  name: string;
+  mime: string | null;
+  size: number;
+  text: string;
+  status: "indexing" | "ready" | "failed";
+  error: string | null;
+  progress: number;
+  chunk_count: number;
+  embedded: number;
+  created_at: number;
+}
+
+/** A passage from a document that an answer was based on. */
+export interface Source {
+  n: number;
+  doc_id: string;
+  doc: string;
+  collection_id: string;
+  text: string;
 }

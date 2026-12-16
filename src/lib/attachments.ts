@@ -56,14 +56,14 @@ async function imageToJpeg(file: File): Promise<string> {
   }
 }
 
-async function pdfToText(file: File): Promise<string> {
+async function pdfToText(file: File, maxChars = MAX_TEXT_CHARS): Promise<string> {
   const pdfjs = await import("pdfjs-dist");
   const worker = (await import("pdfjs-dist/build/pdf.worker.min.mjs?url")).default;
   pdfjs.GlobalWorkerOptions.workerSrc = worker;
   const doc = await pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
   const pages: string[] = [];
   let total = 0;
-  for (let i = 1; i <= doc.numPages && total <= MAX_TEXT_CHARS; i++) {
+  for (let i = 1; i <= doc.numPages && total <= maxChars; i++) {
     const page = await doc.getPage(i);
     const content = await page.getTextContent();
     let t = "";
@@ -125,4 +125,27 @@ export function toPayload(content: string, json: string | null | undefined): { c
   }
   const images = atts.filter((a) => a.kind === "image" && a.data).map((a) => a.data!);
   return images.length ? { content: out.trim(), images } : { content: out.trim() };
+}
+
+/** Reads a PDF, Word or text file as plain text (used by the knowledge base, which allows much longer files). */
+export async function fileToText(file: File, maxChars = 3_000_000): Promise<{ text?: string; error?: string }> {
+  const name = file.name;
+  try {
+    const isPdf = file.type === "application/pdf" || ext(name) === "pdf";
+    const isDocx = ext(name) === "docx" || file.type === "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+    if (isPdf || isDocx) {
+      const text = (isPdf ? await pdfToText(file, maxChars) : await docxToText(file)).trim();
+      if (!text.replace(/--- page \d+ ---/g, "").trim()) return { error: `No text to read${isPdf ? " (it may be a scan or pictures)" : ""}.` };
+      return { text: text.slice(0, maxChars) };
+    }
+    if (file.type.startsWith("text/") || TEXT_EXT.has(ext(name)) || file.type === "application/json") {
+      const text = await readAsText(file);
+      if (text.includes("\u0000")) return { error: "This looks like a binary file, not text." };
+      if (!text.trim()) return { error: "The file is empty." };
+      return { text: text.slice(0, maxChars) };
+    }
+  } catch {
+    return { error: "Could not read this file." };
+  }
+  return { error: "This kind of file isn't supported yet. PDF, Word (.docx) and text files work." };
 }

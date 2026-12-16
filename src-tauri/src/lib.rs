@@ -54,6 +54,12 @@ fn migrations() -> Vec<Migration> {
             sql: include_str!("../migrations/008_attachments.sql"),
             kind: MigrationKind::Up,
         },
+        Migration {
+            version: 9,
+            description: "knowledge collections, documents and search chunks",
+            sql: include_str!("../migrations/009_knowledge.sql"),
+            kind: MigrationKind::Up,
+        },
     ]
 }
 
@@ -90,6 +96,7 @@ pub fn run() {
             ollama::ollama_chat,
             ollama::ollama_cancel,
             ollama::ollama_generate,
+            ollama::ollama_embed,
             ollama::write_text_file,
             ollama::ollama_pull,
             ollama::ollama_delete,

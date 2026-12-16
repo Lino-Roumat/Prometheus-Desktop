@@ -303,6 +303,37 @@ pub async fn ollama_generate(base_url: String, model: String, messages: Vec<Chat
         .to_string())
 }
 
+/// Turns pieces of text into number lists (embeddings) so documents can be searched by meaning.
+#[tauri::command]
+pub async fn ollama_embed(base_url: String, model: String, input: Vec<String>) -> Result<Vec<Vec<f32>>, String> {
+    let c = client(Some(Duration::from_secs(300)))?;
+    let body = serde_json::json!({ "model": model, "input": input, "truncate": true });
+    let v: serde_json::Value = c
+        .post(format!("{}/api/embed", base(&base_url)))
+        .json(&body)
+        .send()
+        .await
+        .map_err(|e| e.to_string())?
+        .json()
+        .await
+        .map_err(|e| e.to_string())?;
+    if let Some(err) = v.get("error").and_then(|e| e.as_str()) {
+        return Err(err.to_string());
+    }
+    let rows = v
+        .get("embeddings")
+        .and_then(|e| e.as_array())
+        .ok_or_else(|| "Ollama returned no embeddings".to_string())?;
+    Ok(rows
+        .iter()
+        .map(|r| {
+            r.as_array()
+                .map(|a| a.iter().filter_map(|x| x.as_f64()).map(|x| x as f32).collect())
+                .unwrap_or_default()
+        })
+        .collect())
+}
+
 async fn post_json(c: &reqwest::Client, base_url: &str, body: &serde_json::Value) -> Result<serde_json::Value, String> {
     c
         .post(format!("{}/api/chat", base(base_url)))

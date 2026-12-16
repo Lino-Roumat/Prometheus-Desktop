@@ -1,7 +1,7 @@
 import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
-import { ArrowUp, BookMarked, FileImage, MessageSquareShare, Plus, Settings2, Square, X } from "./icons";
+import { ArrowUp, BookMarked, Check, FileImage, Library, MessageSquareShare, Plus, Settings2, Square, X } from "./icons";
 import { MAX_ATTACHMENTS, fileToAttachment, type Attachment } from "../lib/attachments";
-import type { Chat, SavedPrompt } from "../lib/types";
+import type { Chat, Collection, SavedPrompt } from "../lib/types";
 import { Divider, IconBtn, MenuItem, MenuLabel, Popover } from "./ui";
 
 export interface ComposerHandle {
@@ -28,12 +28,17 @@ export const Composer = forwardRef<
     linkedChats: Chat[];
     onLinkChat: (c: Chat) => void;
     onUnlinkChat: (id: string) => void;
+    collections: Collection[];
+    knowledgeIds: string[];
+    /** collections the open project brings along (cannot be removed here) */
+    projectKnowledgeIds?: string[];
+    onToggleCollection: (id: string) => void;
   }
 >(function Composer(
-  { onSend, canSeeImages = true, onGetModels, onStop, streaming, disabled, placeholder, prompts, onManagePrompts, gauge, modelPicker, modelName, chats, linkedChats, onLinkChat, onUnlinkChat },
+  { onSend, canSeeImages = true, onGetModels, onStop, streaming, disabled, placeholder, prompts, onManagePrompts, gauge, modelPicker, modelName, chats, linkedChats, onLinkChat, onUnlinkChat, collections, knowledgeIds, projectKnowledgeIds = [], onToggleCollection },
   handle,
 ) {
-  const [chatPicker, setChatPicker] = useState(false);
+  const [panel, setPanel] = useState<null | "chats" | "knowledge">(null);
   const [text, setText] = useState("");
   const [slashIndex, setSlashIndex] = useState(0);
   const [atts, setAtts] = useState<Attachment[]>([]);
@@ -205,6 +210,24 @@ export const Composer = forwardRef<
             </button>
           </div>
         )}
+        {(knowledgeIds.length > 0 || projectKnowledgeIds.length > 0) && (
+          <div className="flex flex-wrap gap-1.5 px-3 pt-3" data-testid="knowledge-chips">
+            {[...new Set([...projectKnowledgeIds, ...knowledgeIds])].map((id) => {
+              const c = collections.find((x) => x.id === id);
+              if (!c) return null;
+              return (
+                <span key={id} className="flex items-center gap-1.5 rounded-lg bg-ember-500/12 px-2 py-1 text-xs text-ember-600">
+                  <Library size={12} /> <span className="max-w-[200px] truncate">{c.name}</span>
+                  {!projectKnowledgeIds.includes(id) && (
+                    <button onClick={() => onToggleCollection(id)} title="Stop using this collection" aria-label={`Stop using ${c.name}`}>
+                      <X size={12} />
+                    </button>
+                  )}
+                </span>
+              );
+            })}
+          </div>
+        )}
         {linkedChats.length > 0 && (
           <div className="flex flex-wrap gap-1.5 px-3 pt-3">
             {linkedChats.map((c) => (
@@ -260,13 +283,30 @@ export const Composer = forwardRef<
             side="top"
             className="w-72"
             trigger={(toggle, open) => (
-              <IconBtn label="Add to your message" onClick={() => { setChatPicker(false); toggle(); }} active={open} className="!h-8 !w-8">
+              <IconBtn label="Add to your message" onClick={() => { setPanel(null); toggle(); }} active={open} className="!h-8 !w-8">
                 <Plus size={18} />
               </IconBtn>
             )}
           >
             {(close) =>
-              chatPicker ? (
+              panel === "knowledge" ? (
+                <div className="max-h-72 overflow-y-auto">
+                  <MenuLabel>Let chats quote these collections</MenuLabel>
+                  {collections.map((c) => {
+                    const fromProject = projectKnowledgeIds.includes(c.id);
+                    const on = fromProject || knowledgeIds.includes(c.id);
+                    return (
+                      <MenuItem
+                        key={c.id}
+                        icon={on ? <Check size={15} /> : <span className="inline-block w-[15px]" />}
+                        label={<span className="block max-w-[190px] truncate">{c.name}{fromProject ? " (project)" : ""}</span>}
+                        onClick={() => !fromProject && onToggleCollection(c.id)}
+                      />
+                    );
+                  })}
+                  {collections.length === 0 && <div className="px-2.5 py-2 text-zinc-500">No collections yet. Make one in Knowledge.</div>}
+                </div>
+              ) : panel === "chats" ? (
                 <div className="max-h-72 overflow-y-auto">
                   <MenuLabel>Use another chat as context</MenuLabel>
                   {chats.slice(0, 30).map((c) => (
@@ -275,7 +315,7 @@ export const Composer = forwardRef<
                       label={<span className="block max-w-[210px] truncate">{c.title}</span>}
                       onClick={() => {
                         close();
-                        setChatPicker(false);
+                        setPanel(null);
                         onLinkChat(c);
                       }}
                     />
@@ -298,7 +338,8 @@ export const Composer = forwardRef<
                   />
                   <MenuItem icon={<Settings2 size={15} />} label="Manage saved prompts" onClick={() => { close(); onManagePrompts(); }} />
                   <Divider />
-                  <MenuItem icon={<MessageSquareShare size={15} />} label="Use another chat as context…" onClick={() => setChatPicker(true)} />
+                  <MenuItem icon={<Library size={15} />} label="Use knowledge…" onClick={() => setPanel("knowledge")} />
+                  <MenuItem icon={<MessageSquareShare size={15} />} label="Use another chat as context…" onClick={() => setPanel("chats")} />
                 </>
               )
             }
