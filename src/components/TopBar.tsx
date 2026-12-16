@@ -39,7 +39,7 @@ export interface NavProps {
 
 /** Sidebar toggle plus back and forward arrows. */
 export function NavButtons({ nav, sidebarOpen, onToggle }: { nav: NavProps; sidebarOpen: boolean; onToggle: () => void }) {
-  const b = "rounded-md p-1.5 text-zinc-500 hover:bg-zinc-200 hover:text-zinc-900 disabled:opacity-30 disabled:hover:bg-transparent dark:hover:bg-zinc-800 dark:hover:text-zinc-100";
+  const b = "rounded-full p-1.5 text-zinc-500 hover:bg-zinc-200 hover:text-zinc-900 disabled:opacity-30 disabled:hover:bg-transparent dark:hover:bg-zinc-800 dark:hover:text-zinc-100";
   return (
     <div className="flex shrink-0 items-center gap-0.5">
       <button title={sidebarOpen ? "Hide sidebar (Ctrl+B)" : "Show sidebar (Ctrl+B)"} onClick={onToggle} className={b}>
@@ -55,15 +55,28 @@ export function NavButtons({ nav, sidebarOpen, onToggle }: { nav: NavProps; side
   );
 }
 
-/** The bar across the top of the main area. Drag it to move the window. */
-export function TopBar({ children, nav, onShowSidebar }: { children?: React.ReactNode; nav?: NavProps; onShowSidebar?: () => void }) {
+/** The window title bar across the whole top: sidebar button, back/forward, app name, window buttons. Drag it to move the window. */
+export function TitleBar({ nav, sidebarOpen, onToggle }: { nav: NavProps; sidebarOpen: boolean; onToggle: () => void }) {
   return (
-    <header data-tauri-drag-region className="flex h-11 shrink-0 items-center gap-2 pl-3">
-      {onShowSidebar && nav && <NavButtons nav={nav} sidebarOpen={false} onToggle={onShowSidebar} />}
+    <div data-tauri-drag-region className="relative flex h-10 shrink-0 items-center border-b border-zinc-200 bg-zinc-50 pl-2 dark:border-zinc-800 dark:bg-zinc-950">
+      <img src="/logo.svg" alt="" className="mx-1.5 h-4 w-4" draggable={false} />
+      <NavButtons nav={nav} sidebarOpen={sidebarOpen} onToggle={onToggle} />
+      <div data-tauri-drag-region className="pointer-events-none absolute inset-x-0 text-center text-[12.5px] font-medium text-zinc-600 dark:text-zinc-300">
+        Prometheus
+      </div>
+      <div className="flex-1" data-tauri-drag-region />
+      <WindowControls />
+    </div>
+  );
+}
+
+/** The header of the main area: the chat title on the left, small status chips on the right. */
+export function TopBar({ children }: { children?: React.ReactNode }) {
+  return (
+    <header data-tauri-drag-region className="flex h-14 shrink-0 items-center gap-2 px-5">
       <div data-tauri-drag-region className="flex min-w-0 flex-1 items-center gap-2">
         {children}
       </div>
-      <WindowControls />
     </header>
   );
 }

@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Download, Folder, ScrollText, X } from "./components/icons";
+import { Download, Folder, Library, Lightbulb, Pencil, ScrollText, Sparkles, X } from "./components/icons";
 import { invoke } from "@tauri-apps/api/core";
 import { save as saveDialog } from "@tauri-apps/plugin-dialog";
 import { Sidebar } from "./components/Sidebar";
 import { AssistantMessage, UserMessage, useSpeech } from "./components/MessageView";
 import { Composer, type ComposerHandle } from "./components/Composer";
 import { ModelDropdown } from "./components/ModelDropdown";
-import { TopBar } from "./components/TopBar";
+import { TitleBar, TopBar } from "./components/TopBar";
 import { Mascot } from "./components/Mascot";
+import { FlameBanner } from "./components/FlameBanner";
 import { applyAppearance } from "./lib/appearance";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { SettingsDialog } from "./components/SettingsDialog";
@@ -52,11 +53,11 @@ interface TranslationDraft {
 type AnswerItem = { kind: "answer"; key: string; versions: Message[]; active: Message };
 type Item = { kind: "user"; msg: Message } | AnswerItem;
 
-const SUGGESTIONS = [
-  "Explain a concept I'm learning, step by step",
-  "Help me write a polite email",
-  "Brainstorm ideas for a weekend project",
-  "Summarize a text I'll paste",
+const SUGGESTIONS: [React.ComponentType<{ size?: number; className?: string }>, string, string][] = [
+  [Lightbulb, "Explain something", "Explain a concept I'm learning, step by step"],
+  [Pencil, "Help me write", "Help me write a polite email"],
+  [Sparkles, "Brainstorm ideas", "Brainstorm ideas for a weekend project"],
+  [Library, "Summarize a text", "Summarize a text I'll paste"],
 ];
 
 const emptyMessage = (over: Partial<Message>): Message => ({
@@ -832,7 +833,10 @@ export default function App() {
         }}
         onOpenSettings={() => setShowSettings(true)}
         version={version}
-        updateDot={update.kind === "available"}
+        updateVersion={update.kind === "available" ? update.update.version : null}
+        ollamaOk={ollamaOk}
+        onUpdate={installNow}
+        onShowChats={() => { setView("chat"); setActiveProjectId(null); }}
         view={view}
         onOpenKnowledge={() => setView("notes")}
         nav={nav}
@@ -878,7 +882,9 @@ export default function App() {
   );
 
   return (
-    <div className="flex h-full">
+    <div className="flex h-full flex-col">
+      <TitleBar nav={nav} sidebarOpen={pinned} onToggle={() => { setPeek(false); updateSettings({ sidebarPinned: !pinned }); }} />
+      <div className="relative flex min-h-0 flex-1">
       <div
         style={{ width: pinned ? width : 0, transition: dragWidth != null ? "none" : "width 220ms cubic-bezier(0.3, 0.7, 0.2, 1)" }}
         className="relative shrink-0 overflow-hidden"
@@ -898,7 +904,7 @@ export default function App() {
         )}
       </div>
       {!pinned && (
-        <div className="fixed bottom-0 left-0 top-11 z-30 w-2" onMouseEnter={() => setPeek(true)} />
+        <div className="fixed bottom-0 left-0 top-10 z-30 w-2" onMouseEnter={() => setPeek(true)} />
       )}
       {overlay.mounted && !pinned && (
         <div
@@ -907,7 +913,7 @@ export default function App() {
             transform: overlay.visible ? "translateX(0)" : "translateX(-102%)",
             transition: "transform 220ms cubic-bezier(0.3, 0.7, 0.2, 1)",
           }}
-          className="fixed bottom-0 left-0 top-0 z-40 border-r border-zinc-200 shadow-2xl dark:border-zinc-800"
+          className="fixed bottom-0 left-0 top-10 z-40 border-r border-zinc-200 shadow-2xl dark:border-zinc-800"
           onMouseLeave={() => setPeek(false)}
         >
           {sidebarEl}
@@ -937,7 +943,7 @@ export default function App() {
 
         {view === "notes" ? (
           <>
-            <TopBar nav={nav} onShowSidebar={pinned ? undefined : () => { setPeek(false); updateSettings({ sidebarPinned: true }); }}>
+            <TopBar>
               <span className="text-[15px] font-semibold">Knowledge</span>
               <span className="text-sm text-zinc-500">Your notes and saved answers. Files and albums are coming soon.</span>
               <div className="flex-1" />
@@ -966,7 +972,7 @@ export default function App() {
           </>
         ) : (
           <>
-            <TopBar nav={nav} onShowSidebar={pinned ? undefined : () => { setPeek(false); updateSettings({ sidebarPinned: true }); }}>
+            <TopBar>
               <span className="max-w-[50%] truncate text-sm font-medium text-zinc-600 dark:text-zinc-300">{activeChat?.title ?? "New chat"}</span>
               {activeProject && (
                 <span className="flex items-center gap-1.5 rounded-md bg-zinc-100 px-2 py-1 text-xs text-zinc-500 dark:bg-zinc-800">
@@ -1066,21 +1072,24 @@ export default function App() {
               ) : (
                 ollamaOk !== false &&
                 !activeChat?.summary && (
-                  <div className="mx-auto flex h-full max-w-2xl flex-col items-center justify-center px-6 text-center">
-                    <Mascot state="idle" size={96} className="mb-4" />
-                    <h1 className="mb-1 text-2xl font-semibold">{activeProject ? activeProject.name : "How can I help you today?"}</h1>
-                    <p className="mb-6 text-sm text-zinc-500">
-                      {activeProject ? "New chats here follow this project's instructions." : "Private AI that runs entirely on your computer."}
+                  <div className="mx-auto flex h-full max-w-2xl flex-col items-center justify-center px-6 pb-10 text-center">
+                    <Mascot state="idle" size={120} className="mb-5" />
+                    <h1 className="pm-display mb-2 text-[26px] uppercase leading-snug tracking-wide">
+                      {activeProject ? activeProject.name : (<>What shall we<br />light up today?</>)}
+                    </h1>
+                    <FlameBanner />
+                    <p className="mb-6 mt-3 text-sm text-zinc-500">
+                      {activeProject ? "New chats here follow this project's instructions." : "Everything runs on your computer. Private by default."}
                     </p>
-                    <div className="grid w-full grid-cols-2 gap-2">
-                      {SUGGESTIONS.map((s) => (
+                    <div className="flex w-full flex-wrap justify-center gap-2">
+                      {SUGGESTIONS.map(([Icon, label, prompt]) => (
                         <button
-                          key={s}
+                          key={label}
                           disabled={!currentModel}
-                          onClick={() => send(s)}
-                          className="rounded-xl border border-zinc-200 px-4 py-3 text-left text-sm text-zinc-600 hover:bg-zinc-100 disabled:opacity-40 dark:border-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-800"
+                          onClick={() => send(prompt)}
+                          className="flex items-center gap-2 rounded-full border border-zinc-200 px-4 py-2 text-sm text-zinc-600 transition-colors duration-100 hover:bg-zinc-100 disabled:opacity-40 dark:border-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-800"
                         >
-                          {s}
+                          <Icon size={15} className="text-ember-500" /> {label}
                         </button>
                       ))}
                     </div>
@@ -1097,6 +1106,7 @@ export default function App() {
               onStop={stop}
               streaming={busy}
               disabled={!currentModel}
+              modelName={currentModel}
               prompts={prompts}
               onManagePrompts={() => setPromptsDialog({ initial: null })}
               placeholder={currentModel ? `Message ${currentModel}…` : "Install a model in Ollama to start chatting"}
@@ -1135,6 +1145,7 @@ export default function App() {
           </>
         )}
       </main>
+      </div>
 
       {showSettings && (
         <SettingsDialog

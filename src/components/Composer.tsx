@@ -23,13 +23,14 @@ export const Composer = forwardRef<
     onManagePrompts: () => void;
     gauge?: React.ReactNode;
     modelPicker?: React.ReactNode;
+    modelName?: string;
     chats: Chat[];
     linkedChats: Chat[];
     onLinkChat: (c: Chat) => void;
     onUnlinkChat: (id: string) => void;
   }
 >(function Composer(
-  { onSend, canSeeImages = true, onGetModels, onStop, streaming, disabled, placeholder, prompts, onManagePrompts, gauge, modelPicker, chats, linkedChats, onLinkChat, onUnlinkChat },
+  { onSend, canSeeImages = true, onGetModels, onStop, streaming, disabled, placeholder, prompts, onManagePrompts, gauge, modelPicker, modelName, chats, linkedChats, onLinkChat, onUnlinkChat },
   handle,
 ) {
   const [chatPicker, setChatPicker] = useState(false);
@@ -104,9 +105,9 @@ export const Composer = forwardRef<
   };
 
   return (
-    <div className="mx-auto w-full px-4 pb-3" style={{ maxWidth: "var(--chat-w, 48rem)" }}>
+    <div className="mx-auto w-full px-4 pb-3 pt-1" style={{ maxWidth: "var(--chat-w, 48rem)" }}>
       <div
-        className={`relative rounded-2xl border bg-zinc-50 shadow-sm focus-within:border-ember-400 dark:bg-zinc-800 ${
+        className={`relative rounded-[26px] border bg-zinc-100 shadow-sm transition-colors duration-200 focus-within:border-ember-400 dark:bg-zinc-800 ${
           dragging ? "border-ember-400 ring-2 ring-ember-400/40" : "border-zinc-300 dark:border-zinc-700"
         }`}
         onDragOver={(e) => {
@@ -252,9 +253,9 @@ export const Composer = forwardRef<
             }
           }}
           placeholder={placeholder ?? "Message Prometheus…"}
-          className="block max-h-[280px] w-full resize-none bg-transparent px-4 pb-1 pt-3 text-[15px] outline-none placeholder:text-zinc-500"
+          className="block max-h-[280px] w-full resize-none bg-transparent px-5 pb-1 pt-4 text-[15px] outline-none placeholder:text-zinc-500"
         />
-        <div className="flex items-center gap-1 px-2 pb-2">
+        <div className="flex items-center gap-1 px-3 pb-3">
           <Popover
             side="top"
             className="w-72"
@@ -309,7 +310,7 @@ export const Composer = forwardRef<
             <button
               onClick={onStop}
               title="Stop (Esc)"
-              className="ml-1 flex h-8 w-8 items-center justify-center rounded-full bg-zinc-700 text-white hover:bg-zinc-600 dark:bg-zinc-200 dark:text-zinc-900"
+              className="ml-1 flex h-9 w-9 items-center justify-center rounded-full bg-zinc-700 text-white hover:bg-zinc-600 dark:bg-zinc-200 dark:text-zinc-900"
             >
               <Square size={13} fill="currentColor" />
             </button>
@@ -318,15 +319,16 @@ export const Composer = forwardRef<
               onClick={send}
               disabled={(!text.trim() && !atts.length) || disabled || needsVision}
               title="Send (Enter)"
-              className="ml-1 flex h-8 w-8 items-center justify-center rounded-full bg-ember-500 text-white transition hover:bg-ember-400 disabled:opacity-30"
+              className="ml-1 flex h-9 w-9 items-center justify-center rounded-full bg-ember-500 transition hover:bg-ember-600 active:scale-95 disabled:opacity-35"
+              style={{ color: "var(--pm-act, #fff)" }}
             >
               <ArrowUp size={18} />
             </button>
           )}
         </div>
       </div>
-      <p className="mt-1.5 text-center text-[11px] text-zinc-500">
-        Enter to send · Shift+Enter for a new line · / for saved prompts
+      <p className="mt-2 text-center text-[11.5px] text-zinc-500">
+        {modelName ? `Prometheus runs ${modelName} on your computer. Nothing leaves your device.` : "Prometheus runs on your computer. Nothing leaves your device."}
       </p>
     </div>
   );

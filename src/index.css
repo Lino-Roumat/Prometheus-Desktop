@@ -143,3 +143,14 @@ html[data-theme="blockland"] .pm-btn {
 html[data-theme="blockland"] .pm-btn:hover:not(:disabled) { filter: brightness(1.12); }
 html[data-theme="blockland"] .pm-btn:active:not(:disabled) { transform: translateY(2px); box-shadow: 0 1px 0 rgba(0, 0, 0, 0.55); }
 html[data-theme="blockland"] .pm-btn:disabled { opacity: 0.5; box-shadow: none; }
+
+/* ---------- Clay look ---------- */
+.pm-display { font-family: var(--font-display, inherit); }
+svg.lucide { stroke-width: 1.75; }
+html[data-theme="clay"] { --ease-clay: cubic-bezier(.2, .8, .2, 1); }
+html[data-theme="clay"] button,
+html[data-theme="clay"] a { transition-timing-function: var(--ease-clay); }
+html[data-theme="clay"] input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+html[data-theme="clay"] select { border-radius: 999px; }
+html[data-theme="clay"] textarea { border-radius: 18px; }
+@media (prefers-reduced-motion: reduce) { * { animation-duration: 0.001ms !important; transition-duration: 0.001ms !important; } }
