@@ -75,9 +75,19 @@ export const initScript = (port) => `
           send({ type: "progress", status: "pulling " + name, total: 500, completed: p * 100 });
         }
         if (name.startsWith("nope")) { send({ type: "error", message: "pull model manifest: file does not exist" }); return null; }
-        models.push({ name, size: 3e9, parameter_size: "4B", family: "mock", capabilities: ["vision"], quantization: null, context_length: 8192 });
+        models.push({ name, size: 3e9, parameter_size: "4B", family: "mock", capabilities: /embed/.test(name) ? ["embedding"] : ["vision"], quantization: null, context_length: 8192 });
         send({ type: "done" });
         return null;
+      }
+      if (cmd === "ollama_embed") {
+        // a tiny stand-in for real embeddings: words hashed into 64 slots
+        window.__embedCalls = (window.__embedCalls || 0) + 1;
+        return a.input.map((t) => {
+          const v = new Array(64).fill(0);
+          for (const w of t.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length >= 3)) { let h = 0; for (const c of w) h = (h * 31 + c.charCodeAt(0)) % 64; v[h] += 1; }
+          const n = Math.sqrt(v.reduce((x, y) => x + y * y, 0)) || 1;
+          return v.map((x) => x / n);
+        });
       }
       if (cmd === "ollama_cancel") { cancelled.add(a.requestId); return null; }
       if (cmd === "ollama_generate") return "Chat " + (a.messages.filter((m) => m.role === "user").pop()?.content ?? "").split(" ")[0];

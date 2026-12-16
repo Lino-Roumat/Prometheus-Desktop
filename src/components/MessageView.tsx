@@ -28,6 +28,8 @@ import { Mascot, type MascotState } from "./Mascot";
 import { CapabilityBadges } from "./ModelDropdown";
 import type { Message, ModelInfo } from "../lib/types";
 import { parseAttachments } from "../lib/attachments";
+import { parseSources } from "../lib/knowledge";
+import type { Source } from "../lib/types";
 
 export const LANGUAGES = ["English", "French", "Spanish", "German", "Italian", "Portuguese", "Arabic", "Chinese", "Japanese"];
 
@@ -179,6 +181,7 @@ export interface AssistantActions {
   onDelete: () => void;
   onExportChat: () => void;
   onSpeak: () => void;
+  onOpenSource: (s: Source) => void;
 }
 
 export function AssistantMessage({
@@ -248,6 +251,25 @@ export function AssistantMessage({
       <div className={`prose prose-zinc max-w-none text-[15px] leading-relaxed dark:prose-invert`}>
         {msg.content ? <Markdown text={msg.content} /> : null}
       </div>
+      {!streaming && actions && parseSources(msg.sources).length > 0 && (
+        <div className="mt-3" data-testid="sources">
+          <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-zinc-500">Sources</div>
+          <div className="flex flex-wrap gap-2">
+            {parseSources(msg.sources).map((s) => (
+              <button
+                key={s.n}
+                data-testid="source-chip"
+                title={s.text.slice(0, 300)}
+                onClick={() => actions.onOpenSource(s)}
+                className="flex max-w-[320px] items-center gap-1.5 rounded-full border border-zinc-300 px-3 py-1 text-xs hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-800"
+              >
+                <span className="font-semibold text-ember-600">[{s.n}]</span>
+                <span className="truncate">{s.doc}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
       {msg.error && (
         <div className="mt-2 flex items-start gap-2 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-400">
           <AlertTriangle size={16} className="mt-0.5 shrink-0" />

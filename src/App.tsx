@@ -13,7 +13,8 @@ import { applyAppearance } from "./lib/appearance";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { SettingsPage, type SettingsSection } from "./components/SettingsPage";
 import { SearchModal } from "./components/SearchModal";
-import { KnowledgePage } from "./components/KnowledgePage";
+import { KnowledgePage, type KnowledgeFocus } from "./components/KnowledgePage";
+import * as kb from "./lib/knowledge";
 import { ProjectsPage } from "./components/ProjectsPage";
 import { ProjectDialog } from "./components/ProjectDialog";
 import { PromptsDialog } from "./components/PromptsDialog";
@@ -29,6 +30,8 @@ import { appVersion, checkForUpdate, installUpdate, type UpdateState } from "./l
 import {
   DEFAULT_SETTINGS,
   type Chat,
+  type Collection,
+  type Source,
   type Message,
   type ModelInfo,
   type Note,
@@ -83,6 +86,7 @@ const emptyMessage = (over: Partial<Message>): Message => ({
   reply_to: null,
   active: 1,
   attachments: null,
+  sources: null,
   ...over,
 });
 
@@ -143,7 +147,13 @@ export default function App() {
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
   const [loaded, setLoaded] = useState(false);
   const [version, setVersion] = useState("");
-  const [models, setModels] = useState<ModelInfo[]>([]);
+  const [allModels, setModels] = useState<ModelInfo[]>([]);
+  // Search models (embeddings) are used by the knowledge base and never offered for chatting.
+  const models = useMemo(() => allModels.filter((m) => !kb.isEmbedModel(m)), [allModels]);
+  const embedModel = useMemo(() => kb.pickEmbedModel(allModels, settings.embedModel), [allModels, settings.embedModel]);
+  const [collections, setCollections] = useState<Collection[]>([]);
+  const [pendingCollections, setPendingCollections] = useState<string[]>([]);
+  const [knowledgeFocus, setKnowledgeFocus] = useState<KnowledgeFocus>(null);
   const [ollamaOk, setOllamaOk] = useState<boolean | null>(null);
 
   const [projects, setProjects] = useState<Project[]>([]);
@@ -257,12 +267,15 @@ export default function App() {
       setFolders(await db.listFolders());
       setNotes(await db.listNotes());
       setPrompts(await db.listPrompts());
+      setCollections(await kb.listCollections());
       setVersion(await appVersion().catch(() => ""));
       setLoaded(true);
       refreshModels(s.ollamaUrl);
       if (s.autoUpdate) setTimeout(() => doCheckUpdate(true), 2500);
     })();
   }, [refreshModels, doCheckUpdate]);
+
+  useEffect(() => kb.onKnowledgeChange(async () => setCollections(await kb.listCollections())), []);
 
   useEffect(() => {
     if (ollamaOk !== false) return;
@@ -320,6 +333,16 @@ export default function App() {
     const pick = (m?: string | null) => (m && names.includes(m) ? m : null);
     return pick(activeProject?.model) ?? pick(settings.defaultModel) ?? names[0] ?? "";
   }, [models, activeProject, settings.defaultModel]);
+
+  const knowledgeIds = activeChat ? kb.parseIds(activeChat.collections) : pendingCollections;
+  const knowledgeCfg = { ollamaUrl: settings.ollamaUrl, embedModel };
+  const toggleCollection = async (id: string) => {
+    const next = knowledgeIds.includes(id) ? knowledgeIds.filter((x) => x !== id) : [...knowledgeIds, id];
+    if (activeChat) {
+      await db.updateChat({ id: activeChat.id, collections: next.length ? JSON.stringify(next) : null });
+      await reloadChats();
+    } else setPendingCollections(next);
+  };
 
   const currentModel = activeChat?.model || pendingModel || fallbackModel;
   const currentModelInfo = models.find((m) => m.name === currentModel);
@@ -424,6 +447,17 @@ export default function App() {
         .slice(-6000);
       sys += `\n\nFor reference, here is another conversation ("${other.title}") the user wants you to use as context:\n${text}`;
     }
+    let sources: Source[] = [];
+    const lastQuestion = [...history].reverse().find((m) => m.role === "user")?.content ?? "";
+    const scope = kb.parseIds(chat.collections);
+    if (scope.length) {
+      try {
+        sources = await kb.retrieve(scope, lastQuestion, { ollamaUrl: settings.ollamaUrl, embedModel });
+      } catch {
+        sources = [];
+      }
+      if (sources.length) sys += "\n\n" + kb.sourcesPrompt(sources);
+    }
     const payload: ChatMsg[] = [
       { role: "system", content: sys },
       ...history.map((m) => ({ role: m.role, ...toPayload(m.content, m.attachments) }) as ChatMsg),
@@ -454,6 +488,7 @@ export default function App() {
         total_ms: Date.now() - startedAt,
         thinking_ms: firstThinkAt ? (thinkEndAt ?? Date.now()) - firstThinkAt : null,
         created_at: Math.max(Date.now(), startedAt + 1),
+        sources: sources.length && content ? JSON.stringify(sources) : null,
         ...stats,
       });
       if (content || msg.error) {
@@ -540,6 +575,11 @@ export default function App() {
     const isNew = !chat;
     if (!chat) {
       chat = await db.createChat(activeProjectId, currentModel);
+      if (pendingCollections.length) {
+        chat = { ...chat, collections: JSON.stringify(pendingCollections) };
+        await db.updateChat({ id: chat.id, collections: chat.collections });
+        setPendingCollections([]);
+      }
       setPendingModel("");
       await reloadChats();
       setActiveChatId(chat.id);
@@ -701,6 +741,7 @@ export default function App() {
     setView("chat");
     setActiveChatId(null);
     setPendingModel("");
+    setPendingCollections([]);
     setTimeout(() => composerRef.current?.focus(), 0);
   };
 
@@ -955,7 +996,27 @@ export default function App() {
             }}
           />
         ) : view === "knowledge" ? (
-          <KnowledgePage notes={notes} onOpenNotes={() => setView("notes")} />
+          <KnowledgePage
+            notes={notes}
+            onOpenNotes={() => setView("notes")}
+            cfg={knowledgeCfg}
+            embedInstalling={!!installs[kb.EMBED_RECOMMENDED]}
+            onInstallEmbed={() => installModel(kb.EMBED_RECOMMENDED)}
+            focus={knowledgeFocus}
+            onFocusHandled={() => setKnowledgeFocus(null)}
+            onAskCollection={(id) => {
+              setActiveChatId(null);
+              setActiveProjectId(null);
+              setPendingModel("");
+              setPendingCollections([id]);
+              setView("chat");
+              setTimeout(() => composerRef.current?.focus(), 0);
+            }}
+            onOpenChat={(id) => {
+              setView("chat");
+              setActiveChatId(id);
+            }}
+          />
         ) : view === "projects" ? (
           <ProjectsPage
             projects={projects}
@@ -1091,6 +1152,10 @@ export default function App() {
                           onDelete: () => deleteAnswer(it),
                           onExportChat: exportChat,
                           onSpeak: () => speak(m.id, m.content),
+                          onOpenSource: (src) => {
+                            setKnowledgeFocus({ collectionId: src.collection_id, docId: src.doc_id, passage: src.text });
+                            setView("knowledge");
+                          },
                         }}
                       />
                     );
@@ -1142,6 +1207,9 @@ export default function App() {
               linkedChats={chats.filter((c) => linkedChatIds.includes(c.id))}
               onLinkChat={(c) => setLinkedChatIds((l) => (l.includes(c.id) ? l : [...l, c.id]))}
               onUnlinkChat={(id) => setLinkedChatIds((l) => l.filter((x) => x !== id))}
+              collections={collections}
+              knowledgeIds={knowledgeIds}
+              onToggleCollection={toggleCollection}
               modelPicker={
                 <ModelDropdown
                   compact
@@ -1197,7 +1265,7 @@ export default function App() {
       {showModels && (
         <ModelsDialog
           baseUrl={settings.ollamaUrl}
-          models={models}
+          models={allModels}
           installs={installs}
           onInstall={installModel}
           onCancel={cancelInstall}

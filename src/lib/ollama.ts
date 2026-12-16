@@ -87,3 +87,6 @@ export function ollamaPull(req: { requestId: string; baseUrl: string; name: stri
 }
 export const ollamaDelete = (baseUrl: string, name: string) => invoke<void>("ollama_delete", { baseUrl, name });
 export const systemRamGb = () => invoke<number | null>("system_ram_gb");
+
+export const ollamaEmbed = (baseUrl: string, model: string, input: string[]) =>
+  invoke<number[][]>("ollama_embed", { baseUrl, model, input });
