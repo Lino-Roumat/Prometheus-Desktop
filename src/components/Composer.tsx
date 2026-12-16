@@ -113,7 +113,7 @@ export const Composer = forwardRef<
   return (
     <div className="mx-auto w-full px-6 pb-3 pt-1" style={{ maxWidth: "calc(var(--chat-w, 48rem) + 3rem)" }}>
       <div
-        className={`relative rounded-[26px] border bg-el shadow-[0_2px_10px_-4px_rgb(0_0_0/0.08)] transition-[border-color,box-shadow] duration-200 focus-within:border-ac/45 focus-within:shadow-[0_0_0_4px_var(--pm-ring-soft),0_4px_16px_-6px_rgb(0_0_0/0.12)] ${
+        className={`relative rounded-[26px] border bg-el shadow-[0_2px_10px_-4px_rgb(0_0_0/0.08)] transition-[border-color,box-shadow] duration-200 focus-within:border-[color-mix(in_srgb,var(--pm-mu)_40%,var(--pm-line2))] focus-within:shadow-[0_6px_24px_-8px_rgb(0_0_0/0.16)] ${
           dragging ? "border-ac bg-acs shadow-[0_0_0_4px_var(--pm-ring-soft)]" : "border-line2"
         }`}
         onDragOver={(e) => {

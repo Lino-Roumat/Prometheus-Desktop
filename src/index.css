@@ -310,9 +310,9 @@ html[data-icons="pixel"] .pm-icon-pixel { display: block !important; }
 }
 
 /* smooth expand/collapse (thought block, folders) */
-.collapse { display: grid; grid-template-rows: 0fr; transition: grid-template-rows 260ms var(--ease-clay), opacity 200ms var(--ease-clay); opacity: 0; }
-.collapse[data-open="true"] { grid-template-rows: 1fr; opacity: 1; }
-.collapse > * { overflow: hidden; min-height: 0; }
+.reveal { display: grid; grid-template-rows: 0fr; transition: grid-template-rows 260ms var(--ease-clay), opacity 200ms var(--ease-clay); opacity: 0; }
+.reveal[data-open="true"] { grid-template-rows: 1fr; opacity: 1; }
+.reveal > * { overflow: hidden; min-height: 0; }
 
 /* Motion off: the user's system setting, or Settings > Appearance > Animations */
 @media (prefers-reduced-motion: reduce) {

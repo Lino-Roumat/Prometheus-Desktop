@@ -164,7 +164,7 @@ export function UserMessage({
         </div>
       )}
       {msg.content && (
-      <div className="max-w-[80%] whitespace-pre-wrap break-words rounded-[22px] bg-bub px-4 py-2.5 text-[15px] leading-relaxed text-bubt">
+      <div data-testid="user-bubble" className="max-w-[80%] whitespace-pre-wrap break-words rounded-[22px] bg-bub px-4 py-2.5 text-[15px] leading-relaxed text-bubt">
         {msg.content}
       </div>
       )}
@@ -264,7 +264,7 @@ export function AssistantMessage({
             <ChevronRight size={15} className={`shrink-0 transition-transform duration-200 ${showThinking ? "rotate-90" : ""}`} />
             <span className={thinkingNow ? "shimmer-text" : ""}>{thoughtLabel}</span>
           </button>
-          <div className="collapse" data-open={showThinking}>
+          <div className="reveal" data-open={showThinking}>
             <div>
               <div className="ml-[7px] mt-1.5 whitespace-pre-wrap border-l-2 border-line pl-4 text-[14px] leading-relaxed text-mu">{thinking}</div>
             </div>
@@ -329,7 +329,7 @@ export function AssistantMessage({
       )}
 
       {!streaming && actions && (
-        <div className="-ml-1.5 mt-2 flex items-center gap-0.5">
+        <div className="-ml-1.5 mt-2 flex min-w-0 items-center gap-0.5">
           {versions && versions.count > 1 && (
             <div className="mr-1 flex items-center text-[12px] font-medium text-mu">
               <IconBtn label="Previous answer" onClick={versions.onPrev} disabled={versions.index === 0 || busy}>

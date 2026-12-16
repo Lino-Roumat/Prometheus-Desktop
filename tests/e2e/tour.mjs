@@ -32,7 +32,7 @@ INSERT INTO chats (id,project_id,title,pinned,created_at,updated_at) VALUES
  ('c6',NULL,'Home network troubleshooting with a very long title that will not fit',0,${now - 9 * DAY},${now - 9 * DAY});
 INSERT INTO messages (id,chat_id,role,content,thinking,thinking_ms,model,created_at,reply_to,active,tokens_per_sec,sources) VALUES
  ('m1','c1','user','Can you explain how camels survive without water for so long?',NULL,NULL,NULL,${now - 5000},NULL,1,NULL,NULL),
- ('m2','c1','assistant','${q(ANSWER)}','The user asks about camels. I should mention fat in the hump, water conservation and oval blood cells.',160000,'mock:1b',${now - 4000},'m1',1,42.5,'[{"collection_id":"k1","doc_id":"d1","doc":"camel-facts.pdf","text":"Camels can drink 100 litres in ten minutes.","score":0.9}]'),
+ ('m2','c1','assistant','${q(ANSWER)}','The user asks about camels. I should mention fat in the hump, water conservation and oval blood cells.',160000,'mock:1b',${now - 4000},'m1',1,42.5,'[{"n":1,"collection_id":"k1","doc_id":"d1","doc":"camel-facts.pdf","text":"Camels can drink 100 litres in ten minutes.","score":0.9}]'),
  ('m3','c3','user','Plan my YouTube channel',NULL,NULL,NULL,${now - 3000},NULL,1,NULL,NULL),
  ('m4','c3','assistant','Here is a plan.',NULL,NULL,'mock:1b',${now - 2000},'m3',1,30,NULL);
 INSERT INTO notes (id,title,content,created_at,updated_at) VALUES ('n1','Camel facts','Humps store fat, not water.',${now},${now});
@@ -43,6 +43,7 @@ INSERT INTO documents (id,collection_id,name,mime,size,text,status,progress,chun
 
   const browser = await chromium.launch();
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 }, colorScheme: mode });
+  page.setDefaultTimeout(6000);
   await page.addInitScript(initScript(port));
   await page.addInitScript(() => {
     const inv = window.__TAURI_INTERNALS__.invoke;
@@ -64,13 +65,13 @@ INSERT INTO documents (id,collection_id,name,mime,size,text,status,progress,chun
   await tryDo("thought open", async () => { await page.getByText("Thought for", { exact: false }).first().click(); await shot("04-thought-open"); await page.getByText("Thought for", { exact: false }).first().click(); });
   await tryDo("hover answer", async () => { await page.locator("main").getByText("Camels do not store").hover(); await shot("05-answer-hover"); });
   await tryDo("context menu", async () => { await side.getByText("Rewrite my CV").click({ button: "right" }); await shot("06-context-menu"); await page.keyboard.press("Escape"); await page.mouse.click(700, 400); });
-  await tryDo("project chat", async () => { await side.getByText("Projects", { exact: true }).click(); await page.getByText("Content Creation").first().click(); await shot("07-project-chats"); await page.getByTestId("tab-files").click(); await shot("08-project-files"); await page.getByTestId("tab-instructions").click(); await shot("09-project-instructions"); });
+  await tryDo("project chat", async () => { await side.getByText("Projects", { exact: true }).click(); await page.locator("main").getByText("Content Creation").first().click(); await shot("07-project-chats"); await page.getByTestId("tab-files").click(); await shot("08-project-files"); await page.getByTestId("tab-instructions").click(); await shot("09-project-instructions"); });
   await tryDo("project chat open", async () => { await page.getByTestId("tab-chats").click(); await page.getByTestId("project-chat").first().click(); await shot("10-chat-in-project"); });
   await tryDo("projects", async () => { await side.getByText("Projects", { exact: true }).click(); await shot("11-projects"); });
   await tryDo("knowledge", async () => { await side.getByText("Knowledge", { exact: true }).click(); await shot("12-knowledge"); });
   await tryDo("collection", async () => { await page.getByText("Animal facts").first().click(); await shot("13-collection"); await page.getByText("camel-facts.pdf").first().click(); await shot("14-document"); });
   await tryDo("notes", async () => { await side.getByText("Knowledge", { exact: true }).click(); await page.locator("main").getByText("Notes", { exact: true }).first().click(); await shot("15-notes"); });
-  await tryDo("notes empty", async () => { db.exec("DELETE FROM notes"); await side.getByText("Knowledge", { exact: true }).click(); await page.waitForTimeout(100); await page.evaluate(() => 0); });
+  await tryDo("notes empty", async () => { await page.getByText("Camel facts").first().click({ button: "right" }).catch(() => {}); });
   await tryDo("search", async () => { await page.keyboard.press("Control+k"); await page.waitForSelector("[role=dialog] input"); await shot("16-search-empty"); await page.fill("[role=dialog] input", "camel"); await shot("17-search-results"); await page.keyboard.press("Escape"); });
   for (const s of ["General", "Appearance", "Models", "Memory", "Web search", "Data and privacy", "About and updates"]) {
     await tryDo("settings " + s, async () => { await side.getByText("Settings", { exact: true }).click(); await page.locator("nav").getByText(s, { exact: true }).click(); await shot("20-settings-" + s.toLowerCase().replace(/ /g, "-")); });
@@ -78,11 +79,12 @@ INSERT INTO documents (id,collection_id,name,mime,size,text,status,progress,chun
   await tryDo("models window", async () => { await page.locator("nav").getByText("Models", { exact: true }).click(); await page.getByText(/Get models|Get more models|Browse models/).first().click(); await shot("30-models-window"); await page.keyboard.press("Escape"); });
   await tryDo("creations", async () => {
     await page.evaluate(() => { window.__replies = ["Here is your page.\n\n```creation\ntitle: Content Creation Roadmap\ntype: markdown\n---\n# Roadmap\n\nRecord one world obsessively for six months.\n\n- Week 1: setup\n- Week 2: first video\n```\n\nEnjoy!"]; });
-    await side.getByText("Chats", { exact: true }).click(); await page.locator("button", { hasText: "New chat" }).first().click();
+    await side.getByText("Chats", { exact: true }).click(); await side.locator("button", { hasText: "New chat" }).first().click();
     await page.fill("textarea", "Make me a roadmap"); await page.keyboard.press("Enter");
     await page.waitForSelector('[data-testid="creation-card"]'); await page.waitForTimeout(500); await shot("40-creation-card");
     await page.locator('[data-testid="creation-card"]').first().click(); await page.waitForSelector('[data-testid="creation-panel"]'); await shot("41-creation-panel");
     await side.getByText("Creations", { exact: true }).click(); await shot("42-creations-page");
+    await page.getByTestId("panel-close").click().catch(() => {});
   });
   await tryDo("streaming", async () => {
     await page.locator("aside button", { hasText: "New chat" }).first().click();
@@ -90,7 +92,9 @@ INSERT INTO documents (id,collection_id,name,mime,size,text,status,progress,chun
     await page.waitForTimeout(1500); await shot("50-streaming", { wait: 0 });
     await page.waitForTimeout(6000);
   });
-  await tryDo("update", async () => { await page.evaluate(() => { window.__offerUpdate = true; }); await side.getByText("Settings", { exact: true }).click(); await page.locator("nav").getByText("About and updates", { exact: true }).click(); await page.getByText(/Check for updates/).first().click(); await page.waitForTimeout(500); await side.getByText("Chats", { exact: true }).click(); await shot("60-update-banner"); });
+  await tryDo("update", async () => { await page.evaluate(() => { window.__offerUpdate = true; }); await side.getByText("Settings", { exact: true }).click(); await page.locator("nav").getByText("About and updates", { exact: true }).click(); await page.getByText(/Check for updates|Check now/).first().click(); await page.waitForTimeout(500); await shot("61-about-update"); await side.getByText("Chats", { exact: true }).click(); await shot("60-update-banner"); });
+  await tryDo("composer menu", async () => { await page.getByLabel(/Add files, prompts or knowledge/).click(); await shot("62-composer-menu"); await page.keyboard.press("Escape"); });
+  await tryDo("slash", async () => { await page.fill("textarea", "/"); await shot("63-slash-prompts"); await page.fill("textarea", ""); });
   await tryDo("new project dialog", async () => { await side.getByText("Projects", { exact: true }).click(); await page.getByText("New project").first().click(); await shot("70-project-dialog"); await page.keyboard.press("Escape"); });
   await tryDo("sidebar hidden", async () => { await page.keyboard.press("Control+b"); await shot("80-sidebar-hidden"); await page.keyboard.press("Control+b"); });
   await browser.close();

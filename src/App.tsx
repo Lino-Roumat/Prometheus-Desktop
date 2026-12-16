@@ -1192,7 +1192,7 @@ export default function App() {
                     <ScrollText size={16} className="shrink-0 text-ac" /> <span className="flex-1">Continued from an earlier chat. The AI has its summary.</span>
                     <span className="text-xs font-semibold">{showSummary ? "Hide" : "Show"}</span>
                   </button>
-                  <div className="collapse" data-open={showSummary}>
+                  <div className="reveal" data-open={showSummary}>
                     <div><div className="mt-2 whitespace-pre-wrap rounded-card bg-side p-4 text-[13.5px] leading-relaxed">{activeChat.summary}</div></div>
                   </div>
                 </div>
@@ -1363,7 +1363,7 @@ export default function App() {
         )}
         </div>
       </main>
-      {openCreationData && (
+      {openCreationData && (view === "chat" || view === "creations") && (
         <CreationPanel
           creation={openCreationData}
           focusN={openCreation?.n ?? null}

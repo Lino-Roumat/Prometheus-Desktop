@@ -13,8 +13,8 @@ export function UsageBadge({ u }: { u: Usage }) {
   if (!total && !u.tokens_per_sec) return null;
   const e2e = u.output_tokens && u.total_ms ? u.output_tokens / (u.total_ms / 1000) : null;
   return (
-    <div className="group/usage relative ml-auto">
-      <span tabIndex={0} className="cursor-default whitespace-nowrap rounded-pill px-2 py-1 text-[12px] tabular-nums text-fa transition-colors hover:bg-hover hover:text-mu">
+    <div className="group/usage relative ml-auto min-w-0">
+      <span tabIndex={0} className="block cursor-default truncate whitespace-nowrap rounded-pill px-2 py-1 text-[12px] tabular-nums text-fa transition-colors hover:bg-hover hover:text-mu">
         {total ? `${formatTokens(total)} tokens` : ""}
         {total && u.tokens_per_sec ? " · " : ""}
         {u.tokens_per_sec ? `${u.tokens_per_sec.toFixed(1)} tok/s` : ""}

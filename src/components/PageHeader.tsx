@@ -7,7 +7,7 @@ import { ArrowLeft } from "./icons";
  */
 export function PageHeader({ title, children, onBack, backLabel, leading }: { title: React.ReactNode; children?: React.ReactNode; onBack?: () => void; backLabel?: string; leading?: React.ReactNode }) {
   return (
-    <header data-tauri-drag-region className="flex h-14 shrink-0 items-center gap-2 px-7">
+    <header data-tauri-drag-region className="mx-auto flex h-14 w-full max-w-[64rem] shrink-0 items-center gap-2 px-7">
       {onBack && (
         <button onClick={onBack} aria-label={backLabel ?? "Back"} title={backLabel ?? "Back"} className="press -ml-2 flex h-8 w-8 items-center justify-center rounded-pill text-mu hover:bg-hover hover:text-tx">
           <ArrowLeft size={17} />

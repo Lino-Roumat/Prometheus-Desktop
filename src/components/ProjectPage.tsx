@@ -75,7 +75,7 @@ export function ProjectPage({
       </PageHeader>
       <div className="min-h-0 flex-1 overflow-y-auto pb-10 pt-1">
         <div className={pageBody}>
-        <div className="max-w-[54rem]">
+        <div>
           <div className="mb-5">
             <Segmented
               value={tab}

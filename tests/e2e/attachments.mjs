@@ -31,7 +31,7 @@ await page.waitForSelector("text=Mock answer to:");
 let req = await lastReq();
 const lastUser = req.messages.filter((m) => m.role === "user").at(-1);
 check("model receives file contents", lastUser.content.includes("Secret code is 4242") && lastUser.content.includes("what is the code?"), lastUser.content);
-check("bubble shows the question, not the file text", !(await page.locator("div.rounded-br-md").first().innerText()).includes("4242"));
+check("bubble shows the question, not the file text", !(await page.locator("[data-testid=\"user-bubble\"]").first().innerText()).includes("4242"));
 check("file chip in the sent message", (await page.locator("main, body").first().innerText()).includes("notes.txt"));
 
 // 2. picture with a model that cannot see

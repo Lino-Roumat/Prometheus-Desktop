@@ -183,8 +183,6 @@ export function applyAppearance(s: Pick<Settings, "themeId" | "colorMode" | "hea
   root.dataset.icons = s.iconStyle === "pixel" ? "pixel" : "line";
 
   for (const [shade, col] of Object.entries(greys(t))) set(`--color-zinc-${shade}`, col);
-  set("--color-white", t.colors.bg);
-  set("--color-black", t.mode === "dark" ? "#000000" : t.colors.text);
 
   const v = themeVars(t, s.accent);
   for (const [k, col] of Object.entries(v)) set(`--pm-${k}`, col);
