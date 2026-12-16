@@ -43,6 +43,7 @@ export function useLlamaEngine(settingsRef: React.RefObject<Settings>, patch: (p
   const [error, setError] = useState<string | null>(null);
   const startedAt = useRef(0);
   const busy = useRef(false);
+  const revision = useRef(0);
 
   const save = useCallback(
     (p: LlamaProbe) => {
@@ -55,10 +56,12 @@ export function useLlamaEngine(settingsRef: React.RefObject<Settings>, patch: (p
   const refresh = useCallback(async () => {
     if (busy.current) return;
     busy.current = true;
+    const id = revision.current;
     try {
       const s = settingsRef.current;
       const prov = llamaProvider(s.providers);
       const srv = await llamaServerState().catch(() => null);
+      if (id !== revision.current) return;
       setServer(srv);
       const url = srv?.running && srv.port ? defaultLlamaUrl(srv.port) : prov?.baseUrl;
       if (!url) {
@@ -67,6 +70,7 @@ export function useLlamaEngine(settingsRef: React.RefObject<Settings>, patch: (p
         return;
       }
       const p = await llamaProbe(url).catch(() => null);
+      if (id !== revision.current) return;
       setProbe(p);
       if (p?.state === "ok") {
         setError(null);
@@ -88,6 +92,7 @@ export function useLlamaEngine(settingsRef: React.RefObject<Settings>, patch: (p
   }, [settingsRef, save]);
 
   const start = useCallback(async () => {
+    ++revision.current;
     const c = settingsRef.current.llamacpp;
     setError(null);
     try {
@@ -105,15 +110,17 @@ export function useLlamaEngine(settingsRef: React.RefObject<Settings>, patch: (p
   }, [settingsRef, patch, refresh]);
 
   const stop = useCallback(async () => {
-    await llamaStop().catch(() => {});
+    ++revision.current;
+    try { await llamaStop(); } catch (e) { setError(String(e)); return; }
     startedAt.current = 0;
     await refresh();
   }, [refresh]);
 
   const connect = useCallback(
     async (url: string) => {
+      const id = ++revision.current;
       const p = await llamaProbe(url.trim());
-      if (p.state !== "down") {
+      if (id === revision.current && p.state !== "down") {
         const s = settingsRef.current;
         patch({ providers: withLlamaModels(s.providers, p.base_url, p.models) });
         setProbe(p);
@@ -125,10 +132,12 @@ export function useLlamaEngine(settingsRef: React.RefObject<Settings>, patch: (p
   );
 
   const disconnect = useCallback(async () => {
+    ++revision.current;
     const s = settingsRef.current;
     const prov = llamaProvider(s.providers);
     if (prov) patch({ providers: s.providers.filter((p) => p.id !== prov.id) });
     setProbe(null);
+    setError(null);
     setStatus("off");
   }, [settingsRef, patch]);
 

@@ -170,13 +170,16 @@ export function ModelDropdown({
     setActive(i >= 0 ? i : 0);
     // only when the filter results change
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [needle, filter]);
+  }, [needle, filter, rows, value]);
   useEffect(() => {
     listRef.current?.querySelector('[data-active="true"]')?.scrollIntoView({ block: "nearest" });
   }, [active, rows.length]);
 
   const selected = models.find((m) => m.name === value);
   const showFilters = groups.length > 1;
+  useEffect(() => {
+    if (filter !== "all" && !groups.some((g) => g.key === filter)) setFilter("all");
+  }, [groups, filter]);
 
   const pick = (name: string, close: () => void) => {
     setRecent(pushRecent(name));
@@ -186,7 +189,7 @@ export function ModelDropdown({
 
   return (
     <Popover
-      className="w-[420px] overflow-hidden !p-0"
+      className="w-[420px] max-w-[calc(100vw-32px)] overflow-hidden !p-0"
       side={compact ? "top" : "bottom"}
       align={compact ? "right" : "left"}
       trigger={(toggle, open) => (
@@ -208,6 +211,7 @@ export function ModelDropdown({
         >
           {selected?.cloud && !selected.cloud.local ? <Cloud size={15} className="shrink-0 text-warn" /> : <Cpu size={15} className="shrink-0 text-mu" />}
           <span className="max-w-[180px] truncate">{value ? (selected ? rowTitle(selected) : displayModel(value)) : "Choose a model"}</span>
+          {value && !selected && status !== "loading" && <span title="Selected model is unavailable" aria-label="Selected model is unavailable" className="text-[11px] text-warn">Unavailable</span>}
           <ChevronDown size={14} className={`shrink-0 text-mu transition-transform duration-200 ${open ? "rotate-180" : ""}`} />
         </button>
       )}
@@ -341,7 +345,7 @@ export function ModelDropdown({
             )}
             {models.length > 0 && rows.length === 0 && (
               <div className="px-3 py-6 text-center text-[13px] text-mu" data-testid="model-nomatch">
-                No models match "{q}".
+                {q.trim() ? `No models match "${q}".` : "No models available in this group."}
                 {onGetModels && (
                   <div className="mt-1">
                     <button
@@ -428,7 +432,7 @@ export function ModelDropdown({
                 </button>
               )}
             </div>
-            {value && value !== defaultModel && (
+            {selected && value !== defaultModel && (
               <button
                 onClick={() => {
                   onSetDefault(value);

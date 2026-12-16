@@ -263,16 +263,14 @@ export default function App() {
   const activeProject = projects.find((p) => p.id === (activeChat ? activeChat.project_id : activeProjectId)) ?? null;
 
   // ---------- startup ----------
+  const modelRefreshId = useRef(0);
   const refreshModels = useCallback(async (url: string) => {
+    const id = ++modelRefreshId.current;
     const st = await ollamaStatus(url).catch(() => ({ ok: false }));
-    setOllamaOk(st.ok);
-    if (st.ok) {
-      try {
-        setModels(await ollamaModels(url));
-      } catch {
-        setModels([]);
-      }
-    } else setModels([]);
+    const models = st.ok ? await ollamaModels(url).catch(() => null) : null;
+    if (id !== modelRefreshId.current) return;
+    setOllamaOk(st.ok && models !== null);
+    setModels(models ?? []);
   }, []);
 
   const doCheckUpdate = useCallback(async (silent: boolean) => {
@@ -342,10 +340,10 @@ export default function App() {
   }), []);
 
   useEffect(() => {
-    if (ollamaOk !== false) return;
+    if (!loaded) return;
     const t = setInterval(() => refreshModels(settings.ollamaUrl), 15000);
     return () => clearInterval(t);
-  }, [ollamaOk, settings.ollamaUrl, refreshModels]);
+  }, [loaded, settings.ollamaUrl, refreshModels]);
 
   useEffect(() => setSoundsEnabled(settings.sounds !== false), [settings.sounds]);
 
