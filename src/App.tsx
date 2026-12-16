@@ -5,7 +5,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { save as saveDialog } from "@tauri-apps/plugin-dialog";
 import { Sidebar } from "./components/Sidebar";
 import { AssistantMessage, UserMessage, useSpeech } from "./components/MessageView";
-import { Composer, type ComposerHandle } from "./components/Composer";
+import { Composer, type ComposerDraft, type ComposerHandle } from "./components/Composer";
 import { ModelDropdown } from "./components/ModelDropdown";
 import { SidebarHeader, WindowStrip, TopBar } from "./components/TopBar";
 import { Mascot } from "./components/Mascot";
@@ -36,6 +36,8 @@ import { play, setSoundsEnabled } from "./lib/sound";
 import { setKnownProviders, providerModelInfos, privacyOf, displayModel, parseCloud, type ProviderKind } from "./lib/providers";
 import { ollamaCancel, ollamaChat, ollamaGenerate, ollamaModels, ollamaPull, ollamaStatus, type ChatMsg } from "./lib/ollama";
 import { parseAttachments, toPayload, type Attachment } from "./lib/attachments";
+import { awaitChatTerminal, STOPPED_RESPONSE } from "./lib/chatStream";
+import { buildItems, historyFrom, type AnswerItem } from "./lib/chatHistory";
 import { ModelsDialog, type InstallState } from "./components/ModelsDialog";
 import type { ModelsIntent, ModelsTab } from "./components/ModelsSettings";
 import { appVersion, checkForUpdate, installUpdate, type UpdateState } from "./lib/updater";
@@ -62,14 +64,23 @@ interface Draft {
   startedAt: number;
 }
 
+interface ChatRun {
+  requestId: string;
+  scope: string;
+  chatId: string | null;
+  phase: "preparing" | "streaming" | "saving";
+  stopped: boolean;
+  stopSignal: Promise<void>;
+  signalStop: () => void;
+}
+
+const EMPTY_COMPOSER: ComposerDraft = { text: "", attachments: [], linkedChatIds: [] };
+
 interface TranslationDraft {
   requestId: string;
   lang: string;
   text: string;
 }
-
-type AnswerItem = { kind: "answer"; key: string; versions: Message[]; active: Message };
-type Item = { kind: "user"; msg: Message } | AnswerItem;
 
 const SUGGESTIONS: [React.ComponentType<{ size?: number; className?: string }>, string, string][] = [
   [Lightbulb, "Explain something", "Explain a concept I'm learning, step by step"],
@@ -101,39 +112,6 @@ const emptyMessage = (over: Partial<Message>): Message => ({
   sources: null,
   ...over,
 });
-
-/** Groups answers to the same question so the user can flip between versions. */
-function buildItems(messages: Message[]): Item[] {
-  const items: Item[] = [];
-  const groups = new Map<string, AnswerItem>();
-  for (const m of messages) {
-    if (m.role === "user") items.push({ kind: "user", msg: m });
-    else if (m.role === "assistant") {
-      const key = m.reply_to ?? m.id;
-      let g = groups.get(key);
-      if (!g) {
-        g = { kind: "answer", key, versions: [], active: m };
-        groups.set(key, g);
-        items.push(g);
-      }
-      g.versions.push(m);
-    }
-  }
-  for (const g of groups.values()) g.active = g.versions.find((v) => v.active) ?? g.versions[g.versions.length - 1];
-  return items;
-}
-
-/** The conversation as the model should see it: questions and the chosen answer to each. */
-function historyFrom(items: Item[], uptoUserId?: string): Message[] {
-  const out: Message[] = [];
-  for (const it of items) {
-    if (it.kind === "user") {
-      out.push(it.msg);
-      if (it.msg.id === uptoUserId) break;
-    } else if (!(it.active.error && !it.active.content)) out.push(it.active);
-  }
-  return out;
-}
 
 /** Keeps something mounted while it animates out. */
 function useDelayedUnmount(show: boolean, ms: number) {
@@ -176,7 +154,10 @@ export default function App() {
   const [projects, setProjects] = useState<Project[]>([]);
   const [chats, setChats] = useState<Chat[]>([]);
   const [folders, setFolders] = useState<ChatFolder[]>([]);
-  const [linkedChatIds, setLinkedChatIds] = useState<string[]>([]);
+  const [composerDrafts, setComposerDrafts] = useState<Record<string, ComposerDraft>>({});
+  const [chatNotices, setChatNotices] = useState<Record<string, string>>({});
+  const runRef = useRef<ChatRun | null>(null);
+  const [runState, setRunState] = useState<ChatRun | null>(null);
   const [showSearch, setShowSearch] = useState(false);
   const [peek, setPeek] = useState(false);
   const pinnedPane = useDelayedUnmount(settings.sidebarPinned, 240);
@@ -197,6 +178,45 @@ export default function App() {
   const [settingsSection, setSettingsSection] = useState<SettingsSection>("general");
   const [activeChatId, setActiveChatId] = useState<string | null>(null);
   const [activeProjectId, setActiveProjectId] = useState<string | null>(null);
+  const composerScope = activeChatId ?? `new:${activeProjectId ?? "home"}`;
+  const scopeRef = useRef(composerScope);
+  scopeRef.current = composerScope;
+  const viewRef = useRef(view);
+  viewRef.current = view;
+  const composerDraft = composerDrafts[composerScope] ?? EMPTY_COMPOSER;
+  const linkedChatIds = composerDraft.linkedChatIds;
+  const changeComposer = (scope: string, change: (draft: ComposerDraft) => ComposerDraft) => {
+    setComposerDrafts((all) => ({ ...all, [scope]: change(all[scope] ?? EMPTY_COMPOSER) }));
+  };
+  const setLinkedChatIds = (change: (ids: string[]) => string[]) =>
+    changeComposer(composerScope, (d) => ({ ...d, linkedChatIds: change(d.linkedChatIds) }));
+  const showChatNotice = (scope: string, message: string) => setChatNotices((all) => ({ ...all, [scope]: message }));
+  const updateRun = (run: ChatRun, patch: Partial<ChatRun>) => {
+    if (runRef.current !== run) return;
+    Object.assign(run, patch);
+    setRunState({ ...run });
+  };
+  const beginRun = (chatId: string | null) => {
+    if (runRef.current) return null;
+    let signalStop!: () => void;
+    const stopSignal = new Promise<void>((resolve) => { signalStop = resolve; });
+    const run: ChatRun = { requestId: db.uid(), scope: composerScope, chatId, phase: "preparing", stopped: false, stopSignal, signalStop };
+    runRef.current = run;
+    setRunState({ ...run });
+    showChatNotice(composerScope, "");
+    return run;
+  };
+  const releaseRun = (run: ChatRun) => {
+    if (runRef.current !== run) return;
+    if (run.chatId) setDrafts((d) => {
+      if (d[run.chatId!]?.requestId !== run.requestId) return d;
+      const next = { ...d };
+      delete next[run.chatId!];
+      return next;
+    });
+    runRef.current = null;
+    setRunState(null);
+  };
   // Messages are kept per chat, and the screen only ever shows the open chat's list, so messages
   // from one chat can never show up in another one (or on the new-chat home screen).
   const [msgStore, setMsgStore] = useState<Record<string, Message[]>>({});
@@ -240,7 +260,7 @@ export default function App() {
   const { speakingId, speak } = useSpeech();
 
   const activeChat = chats.find((c) => c.id === activeChatId) ?? null;
-  const activeProject = projects.find((p) => p.id === (activeChat?.project_id ?? activeProjectId)) ?? null;
+  const activeProject = projects.find((p) => p.id === (activeChat ? activeChat.project_id : activeProjectId)) ?? null;
 
   // ---------- startup ----------
   const refreshModels = useCallback(async (url: string) => {
@@ -432,21 +452,25 @@ export default function App() {
 
   // ---------- messages ----------
   const messages = useMemo(() => (activeChatId ? msgStore[activeChatId] ?? [] : []), [msgStore, activeChatId]);
-  const setChatMessages = (chatId: string, fn: (m: Message[]) => Message[]) =>
+  const messageRevisions = useRef<Record<string, number>>({});
+  const setChatMessages = (chatId: string, fn: (m: Message[]) => Message[]) => {
+    messageRevisions.current[chatId] = (messageRevisions.current[chatId] ?? 0) + 1;
     setMsgStore((s) => {
       const seen = new Set<string>();
       const next = fn(s[chatId] ?? []).filter((x) => x.chat_id === chatId && !seen.has(x.id) && seen.add(x.id));
       return { ...s, [chatId]: next };
     });
+  };
   const reloadMessages = async (chatId: string) => {
+    const revision = (messageRevisions.current[chatId] ?? 0) + 1;
+    messageRevisions.current[chatId] = revision;
     const m = await db.listMessages(chatId);
-    setChatMessages(chatId, () => m);
+    if (messageRevisions.current[chatId] === revision) setChatMessages(chatId, () => m);
   };
 
   useEffect(() => {
     if (!activeChatId) return;
-    reloadMessages(activeChatId);
-    setLinkedChatIds([]);
+    reloadMessages(activeChatId).catch((e) => showChatNotice(activeChatId, `Could not load messages: ${String(e)}`));
     stickToBottom.current = true;
     setShowSummary(false);
   }, [activeChatId]);
@@ -501,22 +525,35 @@ export default function App() {
   const openCreationData = openCreation ? creations.find((c) => c.id === openCreation.id) ?? null : null;
   const viewerOpen = !!openCreationData && (view === "chat" || view === "creations");
   const draft = activeChatId ? drafts[activeChatId] : undefined;
-  const busy = !!draft;
+  const busy = !!runState || summarizing;
+  const ownRun = !!runState && (runState.chatId ? runState.chatId === activeChatId : runState.scope === composerScope);
+  const historyLoading = !!activeChatId && !msgStore[activeChatId];
+  const blockedReason = runState && !ownRun ? "An answer is generating in another chat. Your draft will stay here." : summarizing ? "A conversation is being summarized." : historyLoading ? "Loading conversation…" : undefined;
 
   useEffect(() => {
     const el = scrollRef.current;
     if (el && stickToBottom.current) el.scrollTop = el.scrollHeight;
   }, [messages, draft?.content, draft?.thinking, translations]);
 
-  const reloadChats = async () => setChats(await db.listChats());
+  const chatsRevision = useRef(0);
+  const reloadChats = async () => {
+    const revision = ++chatsRevision.current;
+    const next = await db.listChats();
+    if (chatsRevision.current === revision) setChats(next);
+  };
   const reloadCreations = async (chatId?: string | null) => {
     setCreations(await cr.listCreations());
     const id = chatId ?? activeChatRef.current;
-    if (id) setBlockRefs(await cr.listBlockRefs(id));
+    if (id) {
+      const refs = await cr.listBlockRefs(id);
+      if (activeChatRef.current === id) setBlockRefs(refs);
+    }
   };
   useEffect(() => {
-    if (activeChatId) cr.listBlockRefs(activeChatId).then(setBlockRefs);
-    else setBlockRefs([]);
+    setBlockRefs([]);
+    if (activeChatId) cr.listBlockRefs(activeChatId).then((refs) => {
+      if (activeChatRef.current === activeChatId) setBlockRefs(refs);
+    }).catch(() => {});
   }, [activeChatId]);
 
   // ---------- generating answers ----------
@@ -534,45 +571,18 @@ export default function App() {
     return parts.filter(Boolean).join("\n\n");
   };
 
-  const runAssistant = async (chat: Chat, history: Message[], model: string) => {
+  const runAssistant = async (run: ChatRun, chat: Chat, history: Message[], model: string) => {
     const project = projects.find((p) => p.id === chat.project_id) ?? null;
     const replyTo = [...history].reverse().find((m) => m.role === "user")?.id ?? null;
-    let sys = buildSystemPrompt(chat, project);
-    sys += "\n\n" + cr.CREATIONS_PROMPT;
-    const existingCreations = await cr.listChatCreations(chat.id);
-    if (existingCreations.length) sys += "\n\n" + cr.creationsContext(existingCreations);
-    for (const id of linkedChatIds) {
-      const other = chats.find((c) => c.id === id);
-      if (!other || other.id === chat.id) continue;
-      const msgs = (await db.listMessages(id)).filter((m) => m.active !== 0 || m.role === "user");
-      const text = msgs
-        .map((m) => `${m.role === "user" ? "User" : "Assistant"}: ${m.content}`)
-        .join("\n\n")
-        .slice(-6000);
-      sys += `\n\nFor reference, here is another conversation ("${other.title}") the user wants you to use as context:\n${text}`;
-    }
-    let sources: Source[] = [];
-    const lastQuestion = [...history].reverse().find((m) => m.role === "user")?.content ?? "";
-    const scope = [...new Set([...kb.parseIds(chat.collections), ...(chat.project_id ? projectLinks[chat.project_id] ?? [] : [])])];
-    if (scope.length) {
-      try {
-        sources = await kb.retrieve(scope, lastQuestion, { ollamaUrl: settings.ollamaUrl, embedModel });
-      } catch {
-        sources = [];
-      }
-      if (sources.length) sys += "\n\n" + kb.sourcesPrompt(sources);
-    }
-    const payload: ChatMsg[] = [
-      { role: "system", content: sys },
-      ...history.map((m) => ({ role: m.role, ...toPayload(m.content, m.attachments) }) as ChatMsg),
-    ];
-    const requestId = db.uid();
+    const requestId = run.requestId;
+    const prepare = <T,>(work: Promise<T>) => Promise.race([work, run.stopSignal.then(() => undefined)]);
     const startedAt = Date.now();
     let firstAt: number | null = null;
     let firstThinkAt: number | null = null;
     let thinkEndAt: number | null = null;
     let content = "";
     let thinking = "";
+    let sources: Source[] = [];
     setDrafts((d) => ({ ...d, [chat.id]: { requestId, content: "", thinking: "", model, replyTo, startedAt } }));
 
     let pending = false;
@@ -580,91 +590,92 @@ export default function App() {
       pending = false;
       setDrafts((d) => (d[chat.id]?.requestId === requestId ? { ...d, [chat.id]: { ...d[chat.id], content, thinking } } : d));
     };
-
-    const finish = async (stats: Partial<Message>) => {
-      const msg = emptyMessage({
-        chat_id: chat.id,
-        content,
-        thinking: thinking || null,
-        model,
-        reply_to: replyTo,
-        ttft_ms: firstAt ? firstAt - startedAt : null,
-        total_ms: Date.now() - startedAt,
-        thinking_ms: firstThinkAt ? (thinkEndAt ?? Date.now()) - firstThinkAt : null,
-        created_at: Math.max(Date.now(), startedAt + 1),
-        sources: sources.length && content ? JSON.stringify(sources) : null,
-        ...stats,
-      });
-      let madeCreation: string | null = null;
-      if (content || msg.error) {
-        await db.insertMessage(msg);
-        if (replyTo) await db.setActiveVersion(chat.id, replyTo, msg.id);
-        if (content && cr.hasCreationBlock(content)) {
-          try {
-            madeCreation = await cr.saveCreationsFromAnswer(chat.id, msg.id, content);
-          } catch {
-            /* the answer is saved; the card will show a problem */
-          }
-        }
+    let stats: Partial<Message> = {};
+    try {
+      let sys = buildSystemPrompt(chat, project) + "\n\n" + cr.CREATIONS_PROMPT;
+      if (!run.stopped) {
+        const existingCreations = await prepare(cr.listChatCreations(chat.id));
+        if (existingCreations?.length) sys += "\n\n" + cr.creationsContext(existingCreations);
       }
-      if (madeCreation) {
-        setCreations(await cr.listCreations());
-        setBlockRefs(await cr.listBlockRefs(chat.id));
-        setOpenCreation({ id: madeCreation, n: null });
+      for (const id of linkedChatIds) {
+        if (run.stopped) break;
+        const other = chats.find((c) => c.id === id);
+        if (!other || other.id === chat.id) continue;
+        const msgs = (await prepare(db.listMessages(id)))?.filter((m) => m.active !== 0 || m.role === "user");
+        if (!msgs || run.stopped) break;
+        const text = msgs.map((m) => `${m.role === "user" ? "User" : "Assistant"}: ${m.content}`).join("\n\n").slice(-6000);
+        sys += `\n\nFor reference, here is another conversation ("${other.title}") the user wants you to use as context:\n${text}`;
       }
-      setDrafts((d) => {
-        const n = { ...d };
-        delete n[chat.id];
-        return n;
-      });
-      await reloadMessages(chat.id);
-      await reloadChats();
-    };
-
-    await new Promise<void>((resolve) => {
-      ollamaChat(
-        { requestId, baseUrl: settings.ollamaUrl, model, messages: payload, temperature: settings.temperature, numCtx: settings.numCtx },
-        async (ev) => {
-          if (ev.type === "token" || ev.type === "thinking") {
+      const lastQuestion = [...history].reverse().find((m) => m.role === "user")?.content ?? "";
+      const scope = [...new Set([...kb.parseIds(chat.collections), ...(chat.project_id ? projectLinks[chat.project_id] ?? [] : [])])];
+      if (!run.stopped && scope.length) {
+        try { sources = await prepare(kb.retrieve(scope, lastQuestion, { ollamaUrl: settings.ollamaUrl, embedModel })) ?? []; } catch { sources = []; }
+        if (sources.length) sys += "\n\n" + kb.sourcesPrompt(sources);
+      }
+      if (!run.stopped) {
+        const payload: ChatMsg[] = [
+          { role: "system", content: sys },
+          ...history.map((m) => ({ role: m.role, ...toPayload(m.content, m.attachments) }) as ChatMsg),
+        ];
+        updateRun(run, { phase: "streaming" });
+        const terminal = await awaitChatTerminal(
+          (onEvent) => ollamaChat({ requestId, baseUrl: settings.ollamaUrl, model, messages: payload, temperature: settings.temperature, numCtx: settings.numCtx }, onEvent),
+          (ev) => {
+            if (run.stopped) return;
             firstAt ??= Date.now();
             if (ev.type === "thinking") firstThinkAt ??= Date.now();
             if (ev.type === "token") {
               if (!content && firstThinkAt) thinkEndAt = Date.now();
               content += ev.text;
             } else thinking += ev.text;
-            if (!pending) {
-              pending = true;
-              requestAnimationFrame(flush);
-            }
-          } else if (ev.type === "done") {
-            play("done");
-            await finish({
-              prompt_tokens: ev.promptTokens,
-              output_tokens: ev.outputTokens,
-              tokens_per_sec: ev.outputTokens && ev.evalDurationNs ? ev.outputTokens / (ev.evalDurationNs / 1e9) : null,
-            });
-            resolve();
-          } else if (ev.type === "cancelled") {
-            await finish({});
-            resolve();
-          } else if (ev.type === "error") {
-            play("error");
-            await finish({ error: ev.message });
-            resolve();
-          }
-        },
-      ).catch(async (e) => {
-        play("error");
-        await finish({ error: String(e) });
-        resolve();
-      });
+            if (!pending) { pending = true; requestAnimationFrame(flush); }
+          },
+        );
+        if (terminal.type === "done") {
+          stats = { prompt_tokens: terminal.promptTokens, output_tokens: terminal.outputTokens,
+            tokens_per_sec: terminal.outputTokens && terminal.evalDurationNs ? terminal.outputTokens / (terminal.evalDurationNs / 1e9) : null };
+        } else if (terminal.type === "error") stats.error = terminal.message;
+        else run.stopped = true;
+      }
+    } catch (error) {
+      stats.error = String(error);
+    }
+    if (run.stopped) stats.error = STOPPED_RESPONSE;
+    else if (!content.trim() && !stats.error) stats.error = "The model returned an empty answer. Try regenerating it.";
+    updateRun(run, { phase: "saving" });
+    // Finalize once, outside the channel callback. Keep the lock until the saved answer is visible.
+    const msg = emptyMessage({
+      chat_id: chat.id, content, thinking: thinking || null, model, reply_to: replyTo,
+      ttft_ms: firstAt !== null ? firstAt - startedAt : null,
+      total_ms: Date.now() - startedAt,
+      thinking_ms: firstThinkAt !== null ? (thinkEndAt ?? Date.now()) - firstThinkAt : null,
+      created_at: Math.max(Date.now(), startedAt + 1),
+      sources: sources.length && content ? JSON.stringify(sources) : null,
+      ...stats,
     });
+    await db.insertMessage(msg);
+    if (replyTo) await db.setActiveVersion(chat.id, replyTo, msg.id);
+    if (content && !msg.error && cr.hasCreationBlock(content)) {
+      try {
+        const made = await cr.saveCreationsFromAnswer(chat.id, msg.id, content);
+        if (made) {
+          await reloadCreations(chat.id);
+          if (activeChatRef.current === chat.id && viewRef.current === "chat") setOpenCreation({ id: made, n: null });
+        }
+      } catch { /* The answer is saved even if its creation failed. */ }
+    }
+    await reloadMessages(chat.id);
+    await reloadChats();
+    if (!msg.error) play("done");
+    else if (!run.stopped) play("error");
+    return !msg.error;
   };
 
-  const autoTitle = async (chat: Chat, firstUserText: string, model: string) => {
+  const autoTitle = async (chat: Chat, firstUserText: string, model: string, generate: boolean) => {
     const fallback = firstUserText.replace(/\s+/g, " ").slice(0, 48) + (firstUserText.length > 48 ? "…" : "");
-    await db.updateChat({ id: chat.id, title: fallback });
+    if (!(await db.renameChatIfUnchanged(chat.id, "New chat", fallback))) return;
     await reloadChats();
+    if (!generate) return;
     try {
       const t = await ollamaGenerate(settings.ollamaUrl, model, [
         {
@@ -681,7 +692,7 @@ export default function App() {
         .replace(/^["'#*\s]+|["'*.\s]+$/g, "")
         .slice(0, 60);
       if (clean) {
-        await db.updateChat({ id: chat.id, title: clean });
+        await db.renameChatIfUnchanged(chat.id, fallback, clean);
         await reloadChats();
       }
     } catch {
@@ -689,78 +700,121 @@ export default function App() {
     }
   };
 
-  const inflight = useRef(false);
-  const send = async (text: string, baseHistory?: Message[], attachments: Attachment[] = []) => {
-    if (!currentModel || busy || inflight.current) return;
-    inflight.current = true;
+  const completeRun = async (run: ChatRun, chat: Chat, history: Message[], model: string, title?: string) => {
+    let success = false;
     try {
-      await sendNow(text, baseHistory, attachments);
+      success = await runAssistant(run, chat, history, model);
+    } catch (error) {
+      showChatNotice(chat.id, `Could not save the answer: ${String(error)}. Your message is kept in the chat.`);
+      await reloadMessages(chat.id).catch(() => {});
     } finally {
-      inflight.current = false;
+      releaseRun(run);
     }
-  };
-  const sendNow = async (text: string, baseHistory?: Message[], attachments: Attachment[] = []) => {
-    if (!currentModel) return;
-    play("send");
-    let chat = activeChat;
-    const isNew = !chat;
-    if (!chat) {
-      chat = await db.createChat(activeProjectId, currentModel);
-      if (pendingCollections.length) {
-        chat = { ...chat, collections: JSON.stringify(pendingCollections) };
-        await db.updateChat({ id: chat.id, collections: chat.collections });
-        setPendingCollections([]);
-      }
-      setPendingModel("");
-      await reloadChats();
-      setActiveChatId(chat.id);
-      activeChatRef.current = chat.id;
-    } else if (chat.model !== currentModel) {
-      await db.updateChat({ id: chat.id, model: currentModel });
-    }
-    const userMsg = emptyMessage({ chat_id: chat.id, role: "user", content: text, attachments: attachments.length ? JSON.stringify(attachments) : null });
-    await db.insertMessage(userMsg);
-    const history = [...(isNew ? [] : (baseHistory ?? historyFrom(items))), userMsg];
-    setChatMessages(chat.id, (m) => [...m, userMsg]);
-    stickToBottom.current = true;
-    const needsTitle = isNew || chat.title === "New chat";
-    await runAssistant(chat, history, currentModel);
-    if (needsTitle) autoTitle(chat, text || attachments[0]?.name || "Attachment", currentModel);
+    if (title !== undefined) void autoTitle(chat, title, model, success).catch(() => {});
   };
 
-  const fixCreation = (title: string, problem: string) =>
-    send(`The creation "${title}" has a problem: ${problem}\nPlease fix it and send the complete updated creation again.`);
+  const send = async (text: string, attachments: Attachment[] = []): Promise<boolean> => {
+    if (!currentModel || (!text.trim() && !attachments.length) || summarizing || historyLoading) return false;
+    if (attachments.some((a) => a.kind === "image") && !currentModelInfo?.capabilities.includes("vision")) return false;
+    const run = beginRun(activeChat?.id ?? null);
+    if (!run) return false;
+    let saved = false;
+    try {
+      play("send");
+      let chat = activeChat;
+      const isNew = !chat;
+      if (!chat) {
+        chat = await db.createChat(activeProjectId, currentModel);
+        if (pendingCollections.length) {
+          chat = { ...chat, collections: JSON.stringify(pendingCollections) };
+          await db.updateChat({ id: chat.id, collections: chat.collections });
+        }
+      } else if (chat.model !== currentModel) {
+        await db.updateChat({ id: chat.id, model: currentModel });
+      }
+      const previousMessages = isNew ? [] : await db.listMessages(chat.id);
+      const previous = historyFrom(buildItems(previousMessages));
+      const userMsg = emptyMessage({ chat_id: chat.id, role: "user", content: text, attachments: attachments.length ? JSON.stringify(attachments) : null });
+      await db.insertMessage(userMsg);
+      saved = true;
+      updateRun(run, { chatId: chat.id });
+      setChatMessages(chat.id, () => [...previousMessages, userMsg]);
+
+      if (isNew) {
+        const created = chat;
+        chatsRevision.current++;
+        setChats((all) => [created, ...all.filter((c) => c.id !== created.id)]);
+        // Creating a chat must not pull the user away from a different conversation or page.
+        if (scopeRef.current === run.scope && viewRef.current === "chat") {
+          setPendingCollections([]);
+          setPendingModel("");
+          setActiveChatId(chat.id);
+          activeChatRef.current = chat.id;
+        }
+        changeComposer(run.scope, (d) => ({ ...d, linkedChatIds: [] }));
+      }
+      stickToBottom.current = true;
+      const title = isNew || chat.title === "New chat" ? text || attachments[0]?.name || "Attachment" : undefined;
+      void completeRun(run, chat, [...previous, userMsg], currentModel, title);
+      return true;
+    } catch (error) {
+      showChatNotice(run.chatId ?? run.scope, `Could not ${saved ? "start the answer" : "send your message"}: ${String(error)}`);
+      releaseRun(run);
+      return saved;
+    }
+  };
+
+  const fixCreation = (title: string, problem: string) => {
+    void send(`The creation "${title}" has a problem: ${problem}\nPlease fix it and send the complete updated creation again.`);
+  };
 
   /** New version of an answer, with the same or another model. */
   const answerAgain = async (group: AnswerItem, model: string) => {
-    if (!activeChat || busy || inflight.current) return;
+    if (!activeChat || !model || summarizing || historyLoading) return;
+    const run = beginRun(activeChat.id);
+    if (!run) return;
     const replyTo = group.active.reply_to;
     const history = replyTo ? historyFrom(items, replyTo) : historyFrom(items.slice(0, items.indexOf(group)));
-    inflight.current = true;
+    await completeRun(run, activeChat, history, model);
+  };
+
+  const editUserMessage = async (msg: Message, text: string): Promise<boolean> => {
+    if (!activeChat || !currentModel || summarizing || historyLoading || !text.trim()) return false;
+    const attachments = parseAttachments(msg.attachments);
+    if (attachments.some((a) => a.kind === "image") && !currentModelInfo?.capabilities.includes("vision")) {
+      showChatNotice(activeChat.id, "Choose a model with Vision before editing a message with pictures.");
+      return false;
+    }
+    const run = beginRun(activeChat.id);
+    if (!run) return false;
     try {
-      await runAssistant(activeChat, history, model);
-    } finally {
-      inflight.current = false;
+      const index = items.findIndex((i) => i.kind === "user" && i.msg.id === msg.id);
+      if (index < 0) throw new Error("This message is no longer in the conversation.");
+      const before = historyFrom(items.slice(0, index));
+      // Delete by turn, not creation time: older questions can have newly regenerated answers.
+      const removed = items.slice(index + 1).flatMap((i) => i.kind === "user" ? [i.msg.id] : i.versions.map((v) => v.id));
+      await db.editMessage(msg.id, activeChat.id, text, removed);
+      const edited = { ...msg, content: text };
+      await reloadMessages(activeChat.id);
+      void completeRun(run, activeChat, [...before, edited], currentModel);
+      return true;
+    } catch (error) {
+      showChatNotice(activeChat.id, `Could not edit your message: ${String(error)}`);
+      await reloadMessages(activeChat.id).catch(() => {});
+      releaseRun(run);
+      return false;
     }
   };
 
-  const editUserMessage = async (msg: Message, text: string) => {
-    if (!activeChat || busy) return;
-    const before = historyFrom(items.slice(0, items.findIndex((i) => i.kind === "user" && i.msg.id === msg.id)));
-    await db.deleteMessagesFrom(activeChat.id, msg.created_at);
-    setChatMessages(activeChat.id, (m) => m.filter((x) => x.created_at < msg.created_at));
-    await send(text, before, parseAttachments(msg.attachments));
-  };
-
   const deleteUserMessage = async (msg: Message) => {
-    if (!activeChat) return;
+    if (!activeChat || runRef.current || summarizing) return;
     await db.deleteMessage(msg.id);
     for (const m of messages.filter((x) => x.reply_to === msg.id)) await db.deleteMessage(m.id);
     await reloadMessages(activeChat.id);
   };
 
   const deleteAnswer = async (group: AnswerItem) => {
-    if (!activeChat) return;
+    if (!activeChat || runRef.current || summarizing) return;
     await db.deleteMessage(group.active.id);
     const rest = group.versions.filter((v) => v.id !== group.active.id);
     if (rest.length && group.active.reply_to) await db.setActiveVersion(activeChat.id, group.active.reply_to, rest[rest.length - 1].id);
@@ -833,7 +887,18 @@ export default function App() {
   };
 
   const stop = () => {
-    if (draft) ollamaCancel(draft.requestId);
+    const run = runRef.current;
+    if (!run || !ownRun || run.stopped || run.phase === "saving") return;
+    updateRun(run, { stopped: true });
+    run.signalStop();
+    if (run.phase === "streaming") {
+      void ollamaCancel(run.requestId).catch((error) => {
+        if (runRef.current === run && run.phase === "streaming") {
+          updateRun(run, { stopped: false });
+          showChatNotice(run.chatId ?? run.scope, `Could not stop the model: ${String(error)}. Try again.`);
+        }
+      });
+    }
   };
 
   // ---------- context gauge ----------
@@ -849,7 +914,7 @@ export default function App() {
   }, [items, messages]);
 
   const summarizeAndContinue = async () => {
-    if (!activeChat || summarizing) return;
+    if (!activeChat || summarizing || runRef.current || historyLoading) return;
     setSummarizing(true);
     try {
       const transcript = historyFrom(items)
@@ -870,8 +935,10 @@ export default function App() {
         summary: summary.replace(/<think>[\s\S]*?<\/think>/g, "").trim(),
       });
       await reloadChats();
-      setActiveChatId(chat.id);
-      setShowSummary(true);
+      if (activeChatRef.current === activeChat.id && viewRef.current === "chat") {
+        setActiveChatId(chat.id);
+        setShowSummary(true);
+      }
     } finally {
       setSummarizing(false);
     }
@@ -923,7 +990,7 @@ export default function App() {
       } else if (mod && e.key === ",") {
         e.preventDefault();
         setView("settings");
-      } else if (e.key === "Escape" && !modalOpen && draft) {
+      } else if (e.key === "Escape" && !modalOpen && ownRun && view === "chat") {
         stop();
       }
     };
@@ -997,6 +1064,8 @@ export default function App() {
         onSelectProject={(p) => {
           setView("chat");
           setActiveProjectId(p?.id ?? null);
+          setPendingModel("");
+          setPendingCollections([]);
           setActiveChatId(null);
         }}
         onNewProject={() => setProjectDialog({ project: null })}
@@ -1006,9 +1075,13 @@ export default function App() {
           reloadChats();
         }}
         onDeleteChat={async (c) => {
-          if (drafts[c.id]) await ollamaCancel(drafts[c.id].requestId);
+          if (runRef.current?.chatId === c.id) {
+            showChatNotice(composerScope, "Stop the answer and wait for it to be saved before deleting that chat.");
+            return;
+          }
           await db.deleteChat(c.id);
-          if (activeChatId === c.id) setActiveChatId(null);
+          if (activeChatRef.current === c.id) setActiveChatId(null);
+          setComposerDrafts((all) => { const next = { ...all }; delete next[c.id]; return next; });
           reloadChats();
         }}
         onTogglePin={async (c) => {
@@ -1425,8 +1498,8 @@ export default function App() {
                       {SUGGESTIONS.map(([Icon, label, prompt]) => (
                         <button
                           key={label}
-                          disabled={!currentModel}
-                          onClick={() => send(prompt)}
+                          disabled={!currentModel || busy || historyLoading}
+                          onClick={() => { void send(prompt); }}
                           className="press flex h-9 items-center gap-2 rounded-pill border border-line2 bg-el px-4 text-[13.5px] font-medium text-tx hover:border-ac/50 hover:bg-acs disabled:opacity-40"
                         >
                           <Icon size={15} className="text-ac" /> {label}
@@ -1439,13 +1512,20 @@ export default function App() {
             </div>
 
             <Composer
+              key={composerScope}
               ref={composerRef}
-              onSend={(t, atts) => send(t, undefined, atts)}
+              draft={composerDraft}
+              onDraftChange={(change) => changeComposer(composerScope, change)}
+              onSend={send}
+              blockedReason={blockedReason}
+              operationNotice={chatNotices[composerScope]}
+              stopDisabled={runState?.stopped || runState?.phase === "saving"}
+              stopLabel={runState?.phase === "saving" ? "Saving answer…" : runState?.stopped ? "Stopping…" : undefined}
               canSeeImages={!!currentModelInfo?.capabilities?.includes("vision")}
               onGetModels={() => setShowModels(true)}
               onStop={stop}
-              streaming={busy}
-              disabled={!currentModel}
+              streaming={ownRun}
+              disabled={!currentModel || !!blockedReason}
               modelName={displayModel(currentModel)}
               privacy={privacyOf(currentModel, settings.ollamaUrl)}
               prompts={prompts}

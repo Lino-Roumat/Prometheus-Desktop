@@ -68,7 +68,12 @@ export const initScript = (port) => `
     async invoke(cmd, a = {}) {
       if (cmd === "plugin:sql|load") return a.db;
       if (cmd === "plugin:sql|select") return post("select", a.query, a.values);
-      if (cmd === "plugin:sql|execute") return post("execute", a.query, a.values);
+      if (cmd === "plugin:sql|execute") {
+        if (window.__failUserInsert && a.query.startsWith("INSERT INTO messages") && a.values[2] === "user") {
+          window.__failUserInsert = false; throw "Mock write failure";
+        }
+        return post("execute", a.query, a.values);
+      }
       if (cmd === "plugin:event|listen") return 1;
       if (cmd === "plugin:app|version") return "0.0.0-test";
       if (cmd === "plugin:window|is_maximized") return false;
@@ -111,6 +116,14 @@ export const initScript = (port) => `
         const last = a.req.messages.filter((m) => m.role === "user").pop()?.content ?? "";
         const slow = /slow/.test(last) ? 700 : 40;
         let idx = 0; const send = (m) => window["_" + id]({ index: idx++, message: m });
+        const fault = window.__chatFault; window.__chatFault = null;
+        if (fault === "reject") throw "Mock model unavailable";
+        if (fault === "missing-terminal") { send({ type: "token", text: "Partial answer" }); return null; }
+        if (fault === "duplicate-terminal") {
+          send({ type: "token", text: "One answer" });
+          const done = { type: "done", promptTokens: 5, outputTokens: 5, evalDurationNs: 1e9, promptEvalDurationNs: 1, loadDurationNs: 1, totalDurationNs: 1e9 };
+          send(done); send(done); throw "Late mock failure";
+        }
         if (window.__replies && window.__replies.length) {
           // a scripted answer (tests queue these), streamed in small pieces so newlines survive
           const text = window.__replies.shift();

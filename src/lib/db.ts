@@ -141,6 +141,12 @@ export async function updateChat(c: Pick<Chat, "id"> & Partial<Chat>) {
   await (await db()).execute(`UPDATE chats SET ${fields.join(", ")} WHERE id = $${values.length}`, values);
 }
 
+/** Never let a delayed generated title overwrite a title the person chose. */
+export async function renameChatIfUnchanged(id: string, expected: string, title: string) {
+  const result = await (await db()).execute("UPDATE chats SET title = $1 WHERE id = $2 AND title = $3", [title, id, expected]);
+  return result.rowsAffected > 0;
+}
+
 export async function deleteChat(id: string) {
   const d = await db();
   await d.execute("DELETE FROM messages WHERE chat_id = $1", [id]);
@@ -178,8 +184,7 @@ export async function insertMessage(m: Message) {
 /** Makes one answer version the visible one among the answers to the same question. */
 export async function setActiveVersion(chatId: string, replyTo: string, messageId: string) {
   const d = await db();
-  await d.execute("UPDATE messages SET active = 0 WHERE chat_id = $1 AND reply_to = $2", [chatId, replyTo]);
-  await d.execute("UPDATE messages SET active = 1 WHERE id = $1", [messageId]);
+  await d.execute("UPDATE messages SET active = CASE WHEN id = $3 THEN 1 ELSE 0 END WHERE chat_id = $1 AND reply_to = $2", [chatId, replyTo, messageId]);
 }
 
 export async function setTranslation(id: string, translation: string | null, lang: string | null) {
@@ -190,8 +195,11 @@ export async function deleteMessage(id: string) {
   await (await db()).execute("DELETE FROM messages WHERE id = $1", [id]);
 }
 
-export async function deleteMessagesFrom(chatId: string, createdAt: number) {
-  await (await db()).execute("DELETE FROM messages WHERE chat_id = $1 AND created_at >= $2", [chatId, createdAt]);
+/** Keep the edited question and older answer versions, removing only the later turns. */
+export async function editMessage(id: string, chatId: string, content: string, removed: string[]) {
+  const d = await db();
+  await d.execute("UPDATE messages SET content = $1 WHERE id = $2 AND chat_id = $3", [content, id, chatId]);
+  if (removed.length) await d.execute("DELETE FROM messages WHERE chat_id = $1 AND id IN (SELECT value FROM json_each($2))", [chatId, JSON.stringify(removed)]);
 }
 
 // ---------- notes ----------
