@@ -59,6 +59,8 @@ export function ModelDropdown({
         <button
           onClick={toggle}
           aria-expanded={open}
+          data-testid="model-menu"
+          aria-label="Choose model"
           className={`press flex h-8 items-center gap-1.5 rounded-pill pl-2.5 pr-2 text-[13px] font-semibold text-tx hover:bg-hover ${open ? "bg-active" : ""}`}
         >
           <Cpu size={15} className="shrink-0 text-mu" />
