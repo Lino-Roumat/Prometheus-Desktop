@@ -11,7 +11,10 @@ import { Mascot } from "./components/Mascot";
 import { FlameBanner } from "./components/FlameBanner";
 import { applyAppearance } from "./lib/appearance";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { SettingsDialog } from "./components/SettingsDialog";
+import { SettingsPage, type SettingsSection } from "./components/SettingsPage";
+import { SearchModal } from "./components/SearchModal";
+import { KnowledgePage } from "./components/KnowledgePage";
+import { ProjectsPage } from "./components/ProjectsPage";
 import { ProjectDialog } from "./components/ProjectDialog";
 import { PromptsDialog } from "./components/PromptsDialog";
 import { NotesView } from "./components/NotesView";
@@ -133,7 +136,8 @@ function useDelayedUnmount(show: boolean, ms: number) {
   return { mounted, visible };
 }
 
-type NavEntry = { view: "chat" | "notes"; chatId: string | null; projectId: string | null };
+type View = "chat" | "notes" | "knowledge" | "projects" | "settings";
+type NavEntry = { view: View; chatId: string | null; projectId: string | null };
 
 export default function App() {
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
@@ -146,7 +150,7 @@ export default function App() {
   const [chats, setChats] = useState<Chat[]>([]);
   const [folders, setFolders] = useState<ChatFolder[]>([]);
   const [linkedChatIds, setLinkedChatIds] = useState<string[]>([]);
-  const [searchSignal, setSearchSignal] = useState(0);
+  const [showSearch, setShowSearch] = useState(false);
   const [peek, setPeek] = useState(false);
   const pinnedPane = useDelayedUnmount(settings.sidebarPinned, 240);
   const overlay = useDelayedUnmount(!settings.sidebarPinned && peek, 240);
@@ -157,7 +161,8 @@ export default function App() {
   const [dragWidth, setDragWidth] = useState<number | null>(null);
   const [notes, setNotes] = useState<Note[]>([]);
   const [prompts, setPrompts] = useState<SavedPrompt[]>([]);
-  const [view, setView] = useState<"chat" | "notes">("chat");
+  const [view, setView] = useState<View>("chat");
+  const [settingsSection, setSettingsSection] = useState<SettingsSection>("general");
   const [activeChatId, setActiveChatId] = useState<string | null>(null);
   const [activeProjectId, setActiveProjectId] = useState<string | null>(null);
   // Messages are kept per chat, and the screen only ever shows the open chat's list, so messages
@@ -169,11 +174,9 @@ export default function App() {
   const [showModels, setShowModels] = useState(false);
   const [installs, setInstalls] = useState<Record<string, InstallState>>({});
   const installIds = useRef<Record<string, string>>({});
-  const [searchHits, setSearchHits] = useState<Set<string> | null>(null);
   const [summarizing, setSummarizing] = useState(false);
   const [showSummary, setShowSummary] = useState(false);
 
-  const [showSettings, setShowSettings] = useState(false);
   const [projectDialog, setProjectDialog] = useState<{ project: Project | null } | null>(null);
   const [promptsDialog, setPromptsDialog] = useState<{ initial: { title: string; content: string } | null } | null>(null);
   const [update, setUpdate] = useState<UpdateState>({ kind: "idle" });
@@ -186,7 +189,6 @@ export default function App() {
   const scrollRef = useRef<HTMLDivElement>(null);
   const stickToBottom = useRef(true);
   const composerRef = useRef<ComposerHandle>(null);
-  const searchRef = useRef<HTMLInputElement>(null);
   const { speakingId, speak } = useSpeech();
 
   const activeChat = chats.find((c) => c.id === activeChatId) ?? null;
@@ -275,7 +277,7 @@ export default function App() {
     const mq = window.matchMedia("(prefers-color-scheme: dark)");
     mq.addEventListener("change", apply);
     return () => mq.removeEventListener("change", apply);
-  }, [settings.themeId, settings.colorMode, settings.accent, settings.font, settings.headingFont, settings.codeFont, settings.zoom, settings.chatWidth]);
+  }, [settings.themeId, settings.colorMode, settings.accent, settings.font, settings.headingFont, settings.codeFont, settings.zoom, settings.chatWidth, settings.iconStyle]);
 
   // Window + taskbar icon, and the Desktop / Start menu / pinned shortcuts. Waits until the saved
   // choice is loaded, so the default icon can never overwrite it on start-up.
@@ -702,11 +704,6 @@ export default function App() {
     setTimeout(() => composerRef.current?.focus(), 0);
   };
 
-  const onSearch = async (q: string) => {
-    if (!q.trim()) setSearchHits(null);
-    else setSearchHits(new Set(await db.searchChats(q.trim())));
-  };
-
   const installNow = async () => {
     if (update.kind !== "available") return;
     try {
@@ -718,7 +715,7 @@ export default function App() {
   };
 
   // ---------- keyboard shortcuts ----------
-  const modalOpen = showSettings || !!projectDialog || !!promptsDialog;
+  const modalOpen = showSearch || !!projectDialog || !!promptsDialog;
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const mod = e.ctrlKey || e.metaKey;
@@ -727,7 +724,7 @@ export default function App() {
         newChat();
       } else if (mod && e.key.toLowerCase() === "k") {
         e.preventDefault();
-        setSearchSignal((n) => n + 1);
+        setShowSearch((o) => !o);
       } else if (mod && e.key.toLowerCase() === "b") {
         e.preventDefault();
         updateSettings({ sidebarPinned: !settings.sidebarPinned });
@@ -743,7 +740,7 @@ export default function App() {
         updateSettings({ zoom: 100 });
       } else if (mod && e.key === ",") {
         e.preventDefault();
-        setShowSettings(true);
+        setView("settings");
       } else if (e.key === "Escape" && !modalOpen && draft) {
         stop();
       }
@@ -803,8 +800,8 @@ export default function App() {
         projects={projects}
         activeChatId={activeChatId}
         activeProjectId={activeProjectId}
-        searchHits={searchHits}
-        onSearch={onSearch}
+        onOpenSearch={() => setShowSearch(true)}
+        onOpenProjects={() => setView("projects")}
         onNewChat={newChat}
         onSelectChat={(c) => {
           setView("chat");
@@ -831,14 +828,14 @@ export default function App() {
           await db.updateChat({ id: c.id, pinned: c.pinned ? 0 : 1 });
           reloadChats();
         }}
-        onOpenSettings={() => setShowSettings(true)}
+        onOpenSettings={() => setView("settings")}
         version={version}
         updateVersion={update.kind === "available" ? update.update.version : null}
         ollamaOk={ollamaOk}
         onUpdate={installNow}
         onShowChats={() => { setView("chat"); setActiveProjectId(null); }}
         view={view}
-        onOpenKnowledge={() => setView("notes")}
+        onOpenKnowledge={() => setView("knowledge")}
         nav={nav}
         onHideSidebar={() => {
           setPeek(false);
@@ -852,8 +849,6 @@ export default function App() {
           await db.updateProject({ ...p, icon });
           setProjects(await db.listProjects());
         }}
-        searchRef={searchRef}
-        searchSignal={searchSignal}
         folders={folders}
         onMoveChat={async (c, folderId) => {
           await db.updateChat({ id: c.id, folder_id: folderId });
@@ -941,11 +936,44 @@ export default function App() {
           </div>
         )}
 
-        {view === "notes" ? (
+        {view === "settings" ? (
+          <SettingsPage
+            section={settingsSection}
+            onSection={setSettingsSection}
+            settings={settings}
+            models={models}
+            ollamaOk={ollamaOk}
+            version={version}
+            update={update}
+            counts={{ chats: chats.length, notes: notes.length, projects: projects.length }}
+            onCheckUpdate={() => doCheckUpdate(false)}
+            onInstallUpdate={installNow}
+            onOpenModels={() => setShowModels(true)}
+            onChange={(patch) => {
+              updateSettings(patch);
+              if (patch.ollamaUrl && patch.ollamaUrl !== settings.ollamaUrl) refreshModels(patch.ollamaUrl);
+            }}
+          />
+        ) : view === "knowledge" ? (
+          <KnowledgePage notes={notes} onOpenNotes={() => setView("notes")} />
+        ) : view === "projects" ? (
+          <ProjectsPage
+            projects={projects}
+            chats={chats}
+            onNew={() => setProjectDialog({ project: null })}
+            onEdit={(p) => setProjectDialog({ project: p })}
+            onOpen={(p) => {
+              setView("chat");
+              setActiveProjectId(p.id);
+              setActiveChatId(null);
+            }}
+          />
+        ) : view === "notes" ? (
           <>
             <TopBar>
-              <span className="text-[15px] font-semibold">Knowledge</span>
-              <span className="text-sm text-zinc-500">Your notes and saved answers. Files and albums are coming soon.</span>
+              <button onClick={() => setView("knowledge")} className="text-[15px] font-semibold text-zinc-500 hover:text-zinc-900">Knowledge</button>
+              <span className="text-zinc-400">/</span>
+              <span className="text-[15px] font-semibold">Notes</span>
               <div className="flex-1" />
               <PrivacyBadge ollamaUrl={settings.ollamaUrl} />
             </TopBar>
@@ -1147,23 +1175,21 @@ export default function App() {
       </main>
       </div>
 
-      {showSettings && (
-        <SettingsDialog
-          settings={settings}
-          models={models}
-          ollamaOk={ollamaOk}
-          version={version}
-          update={update}
-          onCheckUpdate={() => doCheckUpdate(false)}
-          onInstallUpdate={installNow}
-          onClose={() => setShowSettings(false)}
-          onAppearance={(patch) => updateSettings(patch)}
-          onSave={async (s) => {
-            await db.saveSettings(s);
-            const urlChanged = s.ollamaUrl !== settings.ollamaUrl;
-            setSettings(s);
-            setShowSettings(false);
-            if (urlChanged) refreshModels(s.ollamaUrl);
+      {showSearch && (
+        <SearchModal
+          chats={chats}
+          notes={notes}
+          projects={projects}
+          onClose={() => setShowSearch(false)}
+          onOpenChat={(c) => {
+            setView("chat");
+            setActiveChatId(c.id);
+          }}
+          onOpenNote={() => setView("notes")}
+          onOpenProject={(p) => {
+            setView("chat");
+            setActiveProjectId(p.id);
+            setActiveChatId(null);
           }}
         />
       )}

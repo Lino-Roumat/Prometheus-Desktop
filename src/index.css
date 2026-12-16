@@ -130,8 +130,8 @@ html[data-pixel-body="1"] body { font-size: 0.85em; }
 .pm-icon { display: inline-block; position: relative; flex-shrink: 0; }
 .pm-icon > * { display: block; }
 .pm-icon-pixel { display: none !important; }
-html[data-theme="blockland"] .pm-icon-smooth { display: none !important; }
-html[data-theme="blockland"] .pm-icon-pixel { display: block !important; }
+html[data-icons="pixel"] .pm-icon-smooth { display: none !important; }
+html[data-icons="pixel"] .pm-icon-pixel { display: block !important; }
 html[data-theme="blockland"] .pm-btn {
   text-transform: uppercase;
   letter-spacing: 0.04em;
@@ -154,3 +154,9 @@ html[data-theme="clay"] input:not([type="checkbox"]):not([type="radio"]):not([ty
 html[data-theme="clay"] select { border-radius: 999px; }
 html[data-theme="clay"] textarea { border-radius: 18px; }
 @media (prefers-reduced-motion: reduce) { * { animation-duration: 0.001ms !important; transition-duration: 0.001ms !important; } }
+
+/* Icon style previews in Settings > Appearance always show their own style, whatever is chosen app-wide. */
+.preview-icons[data-icons="pixel"] .pm-icon-smooth { display: none !important; }
+.preview-icons[data-icons="pixel"] .pm-icon-pixel { display: block !important; }
+.preview-icons[data-icons="line"] .pm-icon-smooth { display: block !important; }
+.preview-icons[data-icons="line"] .pm-icon-pixel { display: none !important; }

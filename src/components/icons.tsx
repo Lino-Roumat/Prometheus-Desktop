@@ -23,7 +23,13 @@ import {
   Eye as LEye,
   FileDown as LFileDown,
   FileImage as LFileImage,
+  Database as LDatabase,
   Folder as LFolder,
+  Globe as LGlobe,
+  Info as LInfo,
+  Palette as LPalette,
+  Heart as LHeart,
+  FileText as LFileText,
   FolderInput as LFolderInput,
   FolderPlus as LFolderPlus,
   Languages as LLanguages,
@@ -62,8 +68,8 @@ import {
 } from "lucide-react";
 
 /**
- * Every icon in the app comes from here. Most themes show the smooth line icons; in Blockland the
- * designer's pixel icon is shown instead (switched by CSS, see index.css) for the icons that have one.
+ * Every icon in the app comes from here. The user picks Line or Pixel in Settings > Appearance; the pixel
+ * icon is shown instead of the line one (switched by CSS on html[data-icons], see index.css) for the icons that have one.
  */
 const PX = pixel as Record<string, string>;
 
@@ -97,7 +103,7 @@ export const AtSign = LAtSign;
 export const BookMarked = make(LBookMarked, "book");
 export const BookmarkPlus = LBookmarkPlus;
 export const Brain = make(LBrain, "memory");
-export const Briefcase = LBriefcase;
+export const Briefcase = make(LBriefcase, "folder");
 export const Check = make(LCheck, "check");
 export const CheckCircle2 = make(LCheckCircle2, "check");
 export const ChevronDown = make(LChevronDown, "chevron", 90);
@@ -114,10 +120,10 @@ export const Folder = make(LFolder, "folder");
 export const FolderInput = LFolderInput;
 export const FolderPlus = LFolderPlus;
 export const Languages = LLanguages;
-export const Library = LLibrary;
+export const Library = make(LLibrary, "book");
 export const Loader2 = LLoader2;
 export const Menu = LMenu;
-export const MessageSquare = LMessageSquare;
+export const MessageSquare = make(LMessageSquare, "chat");
 export const MessageSquareShare = LMessageSquareShare;
 export const Minus = LMinus;
 export const MoreHorizontal = LMoreHorizontal;
@@ -125,7 +131,7 @@ export const NotebookPen = make(LNotebookPen, "pencil");
 export const PanelLeft = LPanelLeft;
 export const PanelLeftClose = LPanelLeftClose;
 export const Pencil = make(LPencil, "pencil");
-export const Pin = LPin;
+export const Pin = make(LPin, "pin");
 export const PinOff = LPinOff;
 export const Plus = make(LPlus, "plus");
 export const RefreshCw = LRefreshCw;
@@ -144,5 +150,11 @@ export const Volume2 = LVolume2;
 export const Wrench = LWrench;
 export const X = make(LX, "close");
 export const XCircle = LXCircle;
-export const Lightbulb = LLightbulb;
+export const Lightbulb = make(LLightbulb, "bulb");
+export const Database = LDatabase;
+export const Globe = make(LGlobe, "globe");
+export const Info = LInfo;
+export const Palette = LPalette;
+export const Heart = LHeart;
+export const FileText = LFileText;
 export const Sparkles = LSparkles;

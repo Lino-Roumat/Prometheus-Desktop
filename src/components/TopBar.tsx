@@ -59,7 +59,6 @@ export function NavButtons({ nav, sidebarOpen, onToggle }: { nav: NavProps; side
 export function TitleBar({ nav, sidebarOpen, onToggle }: { nav: NavProps; sidebarOpen: boolean; onToggle: () => void }) {
   return (
     <div data-tauri-drag-region className="relative flex h-10 shrink-0 items-center border-b border-zinc-200 bg-zinc-50 pl-2 dark:border-zinc-800 dark:bg-zinc-950">
-      <img src="/logo.svg" alt="" className="mx-1.5 h-4 w-4" draggable={false} />
       <NavButtons nav={nav} sidebarOpen={sidebarOpen} onToggle={onToggle} />
       <div data-tauri-drag-region className="pointer-events-none absolute inset-x-0 text-center text-[12.5px] font-medium text-zinc-600 dark:text-zinc-300">
         Prometheus
