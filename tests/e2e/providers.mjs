@@ -30,6 +30,7 @@ check("privacy badge says Private", (await page.locator('[data-testid="privacy-b
 // open Settings > Models
 await page.getByText("Settings", { exact: true }).first().click();
 await page.getByRole("button", { name: "Models" }).first().click();
+await page.click('[data-testid="models-tab-providers"]');
 await page.waitForSelector('[data-testid="providers"]');
 check("privacy notice shown in providers", await page.isVisible("text=Cloud models send your chat to the provider"));
 
@@ -52,17 +53,23 @@ await page.click('[data-testid="test-connection"]');
 await page.waitForFunction(() => document.querySelector('[data-testid="add-result"]')?.textContent.includes("Connected"));
 check("good key connects, chat models listed (embeddings left out)", (await page.locator('[data-testid="add-result"]').innerText()).includes("3 models"));
 await page.click('[data-testid="connect-provider"]');
+await page.waitForSelector('[data-testid="add-step-models"]');
+check("step 3 lists the 3 chat models", (await page.locator('[data-testid="add-model-row"]').count()) === 3);
+check("step 3 says connected", (await page.locator('[data-testid="add-connected"]').innerText()).includes("Connected to"));
+await page.getByRole("switch", { name: "Use gpt-4o-mini" }).click();
+await page.click('[data-testid="finish-provider"]');
 await page.waitForSelector('[data-testid="provider-card"]');
+check("success note after connecting", await page.isVisible('[data-testid="provider-success"]'));
 check("provider card appears with Cloud badge", (await page.locator('[data-testid="provider-card"]').innerText()).includes("Cloud"));
 check("key held by the secure store, not in settings", (await page.evaluate(() => Object.values(window.__keys))).includes(KEY));
 const stored = await page.evaluate(async () => { const r = await fetch("http://localhost:5187/", { method: "POST", body: JSON.stringify({ op: "select", query: "SELECT key, value FROM settings", values: [] }) }); return JSON.stringify(await r.json()); });
 check("API key is nowhere in the chat database", !stored.includes(KEY) && stored.includes("gpt-4o"), stored.slice(0, 200));
+await page.locator('[data-testid="manage-provider"]').click();
 check("models are listed to switch on", (await page.locator('[data-testid="provider-model"]').count()) === 3);
+check("gpt-4o-mini was switched off in step 3", !(await page.getByRole("switch", { name: "Use gpt-4o-mini" }).isChecked()));
 check("key saved note", await page.isVisible("text=key saved securely"));
 await page.screenshot({ path: "/tmp/providers-settings.png" });
 
-// switch one off
-await page.getByRole("switch", { name: "Use gpt-4o-mini" }).click();
 await page.getByRole("button", { name: "Close" }).first().click();
 
 // model menu: grouped, badge
@@ -76,7 +83,7 @@ const optionsText = await page.locator('[data-testid="model-option"]').allInnerT
 check("menu has local group heading", await page.isVisible("text=On this computer"));
 check("menu has provider group with Cloud tag", (await page.locator('[data-testid^="model-group-"]').count()) === 2 && (await page.locator("text=Cloud").count()) > 0);
 check("enabled cloud models listed, disabled one hidden", optionsText.some((t) => t.includes("gpt-4o")) && !optionsText.some((t) => t.includes("gpt-4o-mini")), JSON.stringify(optionsText));
-check("vision badge on gpt-4o", (await page.locator('[data-testid="model-option"]:has-text("gpt-4o") >> text=Vision').count()) === 1);
+check("vision hint on gpt-4o", (await page.locator('[data-testid="model-option"]:has-text("gpt-4o") [aria-label="Can see pictures"]').count()) === 1);
 await page.screenshot({ path: "/tmp/providers-menu.png" });
 
 // chat with the thinking model
@@ -128,12 +135,14 @@ check("back to local, private note returns", (await page.locator('[data-testid="
 // custom local server with no key counts as on this PC
 await page.getByText("Settings", { exact: true }).first().click();
 await page.getByRole("button", { name: "Models" }).first().click();
+await page.click('[data-testid="models-tab-providers"]');
 await page.click('[data-testid="add-provider"]');
 await page.click('[data-testid="preset-custom"]');
 await page.fill('[data-testid="provider-name"]', "LM Studio");
 await page.fill('[data-testid="provider-url"]', "http://localhost:5188/open/v1");
 check("local address needs no consent box", !(await page.isVisible('[data-testid="provider-consent"]')));
 await page.click('[data-testid="connect-provider"]');
+await page.click('[data-testid="finish-provider"]');
 await page.waitForSelector('[data-testid="provider-card"][data-provider="LM Studio"]');
 check("local server card says On this PC", (await page.locator('[data-testid="provider-card"][data-provider="LM Studio"]').innerText()).includes("On this PC"));
 

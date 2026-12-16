@@ -119,7 +119,7 @@ pub fn parse_models(kind: &str, v: &Value) -> Vec<CloudModel> {
         let Some(raw) = m.get("id").or_else(|| m.get("name")).and_then(|x| x.as_str()) else { continue };
         let id = raw.strip_prefix("models/").unwrap_or(raw).to_string();
         let lower = id.to_lowercase();
-        if kind != "custom" && NOT_CHAT.iter().any(|p| lower.contains(p)) {
+        if kind != "custom" && kind != "llamacpp" && kind != "lmstudio" && NOT_CHAT.iter().any(|p| lower.contains(p)) {
             continue;
         }
         let (mut vision, mut thinking) = guess_caps(&id);
@@ -163,7 +163,7 @@ pub async fn list_models(kind: &str, base_url: &str, key: Option<&str>) -> Resul
     let resp = with_auth(c.get(format!("{}/models", base(base_url))), kind, key)
         .send()
         .await
-        .map_err(|e| format!("Could not reach {}. Check the address and your internet connection. ({})", base(base_url), strip_url(&e)))?;
+        .map_err(|e| format!("Could not reach {}. Check that the server is running and the address is right, or check your internet connection. ({})", base(base_url), strip_url(&e)))?;
     let status = resp.status();
     let text = resp.text().await.unwrap_or_default();
     if !status.is_success() {
@@ -253,7 +253,7 @@ async fn send_with_fallbacks(
             .json(&body)
             .send()
             .await
-            .map_err(|e| format!("Could not reach the provider. Check your internet connection. ({})", strip_url(&e)))?;
+            .map_err(|e| format!("Could not reach {}. Check that it is running, or check your internet connection. ({})", base(p.base_url), strip_url(&e)))?;
         if resp.status().is_success() {
             return Ok(resp);
         }
@@ -532,6 +532,15 @@ mod tests {
         assert!(l[0].vision && l[0].thinking);
         assert_eq!(l[0].context_length, Some(200000));
         assert_eq!(l[0].name, "Anthropic: Claude X");
+    }
+
+    #[test]
+    fn local_llama_servers_keep_every_model() {
+        // llama-server and LM Studio name models after their files; nothing is filtered out by name.
+        let v = serde_json::json!({"data":[{"id":"Llama-3.1-8B-Instruct-Q4_K_M.gguf"},{"id":"llama-guard-3-8b.gguf"}]});
+        assert_eq!(parse_models("llamacpp", &v).len(), 2);
+        assert_eq!(parse_models("lmstudio", &v).len(), 2);
+        assert_eq!(parse_models("openrouter", &v).len(), 1);
     }
 
     #[test]

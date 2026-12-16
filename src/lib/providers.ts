@@ -4,7 +4,7 @@ import { Channel, invoke } from "@tauri-apps/api/core";
 import type { ModelInfo } from "./types";
 import type { ChatMsg, StreamEvent } from "./ollama";
 
-export type ProviderKind = "openrouter" | "openai" | "gemini" | "groq" | "mistral" | "custom";
+export type ProviderKind = "llamacpp" | "lmstudio" | "openrouter" | "openai" | "gemini" | "groq" | "mistral" | "custom";
 
 export interface CloudModel {
   id: string;
@@ -32,18 +32,47 @@ export interface Preset {
   keyUrl?: string;
   blurb: string;
   needsKey: boolean;
+  /** "local" presets point at a server on this PC (private); "cloud" ones send chats over the internet */
+  where: "local" | "cloud";
+  /** a short line under the name in the chooser */
+  tagline: string;
+  /** step-by-step help shown when the connection fails */
+  help?: string;
 }
 
 export const PRESETS: Preset[] = [
-  { kind: "openrouter", label: "OpenRouter", baseUrl: "https://openrouter.ai/api/v1", keyUrl: "https://openrouter.ai/keys", blurb: "One key for hundreds of models: Claude, GPT, Gemini, Llama and more.", needsKey: true },
-  { kind: "openai", label: "OpenAI (ChatGPT)", baseUrl: "https://api.openai.com/v1", keyUrl: "https://platform.openai.com/api-keys", blurb: "GPT models. This needs an API key, which is separate from a ChatGPT subscription.", needsKey: true },
-  { kind: "gemini", label: "Google Gemini", baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai", keyUrl: "https://aistudio.google.com/apikey", blurb: "Gemini models, with a free tier in Google AI Studio.", needsKey: true },
-  { kind: "groq", label: "Groq", baseUrl: "https://api.groq.com/openai/v1", keyUrl: "https://console.groq.com/keys", blurb: "Very fast Llama, Qwen and other open models.", needsKey: true },
-  { kind: "mistral", label: "Mistral", baseUrl: "https://api.mistral.ai/v1", keyUrl: "https://console.mistral.ai/api-keys", blurb: "Mistral and Magistral models.", needsKey: true },
-  { kind: "custom", label: "Custom address", baseUrl: "http://localhost:1234/v1", blurb: "Any server that speaks the OpenAI API: LM Studio (port 1234), llama.cpp server (port 8080), vLLM and others.", needsKey: false },
+  {
+    kind: "llamacpp",
+    label: "Llama (local server)",
+    baseUrl: "http://127.0.0.1:8080/v1",
+    blurb: "Run Meta Llama yourself with llama.cpp's llama-server. Chats stay on this PC and no key is needed.",
+    tagline: "llama.cpp llama-server · private",
+    needsKey: false,
+    where: "local",
+    help: "Start the server first, for example: llama-server -m Llama-3.1-8B-Instruct-Q4_K_M.gguf --port 8080. Then press Connect.",
+  },
+  {
+    kind: "lmstudio",
+    label: "LM Studio",
+    baseUrl: "http://127.0.0.1:1234/v1",
+    blurb: "Use the models you downloaded in LM Studio, including Llama. Turn on its Local Server (Developer tab) first.",
+    tagline: "Local server on port 1234 · private",
+    needsKey: false,
+    where: "local",
+    help: "In LM Studio open the Developer tab, load a model and switch the server on.",
+  },
+  { kind: "openrouter", label: "OpenRouter", baseUrl: "https://openrouter.ai/api/v1", keyUrl: "https://openrouter.ai/keys", blurb: "One key for hundreds of models: Llama, Claude, GPT, Gemini and more.", tagline: "Hundreds of models, Llama included", needsKey: true, where: "cloud" },
+  { kind: "groq", label: "Groq", baseUrl: "https://api.groq.com/openai/v1", keyUrl: "https://console.groq.com/keys", blurb: "Very fast Llama, Qwen and other open models.", tagline: "Fast Llama in the cloud", needsKey: true, where: "cloud" },
+  { kind: "openai", label: "OpenAI (ChatGPT)", baseUrl: "https://api.openai.com/v1", keyUrl: "https://platform.openai.com/api-keys", blurb: "GPT models. This needs an API key, which is separate from a ChatGPT subscription.", tagline: "GPT models", needsKey: true, where: "cloud" },
+  { kind: "gemini", label: "Google Gemini", baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai", keyUrl: "https://aistudio.google.com/apikey", blurb: "Gemini models, with a free tier in Google AI Studio.", tagline: "Gemini models, free tier", needsKey: true, where: "cloud" },
+  { kind: "mistral", label: "Mistral", baseUrl: "https://api.mistral.ai/v1", keyUrl: "https://console.mistral.ai/api-keys", blurb: "Mistral and Magistral models.", tagline: "Mistral and Magistral", needsKey: true, where: "cloud" },
+  { kind: "custom", label: "Custom address", baseUrl: "http://localhost:8000/v1", blurb: "Any server that speaks the OpenAI API: vLLM, a server on another computer, or a service not listed here.", tagline: "Any OpenAI-compatible server", needsKey: false, where: "cloud" },
 ];
 
 export const presetOf = (kind: ProviderKind) => PRESETS.find((p) => p.kind === kind) ?? PRESETS[PRESETS.length - 1];
+
+/** "Llama.cpp" style names to show instead of a long .gguf file name. */
+export const prettyModelId = (id: string) => id.replace(/\.gguf$/i, "").replace(/^.*[\\/]/, "");
 
 // ---- model names ----
 // A cloud model is stored as "cloud::<providerId>::<modelId>" so it fits wherever an Ollama model name goes
@@ -62,7 +91,11 @@ export function parseCloud(name: string | null | undefined): { providerId: strin
 export const modelLabel = (m: ModelInfo) => (m.cloud ? `${m.cloud.label || m.cloud.modelId} · ${m.cloud.providerName}` : m.name);
 
 /** The short name to show people. */
-export const displayModel = (name: string | null | undefined) => (name ? parseCloud(name)?.modelId ?? name : "");
+export const displayModel = (name: string | null | undefined) => {
+  if (!name) return "";
+  const c = parseCloud(name);
+  return c ? prettyModelId(c.modelId) : name;
+};
 
 export function isLocalUrl(url: string) {
   try {
@@ -99,7 +132,7 @@ export function providerModelInfos(providers: Provider[]): ModelInfo[] {
         quantization: null,
         capabilities: [...(m.vision ? ["vision"] : []), ...(m.thinking ? ["thinking"] : [])],
         context_length: m.context_length,
-        cloud: { providerId: p.id, providerName: p.name, kind: p.kind, local, modelId: id, label: m.name },
+        cloud: { providerId: p.id, providerName: p.name, kind: p.kind, local, modelId: id, label: prettyModelId(m.name) },
       });
     }
   }
@@ -117,12 +150,12 @@ export function privacyOf(modelName: string | null | undefined, ollamaUrl: strin
 
 /** Picks a sensible few models to switch on the first time a provider is connected. */
 export function suggestEnabled(kind: ProviderKind, models: CloudModel[]): string[] {
-  if (models.length <= 8) return models.map((m) => m.id);
+  if (models.length <= 8 || kind === "llamacpp" || kind === "lmstudio") return models.slice(0, 40).map((m) => m.id);
   const prefer: Record<string, RegExp[]> = {
-    openrouter: [/^anthropic\/claude-(sonnet|opus)-[\d.]+$/, /^openai\/gpt-5(\.\d)?$/, /^openai\/gpt-4o$/, /^google\/gemini-2\.5-(pro|flash)$/, /^meta-llama\/llama-3\.3-70b-instruct$/, /^deepseek\/deepseek-chat/],
+    openrouter: [/^anthropic\/claude-(sonnet|opus)-[\d.]+$/, /^openai\/gpt-5(\.\d)?$/, /^openai\/gpt-4o$/, /^google\/gemini-2\.5-(pro|flash)$/, /^meta-llama\/llama-3\.3-70b-instruct$/, /^meta-llama\/llama-4-(scout|maverick)$/, /^meta-llama\/llama-3\.1-8b-instruct$/, /^deepseek\/deepseek-chat/],
     openai: [/^gpt-5(\.\d)?$/, /^gpt-4o$/, /^gpt-4o-mini$/, /^gpt-4\.1$/, /^o3$/, /^o4-mini$/],
     gemini: [/^gemini-2\.5-(pro|flash)$/, /^gemini-3/],
-    groq: [/^llama-3\.3-70b-versatile$/, /^llama-3\.1-8b-instant$/, /^openai\/gpt-oss-/, /^qwen/],
+    groq: [/^llama-3\.3-70b-versatile$/, /^llama-3\.1-8b-instant$/, /^meta-llama\/llama-4-/, /^openai\/gpt-oss-/, /^qwen/],
     mistral: [/^mistral-(large|medium|small)-latest$/, /^magistral-/, /^pixtral-large-latest$/],
   };
   const picked = new Set<string>();
@@ -158,4 +191,29 @@ export function providerGenerate(model: string, messages: ChatMsg[]) {
   const p = providerOf(model);
   if (!c || !p) return Promise.reject(new Error("That provider was removed."));
   return invoke<string>("provider_generate", { providerId: p.id, kind: p.kind, baseUrl: p.baseUrl, model: c.modelId, messages });
+}
+
+// ---- model menu preferences (favourites and recently used), kept on this computer ----
+const FAV_KEY = "pm.modelFavs";
+const RECENT_KEY = "pm.modelRecent";
+const readList = (k: string): string[] => {
+  try {
+    const v = JSON.parse(localStorage.getItem(k) || "[]");
+    return Array.isArray(v) ? v.filter((x) => typeof x === "string") : [];
+  } catch {
+    return [];
+  }
+};
+export const getFavs = () => readList(FAV_KEY);
+export const getRecent = () => readList(RECENT_KEY);
+export function toggleFav(name: string): string[] {
+  const f = getFavs();
+  const next = f.includes(name) ? f.filter((x) => x !== name) : [...f, name];
+  localStorage.setItem(FAV_KEY, JSON.stringify(next));
+  return next;
+}
+export function pushRecent(name: string): string[] {
+  const next = [name, ...getRecent().filter((x) => x !== name)].slice(0, 6);
+  localStorage.setItem(RECENT_KEY, JSON.stringify(next));
+  return next;
 }

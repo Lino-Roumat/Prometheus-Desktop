@@ -17,8 +17,9 @@ export function startMockOpenAI(port = 5188) {
       const rec = { method: req.method, url: req.url, auth, body: body ? JSON.parse(body) : null };
       requests.push(rec);
       const json = (status, o) => { res.statusCode = status; res.setHeader("Content-Type", "application/json"); res.end(JSON.stringify(o)); };
-      if (auth !== "Bearer " + KEY && !req.url.startsWith("/open/")) return json(401, { error: { message: "Incorrect API key provided" } });
-      const path = req.url.replace(/^\/open/, "");
+      if (auth !== "Bearer " + KEY && !req.url.startsWith("/open/") && !req.url.startsWith("/llama/")) return json(401, { error: { message: "Incorrect API key provided" } });
+      const path = req.url.replace(/^\/(open|llama)/, "");
+      if (req.method === "GET" && req.url.startsWith("/llama/") && path === "/v1/models") return json(200, { data: [{ id: "Llama-3.1-8B-Instruct-Q4_K_M.gguf" }, { id: "Llama-3.2-3B-Instruct.gguf" }] });
       if (req.method === "GET" && path === "/v1/models") {
         return json(200, { data: [{ id: "gpt-4o" }, { id: "gpt-4o-mini" }, { id: "o3-think" }, { id: "text-embedding-3-small" }, { id: "whisper-1" }] });
       }

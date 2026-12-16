@@ -1,9 +1,9 @@
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { Download, RefreshCw } from "./icons";
+import { Cpu, Download, RefreshCw } from "./icons";
 import { Mascot } from "./Mascot";
 import { Button } from "./ui";
 
-export function OllamaHelp({ reason, onRetry, onGetModels }: { reason: "offline" | "no-models"; onRetry: () => void; onGetModels?: () => void }) {
+export function OllamaHelp({ reason, onRetry, onGetModels, onAddServer }: { reason: "offline" | "no-models"; onRetry: () => void; onGetModels?: () => void; onAddServer?: () => void }) {
   const offline = reason === "offline";
   return (
     <div className="mx-auto mt-8 flex max-w-xl animate-rise-in items-start gap-4 rounded-card border border-line bg-el p-5 shadow-card" data-testid="ollama-help">
@@ -29,7 +29,12 @@ export function OllamaHelp({ reason, onRetry, onGetModels }: { reason: "offline"
               </Button>
             )
           )}
-          <Button variant="secondary" icon={<RefreshCw size={15} />} onClick={onRetry}>
+          {onAddServer && (
+            <Button variant="secondary" icon={<Cpu size={15} />} onClick={onAddServer} data-testid="help-llama-server">
+              Use a Llama server instead
+            </Button>
+          )}
+          <Button variant="ghost" icon={<RefreshCw size={15} />} onClick={onRetry}>
             Retry
           </Button>
         </div>

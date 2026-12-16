@@ -18,7 +18,7 @@ await page.waitForSelector("textarea");
 let failures = 0;
 const check = (name, ok, extra = "") => { console.log((ok ? "PASS " : "FAIL ") + name + (ok ? "" : "  " + extra)); if (!ok) failures++; };
 
-await page.click("button:has-text(\"mock:1b\")"); await page.screenshot({ path: "/tmp/e2e-dd.png" }); await page.click("text=Get more models");
+await page.click("button:has-text(\"mock:1b\")"); await page.screenshot({ path: "/tmp/e2e-dd.png" }); await page.click('[data-testid="menu-get-models"]');
 await page.waitForSelector("text=Popular models");
 check("shows PC memory", await page.isVisible("text=about 16 GB"));
 check("tells whether a model fits", await page.isVisible("text=Runs well on your PC"));

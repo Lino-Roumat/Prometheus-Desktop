@@ -45,7 +45,7 @@ export const initScript = (port) => `
   let cb = 1; const cancelled = new Set();
   const models = [{ name: "mock:1b", size: 1e9, parameter_size: "1B", family: "mock", capabilities: [], quantization: null, context_length: 8192 }];
   models.push({ name: "vision:1b", size: 1e9, parameter_size: "1B", family: "mock", capabilities: ["vision"], quantization: null, context_length: 8192 });
-  window.__models = models; window.__chatReqs = [];
+  window.__models = models; window.__chatReqs = []; try { window.__ollamaDown = localStorage.getItem("mock.ollamaDown") === "1"; } catch { window.__ollamaDown = false; }
   const post = (op, query, values) => fetch("http://localhost:${port}/", { method: "POST", body: JSON.stringify({ op, query, values }) }).then((r) => r.json());
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   window.__TAURI_INTERNALS__ = {
@@ -60,8 +60,8 @@ export const initScript = (port) => `
       if (cmd === "plugin:event|listen") return 1;
       if (cmd === "plugin:app|version") return "0.0.0-test";
       if (cmd === "plugin:window|is_maximized") return false;
-      if (cmd === "ollama_status") return { ok: true, version: "mock", error: null };
-      if (cmd === "ollama_models") return models.map((m) => ({ ...m }));
+      if (cmd === "ollama_status") return window.__ollamaDown ? { ok: false, version: null, error: "down" } : { ok: true, version: "mock", error: null };
+      if (cmd === "ollama_models") { if (window.__ollamaDown) throw "down"; } if (cmd === "ollama_models") return models.map((m) => ({ ...m }));
       if (cmd === "system_ram_gb") return 16;
       if (cmd === "ollama_delete") { const i = models.findIndex((m) => m.name === a.name); if (i >= 0) models.splice(i, 1); return null; }
       if (cmd === "ollama_pull") {

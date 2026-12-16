@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Check, Download, Loader2, Trash2, X } from "./icons";
 import { Modal } from "./Modal";
-import { Badge, Button, Progress, SearchField, SectionLabel } from "./ui";
+import { Badge, Button, Progress, SearchField, SectionLabel, Segmented } from "./ui";
 import { CapabilityBadges } from "./ModelDropdown";
 import { CATALOG, FIT_LABEL, fitFor, type Fit } from "../lib/modelCatalog";
 import { formatSize, ollamaDelete, systemRamGb } from "../lib/ollama";
@@ -28,6 +28,7 @@ export function ModelsDialog({
   onCancel,
   onChanged,
   onClose,
+  onAddServer,
 }: {
   baseUrl: string;
   models: ModelInfo[];
@@ -36,10 +37,13 @@ export function ModelsDialog({
   onCancel: (name: string) => void;
   onChanged: () => void;
   onClose: () => void;
+  /** opens Settings > Models > Providers on the Llama server preset */
+  onAddServer?: () => void;
 }) {
   const [ram, setRam] = useState<number | null>(null);
   const [custom, setCustom] = useState("");
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
+  const [fam, setFam] = useState<"all" | "llama" | "other">("all");
   useEffect(() => {
     systemRamGb().then(setRam).catch(() => setRam(null));
   }, []);
@@ -108,10 +112,24 @@ export function ModelsDialog({
         <div className="mb-5 animate-fade-in">{row(customName, customName, "Any model from the Ollama library")}</div>
       )}
 
-      <SectionLabel className="mb-2.5">Popular models</SectionLabel>
+      <div className="mb-3 flex flex-wrap items-center gap-3">
+        <SectionLabel className="flex-1">Popular models</SectionLabel>
+        <Segmented size="sm" value={fam} onChange={setFam} testIdPrefix="catalog-fam" options={[{ value: "all", label: "All" }, { value: "llama", label: "Llama" }, { value: "other", label: "Others" }]} />
+      </div>
+      {fam !== "other" && (
+        <p className="mb-3 text-[12.5px] leading-relaxed text-mu">
+          Llama is Meta's open model family.{" "}
+          {onAddServer && (
+            <button onClick={onAddServer} className="font-semibold text-ac hover:underline">
+              Already run Llama with llama.cpp or LM Studio? Connect your server.
+            </button>
+          )}
+        </p>
+      )}
       <div className="mb-6 space-y-2">
-        {CATALOG.map((m) => {
+        {CATALOG.filter((m) => fam === "all" || m.family === fam).map((m) => {
           const fit = fitFor(m.gb, ram);
+          const best = m.name === (fitFor(4.9, ram) === "toobig" || fitFor(4.9, ram) === "slow" ? "llama3.2:3b" : "llama3.1:8b");
           return row(
             m.name,
             m.label,
@@ -122,7 +140,10 @@ export function ModelsDialog({
                 {fit !== "unknown" && <span className={`font-medium ${fitColor[fit]}`}>{FIT_LABEL[fit]}.</span>}
               </span>
             </>,
-            <CapabilityBadges caps={m.caps} />,
+            <>
+              {best && <Badge tone="accent">Best start</Badge>}
+              <CapabilityBadges caps={m.caps} />
+            </>,
           );
         })}
       </div>
