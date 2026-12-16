@@ -1,11 +1,13 @@
 import { useEffect, useState } from "react";
-import { ArrowLeft, ChevronRight, Library, MessageSquare, MoreHorizontal, Plus, Trash2 } from "./icons";
+import { Check, ChevronRight, Library, MessageSquare, MoreHorizontal, Plus, Trash2 } from "./icons";
 import type { Chat, Collection, ModelInfo, Project } from "../lib/types";
 import { formatBytes } from "./KnowledgePage";
-import { pillPrimary, pillPrimaryStyle } from "./PageHeader";
-import { inputCls } from "./Modal";
+import { PageHeader, pageBody } from "./PageHeader";
+import { Button, IconBtn, IconTile, MenuItem, MenuLabel, Popover, Segmented } from "./ui";
 
-const pillGhost = "flex items-center gap-1.5 rounded-full border border-zinc-300 px-4 py-1.5 text-[13px] font-semibold transition hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-800";
+/** A bordered list with clean rows (chats, linked collections). */
+const listBox = "overflow-hidden rounded-card border border-line bg-el";
+const rowBase = "group flex h-16 w-full items-center gap-3 pl-3.5 pr-3 text-left transition-colors duration-100";
 
 function when(ts: number) {
   const days = Math.floor((new Date().setHours(0, 0, 0, 0) - new Date(ts).setHours(0, 0, 0, 0)) / 86400000);
@@ -58,98 +60,127 @@ export function ProjectPage({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <header data-tauri-drag-region className="flex h-14 shrink-0 items-center gap-3 px-7">
-        <button onClick={onBack} aria-label="Back to Projects" title="Back to Projects" className="rounded-full p-1.5 text-zinc-500 hover:bg-zinc-200">
-          <ArrowLeft size={18} />
-        </button>
-        <h1 data-tauri-drag-region className="flex min-w-0 flex-1 items-center gap-2 truncate text-[15px] font-semibold">
-          {project.icon && <span>{project.icon}</span>}
-          {project.name}
-        </h1>
-        <button onClick={onEdit} aria-label="Edit project" title="Rename or delete" className="rounded-full p-1.5 text-zinc-500 hover:bg-zinc-200">
-          <MoreHorizontal size={18} />
-        </button>
-        <button className={pillPrimary} style={pillPrimaryStyle} onClick={onNewChat}>
-          <Plus size={14} /> New chat in project
-        </button>
-      </header>
-      <div className="min-h-0 flex-1 overflow-y-auto px-7 pb-8 pt-2">
-        <div className="mx-auto max-w-[860px]">
-          <div className="mb-5 inline-flex rounded-full bg-zinc-200/70 p-1 text-[13px] font-semibold">
-            {(["chats", "files", "instructions"] as const).map((t) => (
-              <button key={t} data-testid={`tab-${t}`} onClick={() => setTab(t)} className={`rounded-full px-5 py-1.5 capitalize ${tab === t ? "bg-white shadow-sm" : "text-zinc-500"}`}>
-                {t}
-              </button>
-            ))}
+      <PageHeader
+        title={project.name}
+        onBack={onBack}
+        backLabel="Back to Projects"
+        leading={project.icon ? <span className="flex h-7 w-7 shrink-0 items-center justify-center text-[18px] leading-none">{project.icon}</span> : null}
+      >
+        <IconBtn label="Edit project" tip="bottom" onClick={onEdit}>
+          <MoreHorizontal size={17} />
+        </IconBtn>
+        <Button variant="primary" icon={<Plus size={15} />} onClick={onNewChat}>
+          New chat in project
+        </Button>
+      </PageHeader>
+      <div className="min-h-0 flex-1 overflow-y-auto pb-10 pt-1">
+        <div className={pageBody}>
+        <div className="max-w-[54rem]">
+          <div className="mb-5">
+            <Segmented
+              value={tab}
+              onChange={setTab}
+              testIdPrefix="tab"
+              options={[
+                { value: "chats", label: `Chats${mine.length ? ` · ${mine.length}` : ""}` },
+                { value: "files", label: `Files${files.length ? ` · ${files.length}` : ""}` },
+                { value: "instructions", label: "Instructions" },
+              ]}
+            />
           </div>
 
           {tab === "chats" && (
-            <div className="rounded-2xl border border-zinc-200 bg-white">
-              {mine.map((c, i) => (
-                <button key={c.id} data-testid="project-chat" onClick={() => onOpenChat(c)} className={`flex w-full items-center gap-3 px-5 py-4 text-left hover:bg-zinc-50 dark:hover:bg-zinc-800/40 ${i ? "border-t border-zinc-200" : ""}`}>
-                  <MessageSquare size={16} className="shrink-0" />
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-[14px] font-semibold">{c.title}</span>
-                    <span className="block text-xs text-zinc-500">Last message {when(c.updated_at)}</span>
-                  </span>
-                  <ChevronRight size={16} className="text-zinc-500" />
-                </button>
-              ))}
-              {mine.length === 0 && <div className="px-5 py-8 text-center text-sm text-zinc-500">No chats in this project yet. Start one with the button above.</div>}
+            <div key="chats" className="animate-fade-in">
+              {mine.length > 0 ? (
+                <div className={listBox}>
+                  {mine.map((c, i) => (
+                    <button key={c.id} data-testid="project-chat" onClick={() => onOpenChat(c)} className={`${rowBase} hover:bg-hover ${i ? "border-t border-line" : ""}`}>
+                      <IconTile size="sm" tone="neutral">
+                        {c.icon ? <span className="leading-none">{c.icon}</span> : <MessageSquare size={15} />}
+                      </IconTile>
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-[14px] font-semibold leading-5 text-tx">{c.title}</span>
+                        <span className="block text-[12.5px] leading-5 text-mu">Last message {when(c.updated_at)}</span>
+                      </span>
+                      <ChevronRight size={16} className="shrink-0 text-fa transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-mu" />
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                <div className={`${listBox} px-5 py-10 text-center text-[13px] text-mu`}>No chats in this project yet. Start one with the button above.</div>
+              )}
             </div>
           )}
 
           {tab === "files" && (
-            <div>
-              <p className="mb-4 text-sm text-zinc-600">Chats in this project can quote the collections below. Add documents to a collection in Knowledge and every project using it sees them.</p>
-              <div className="rounded-2xl border border-zinc-200 bg-white">
-                {files.map((c, i) => (
-                  <div key={c.id} data-testid="project-file" className={`flex items-center gap-3 px-5 py-4 ${i ? "border-t border-zinc-200" : ""}`}>
-                    <Library size={16} className="shrink-0 text-ember-500" />
-                    <button onClick={() => onOpenCollection(c.id)} className="min-w-0 flex-1 text-left">
-                      <span className="block truncate text-[14px] font-semibold hover:underline">{c.name}</span>
-                      <span className="block text-xs text-zinc-500">
-                        {c.doc_count} {c.doc_count === 1 ? "document" : "documents"} · {formatBytes(c.bytes)}
-                      </span>
-                    </button>
-                    <button onClick={() => onLink(c.id, false)} title="Remove from project" aria-label={`Remove ${c.name} from project`} className="rounded-full p-1.5 text-zinc-500 hover:bg-zinc-200">
-                      <Trash2 size={14} />
-                    </button>
-                  </div>
-                ))}
-                {files.length === 0 && <div className="px-5 py-8 text-center text-sm text-zinc-500">No collections added yet.</div>}
-              </div>
-              <div className="relative mt-4">
-                <button className={pillGhost} onClick={() => setPicking((p) => !p)} data-testid="add-collection">
-                  <Plus size={14} /> Add from Knowledge
-                </button>
-                {picking && (
-                  <div className="absolute left-0 top-11 z-20 w-72 rounded-xl border border-zinc-200 bg-white p-1 text-sm shadow-xl dark:border-zinc-700 dark:bg-zinc-800">
-                    {available.map((c) => (
-                      <button key={c.id} className="block w-full truncate rounded-lg px-2.5 py-1.5 text-left hover:bg-zinc-100 dark:hover:bg-zinc-700" onClick={() => { onLink(c.id, true); setPicking(false); }}>
-                        {c.name} <span className="text-xs text-zinc-500">· {c.doc_count} docs</span>
+            <div key="files" className="animate-fade-in">
+              <p className="mb-4 max-w-[40rem] text-[13px] leading-relaxed text-mu">Chats in this project can quote the collections below. Add documents to a collection in Knowledge and every project using it sees them.</p>
+              {files.length > 0 ? (
+                <div className={listBox}>
+                  {files.map((c, i) => (
+                    <div key={c.id} data-testid="project-file" className={`${rowBase} hover:bg-hover ${i ? "border-t border-line" : ""}`}>
+                      <IconTile size="sm">{c.icon ? <span className="leading-none">{c.icon}</span> : <Library size={15} />}</IconTile>
+                      <button onClick={() => onOpenCollection(c.id)} className="min-w-0 flex-1 text-left">
+                        <span className="block truncate text-[14px] font-semibold leading-5 text-tx group-hover:text-ac">{c.name}</span>
+                        <span className="block text-[12.5px] leading-5 text-mu">
+                          {c.doc_count} {c.doc_count === 1 ? "document" : "documents"} · {formatBytes(c.bytes)}
+                        </span>
                       </button>
+                      <IconBtn size="sm" label={`Remove ${c.name} from project`} onClick={() => onLink(c.id, false)}>
+                        <Trash2 size={15} />
+                      </IconBtn>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className={`${listBox} px-5 py-10 text-center text-[13px] text-mu`}>No collections added yet.</div>
+              )}
+              <div className="mt-4">
+                <Popover
+                  open={picking}
+                  onOpenChange={setPicking}
+                  className="w-72"
+                  trigger={(toggle) => (
+                    <Button variant="secondary" icon={<Plus size={15} />} onClick={toggle} data-testid="add-collection">
+                      Add from Knowledge
+                    </Button>
+                  )}
+                >
+                  <MenuLabel>Collections</MenuLabel>
+                  <div className="max-h-64 overflow-y-auto">
+                    {available.map((c) => (
+                      <MenuItem
+                        key={c.id}
+                        icon={<Library size={15} />}
+                        label={<span className="block truncate">{c.name}</span>}
+                        hint={`${c.doc_count} docs`}
+                        onClick={() => { onLink(c.id, true); setPicking(false); }}
+                      />
                     ))}
-                    {available.length === 0 && <div className="px-2.5 py-2 text-zinc-500">{collections.length ? "All collections are already added." : "No collections yet. Create one in Knowledge first."}</div>}
                   </div>
-                )}
+                  {available.length === 0 && <div className="px-2.5 pb-2 pt-1 text-[13px] leading-relaxed text-mu">{collections.length ? "All collections are already added." : "No collections yet. Create one in Knowledge first."}</div>}
+                </Popover>
               </div>
             </div>
           )}
 
           {tab === "instructions" && (
-            <div>
-              <p className="mb-3 text-sm text-zinc-600">Every chat in this project follows these instructions.</p>
+            <div key="instructions" className="animate-fade-in">
+              <p className="mb-3 text-[13px] text-mu">Every chat in this project follows these instructions.</p>
               <textarea
                 data-testid="instructions"
-                className={`${inputCls} min-h-[220px]`}
+                className="field min-h-[14rem]"
                 value={instructions}
                 onChange={(e) => { setInstructions(e.target.value); setSavedAt(false); }}
                 placeholder="e.g. You help me learn Spanish. Answer in simple Spanish and correct my mistakes."
               />
-              <div className="mt-4 flex max-w-[360px] items-center gap-3 text-sm">
-                <span className="shrink-0 font-medium">Default model</span>
-                <select className={inputCls} value={model} onChange={(e) => { setModel(e.target.value); setSavedAt(false); }}>
+              <div className="mt-4 flex items-center gap-4 rounded-card border border-line bg-el px-4 py-3">
+                <div className="min-w-0 flex-1">
+                  <div className="text-[13.5px] font-semibold text-tx">Default model</div>
+                  <div className="text-[12.5px] text-mu">Used for new chats in this project</div>
+                </div>
+                <div className="w-60 shrink-0">
+                <select className="field" value={model} onChange={(e) => { setModel(e.target.value); setSavedAt(false); }}>
                   <option value="">Use the app's default</option>
                   {models.map((m) => (
                     <option key={m.name} value={m.name}>
@@ -157,20 +188,21 @@ export function ProjectPage({
                     </option>
                   ))}
                 </select>
+                </div>
               </div>
               <div className="mt-4 flex items-center gap-3">
-                <button
-                  className={pillPrimary}
-                  style={pillPrimaryStyle}
-                  disabled={!dirty}
-                  onClick={() => { onSave({ instructions, model: model || null }); setSavedAt(true); }}
-                >
+                <Button variant="primary" size="lg" disabled={!dirty} onClick={() => { onSave({ instructions, model: model || null }); setSavedAt(true); }}>
                   Save
-                </button>
-                {savedAt && !dirty && <span className="text-xs text-emerald-600">Saved</span>}
+                </Button>
+                {savedAt && !dirty && (
+                  <span className="flex animate-fade-in items-center gap-1 text-[12.5px] font-semibold text-ok">
+                    <Check size={14} /> Saved
+                  </span>
+                )}
               </div>
             </div>
           )}
+        </div>
         </div>
       </div>
     </div>

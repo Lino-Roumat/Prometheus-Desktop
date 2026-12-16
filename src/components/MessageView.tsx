@@ -4,13 +4,12 @@ import {
   AtSign,
   BookmarkPlus,
   Check,
-  ChevronDown,
   ChevronLeft,
   ChevronRight,
   ClipboardList,
   Copy,
   FileDown,
-  FileImage,
+  FileText,
   Languages,
   Menu,
   NotebookPen,
@@ -22,9 +21,10 @@ import {
   X,
 } from "./icons";
 import { Markdown } from "./Markdown";
+import { play } from "../lib/sound";
 import { CreationCard, type CreationUi } from "./CreationCard";
 import { parseSegments } from "../lib/creations";
-import { IconBtn, MenuItem, MenuLabel, Popover, Divider } from "./ui";
+import { Button, IconBtn, MenuItem, MenuLabel, Popover, Divider, SectionLabel } from "./ui";
 import { UsageBadge } from "./UsageCard";
 import { Mascot, type MascotState } from "./Mascot";
 import { CapabilityBadges } from "./ModelDropdown";
@@ -41,6 +41,7 @@ function useCopy() {
     copied,
     copy: (text: string) => {
       navigator.clipboard.writeText(text);
+      play("copy");
       setCopied(true);
       setTimeout(() => setCopied(false), 1500);
     },
@@ -75,6 +76,17 @@ export function useSpeech() {
     synth.speak(u);
   };
   return { speakingId, speak };
+}
+
+/** "4 seconds", "2m 40s", "1h 5m": how long the model thought, the way a person would say it. */
+export function formatDuration(ms: number): string {
+  const sec = Math.max(1, Math.round(ms / 1000));
+  if (sec < 60) return `${sec} second${sec === 1 ? "" : "s"}`;
+  const m = Math.floor(sec / 60);
+  const r = sec % 60;
+  if (m < 60) return r ? `${m}m ${r}s` : `${m} minute${m === 1 ? "" : "s"}`;
+  const h = Math.floor(m / 60);
+  return m % 60 ? `${h}h ${m % 60}m` : `${h} hour${h === 1 ? "" : "s"}`;
 }
 
 // ---------------------------------------------------------------- user message
@@ -113,22 +125,22 @@ export function UserMessage({
             }
             if (e.key === "Escape") setEditing(false);
           }}
-          className="min-h-[90px] w-full resize-y rounded-2xl border border-ember-400 bg-zinc-50 px-4 py-3 text-[15px] outline-none dark:bg-zinc-800"
+          className="field min-h-[96px] !rounded-[20px] !text-[15px]"
         />
         <div className="mt-2 flex justify-end gap-2">
-          <button onClick={() => { setEditing(false); setText(msg.content); }} className="rounded-lg px-3 py-1.5 text-sm hover:bg-zinc-200 dark:hover:bg-zinc-800">
+          <Button variant="ghost" onClick={() => { setEditing(false); setText(msg.content); }}>
             Cancel
-          </button>
-          <button
+          </Button>
+          <Button
+            variant="primary"
             disabled={!text.trim()}
             onClick={() => {
               setEditing(false);
               onEdit(text.trim());
             }}
-            className="rounded-lg bg-ember-500 px-3 py-1.5 text-sm font-medium text-white hover:bg-ember-400 disabled:opacity-40"
           >
             Send
-          </button>
+          </Button>
         </div>
       </div>
     );
@@ -136,37 +148,38 @@ export function UserMessage({
 
   const atts = parseAttachments(msg.attachments);
   return (
-    <div className="flex flex-col items-end">
+    <div className="group/msg flex animate-msg-in flex-col items-end">
       {atts.length > 0 && (
-        <div className="mb-1.5 flex max-w-[80%] flex-wrap justify-end gap-2">
+        <div className="mb-2 flex max-w-[80%] flex-wrap justify-end gap-2">
           {atts.map((a, i) =>
             a.kind === "image" ? (
-              <img key={i} src={`data:${a.mime};base64,${a.data}`} alt={a.name} title={a.name} className="max-h-48 max-w-[16rem] rounded-xl object-cover" />
+              <img key={i} src={`data:${a.mime};base64,${a.data}`} alt={a.name} title={a.name} className="max-h-48 max-w-[16rem] rounded-card border border-line object-cover" />
             ) : (
-              <span key={i} className="flex items-center gap-1.5 rounded-lg bg-zinc-200 px-2.5 py-1.5 text-xs dark:bg-zinc-700" title={a.name}>
-                <FileImage size={14} /> <span className="max-w-[200px] truncate">{a.name}</span>
+              <span key={i} className="flex h-11 items-center gap-2.5 rounded-ctl border border-line bg-el pl-1.5 pr-3 text-[13px]" title={a.name}>
+                <span className="flex h-8 w-8 items-center justify-center rounded-[9px] bg-acs text-ac"><FileText size={15} /></span>
+                <span className="max-w-[200px] truncate font-medium">{a.name}</span>
               </span>
             ),
           )}
         </div>
       )}
       {msg.content && (
-      <div className="max-w-[80%] whitespace-pre-wrap break-words rounded-2xl rounded-br-md bg-ember-600/25 px-4 py-2.5 text-[15px] leading-relaxed dark:bg-ember-500/20">
+      <div className="max-w-[80%] whitespace-pre-wrap break-words rounded-[22px] bg-bub px-4 py-2.5 text-[15px] leading-relaxed text-bubt">
         {msg.content}
       </div>
       )}
-      <div className="mt-1 flex items-center gap-0.5">
-        <IconBtn label={copied ? "Copied" : "Copy"} onClick={() => copy(msg.content)}>
-          {copied ? <Check size={14} /> : <Copy size={14} />}
+      <div className="mt-1 flex items-center gap-0.5 opacity-0 transition-opacity duration-150 focus-within:opacity-100 group-hover/msg:opacity-100">
+        <IconBtn size="sm" label={copied ? "Copied" : "Copy"} onClick={() => copy(msg.content)}>
+          {copied ? <Check size={15} className="text-ok" /> : <Copy size={15} />}
         </IconBtn>
-        <IconBtn label="Edit and resend" disabled={disabled} onClick={() => setEditing(true)}>
-          <Pencil size={14} />
+        <IconBtn size="sm" label="Edit and resend" disabled={disabled} onClick={() => setEditing(true)}>
+          <Pencil size={15} />
         </IconBtn>
-        <IconBtn label="Save as a prompt" onClick={onSavePrompt}>
-          <BookmarkPlus size={14} />
+        <IconBtn size="sm" label="Save as a prompt" onClick={onSavePrompt}>
+          <BookmarkPlus size={15} />
         </IconBtn>
-        <IconBtn label="Delete" disabled={disabled} onClick={onDelete}>
-          <Trash2 size={14} />
+        <IconBtn size="sm" label="Delete" disabled={disabled} onClick={onDelete}>
+          <Trash2 size={15} />
         </IconBtn>
       </div>
     </div>
@@ -231,29 +244,39 @@ export function AssistantMessage({
   const thoughtLabel = thinkingNow
     ? "Thinking…"
     : msg.thinking_ms
-      ? `Thought for ${(msg.thinking_ms / 1000).toFixed(1)} seconds`
+      ? `Thought for ${formatDuration(msg.thinking_ms)}`
       : "Thoughts";
   const translation = translationDraft ?? (msg.translation ? { lang: msg.translation_lang ?? "", text: msg.translation } : null);
 
   return (
-    <div className="flex gap-3">
-      <Mascot state={mascotState} size={32} className="mt-0.5" />
+    <div className={`group/msg flex gap-3.5 ${streaming ? "animate-msg-in" : ""}`}>
+      <span className={!streaming && Date.now() - msg.created_at < 2500 ? "mascot-hop inline-flex h-8 shrink-0" : "inline-flex h-8 shrink-0"}>
+        <Mascot state={mascotState} size={32} />
+      </span>
       <div className="min-w-0 flex-1">
       {thinking && (
-        <div className="mb-3">
+        <div className="mb-2">
           <button
             onClick={() => setUserOpen(!showThinking)}
-            className="flex items-center gap-2 text-[15px] text-zinc-500 hover:text-zinc-700 dark:hover:text-zinc-300"
+            aria-expanded={showThinking}
+            className="group/th -ml-2 flex h-8 items-center gap-1.5 rounded-pill pl-2 pr-3 text-[14px] text-mu transition-colors hover:bg-hover hover:text-tx"
           >
-            {showThinking ? <ChevronDown size={15} /> : <ChevronRight size={15} />}
+            <ChevronRight size={15} className={`shrink-0 transition-transform duration-200 ${showThinking ? "rotate-90" : ""}`} />
             <span className={thinkingNow ? "shimmer-text" : ""}>{thoughtLabel}</span>
           </button>
-          {showThinking && (
-            <div className="mt-3 whitespace-pre-wrap pl-[23px] text-[14.5px] leading-relaxed text-zinc-500 dark:text-zinc-400">{thinking}</div>
-          )}
+          <div className="collapse" data-open={showThinking}>
+            <div>
+              <div className="ml-[7px] mt-1.5 whitespace-pre-wrap border-l-2 border-line pl-4 text-[14px] leading-relaxed text-mu">{thinking}</div>
+            </div>
+          </div>
         </div>
       )}
-      <div className={`prose prose-zinc max-w-none text-[15px] leading-relaxed dark:prose-invert`}>
+      <div className={`prose max-w-none text-[15px] ${thinking ? "" : "pt-1"} ${streaming && msg.content && !openFence ? "streaming-caret" : ""}`}>
+        {streaming && !msg.content && !thinking && (
+          <div className="-mt-1 flex h-8 items-center text-[14px]" data-testid="waiting">
+            <span className="shimmer-text">Thinking…</span>
+          </div>
+        )}
         {msg.content
           ? parseSegments(msg.content).map((seg, i) =>
               seg.kind === "text" ? (
@@ -265,8 +288,8 @@ export function AssistantMessage({
           : null}
       </div>
       {!streaming && actions && parseSources(msg.sources).length > 0 && (
-        <div className="mt-3" data-testid="sources">
-          <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-zinc-500">Sources</div>
+        <div className="mt-4" data-testid="sources">
+          <SectionLabel className="mb-2">Sources</SectionLabel>
           <div className="flex flex-wrap gap-2">
             {parseSources(msg.sources).map((s) => (
               <button
@@ -274,9 +297,9 @@ export function AssistantMessage({
                 data-testid="source-chip"
                 title={s.text.slice(0, 300)}
                 onClick={() => actions.onOpenSource(s)}
-                className="flex max-w-[320px] items-center gap-1.5 rounded-full border border-zinc-300 px-3 py-1 text-xs hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-800"
+                className="press flex h-8 max-w-[320px] items-center gap-2 rounded-pill border border-line2 bg-el pl-1.5 pr-3 text-[12.5px] font-medium hover:border-ac/50 hover:bg-acs"
               >
-                <span className="font-semibold text-ember-600">[{s.n}]</span>
+                <span className="flex h-5 min-w-5 items-center justify-center rounded-pill bg-acs px-1 text-[11px] font-bold tabular-nums text-ac">{s.n}</span>
                 <span className="truncate">{s.doc}</span>
               </button>
             ))}
@@ -284,35 +307,35 @@ export function AssistantMessage({
         </div>
       )}
       {msg.error && (
-        <div className="mt-2 flex items-start gap-2 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-400">
-          <AlertTriangle size={16} className="mt-0.5 shrink-0" />
-          <span>{msg.error}</span>
+        <div className="mt-3 flex animate-fade-in items-start gap-2.5 rounded-ctl border border-err/25 bg-errs px-3.5 py-2.5 text-[13.5px] leading-relaxed text-err">
+          <AlertTriangle size={16} className="mt-[3px] shrink-0" />
+          <span className="min-w-0 break-words">{msg.error}</span>
         </div>
       )}
       {translation && (
-        <div className="mt-3 rounded-xl border border-zinc-200 bg-zinc-50 px-4 py-3 dark:border-zinc-700/70 dark:bg-zinc-800/50">
-          <div className="mb-1 flex items-center gap-2 text-xs text-zinc-500">
-            <Languages size={13} /> Translation · {translation.lang}
+        <div className="mt-4 animate-fade-in rounded-card border border-line bg-side px-4 pb-3.5 pt-2">
+          <div className="mb-1.5 flex h-7 items-center gap-2 text-[12px] font-semibold text-mu">
+            <Languages size={14} className="text-ac" /> Translation · {translation.lang}
             {!translationDraft && actions && (
-              <button className="ml-auto hover:text-zinc-200" title="Remove translation" onClick={actions.onClearTranslation}>
+              <IconBtn size="xs" label="Remove translation" className="ml-auto -mr-1.5" onClick={actions.onClearTranslation}>
                 <X size={13} />
-              </button>
+              </IconBtn>
             )}
           </div>
-          <div className={`prose prose-zinc max-w-none text-[15px] dark:prose-invert`}>
+          <div className={`prose max-w-none text-[15px]`}>
             <Markdown text={translation.text} />
           </div>
         </div>
       )}
 
       {!streaming && actions && (
-        <div className="mt-2 flex items-center gap-0.5">
+        <div className="-ml-1.5 mt-2 flex items-center gap-0.5">
           {versions && versions.count > 1 && (
-            <div className="mr-1 flex items-center text-xs text-zinc-500">
+            <div className="mr-1 flex items-center text-[12px] font-medium text-mu">
               <IconBtn label="Previous answer" onClick={versions.onPrev} disabled={versions.index === 0 || busy}>
                 <ChevronLeft size={14} />
               </IconBtn>
-              <span className="tabular-nums">
+              <span className="min-w-7 text-center tabular-nums">
                 {versions.index + 1}/{versions.count}
               </span>
               <IconBtn label="Next answer" onClick={versions.onNext} disabled={versions.index === versions.count - 1 || busy}>
@@ -320,20 +343,20 @@ export function AssistantMessage({
               </IconBtn>
             </div>
           )}
-          <IconBtn label={copied ? "Copied" : "Copy"} onClick={() => copy(msg.content)}>
-            {copied ? <Check size={15} /> : <Copy size={15} />}
+          <IconBtn size="sm" label={copied ? "Copied" : "Copy"} onClick={() => copy(msg.content)}>
+            {copied ? <Check size={15} className="text-ok" /> : <Copy size={15} />}
           </IconBtn>
-          <IconBtn label={speaking ? "Stop reading" : "Read aloud"} onClick={actions.onSpeak} active={speaking}>
+          <IconBtn size="sm" label={speaking ? "Stop reading" : "Read aloud"} onClick={actions.onSpeak} active={speaking}>
             {speaking ? <Square size={13} fill="currentColor" /> : <Volume2 size={15} />}
           </IconBtn>
-          <IconBtn label="Regenerate" onClick={actions.onRegenerate} disabled={busy}>
+          <IconBtn size="sm" label="Regenerate" onClick={actions.onRegenerate} disabled={busy}>
             <RotateCcw size={15} />
           </IconBtn>
           <Popover
             side="top"
             className="w-80"
             trigger={(toggle, open) => (
-              <IconBtn label="Answer with another model" onClick={toggle} active={open} disabled={busy}>
+              <IconBtn size="sm" label="Answer with another model" onClick={toggle} active={open} disabled={busy}>
                 <AtSign size={15} />
               </IconBtn>
             )}
@@ -364,7 +387,7 @@ export function AssistantMessage({
             side="top"
             className="w-52"
             trigger={(toggle, open) => (
-              <IconBtn label="Translate" onClick={toggle} active={open} disabled={busy}>
+              <IconBtn size="sm" label="Translate" onClick={toggle} active={open} disabled={busy}>
                 <Languages size={15} />
               </IconBtn>
             )}
@@ -394,16 +417,16 @@ export function AssistantMessage({
               setTimeout(() => setSaved(false), 2000);
             }}
           >
-            {saved ? <Check size={15} /> : <NotebookPen size={15} />}
+            {saved ? <Check size={15} className="text-ok" /> : <NotebookPen size={15} />}
           </IconBtn>
-          <IconBtn label="Delete" onClick={actions.onDelete} disabled={busy}>
+          <IconBtn size="sm" label="Delete" onClick={actions.onDelete} disabled={busy}>
             <Trash2 size={15} />
           </IconBtn>
           <Popover
             side="top"
             className="w-56"
             trigger={(toggle, open) => (
-              <IconBtn label="More actions" onClick={toggle} active={open}>
+              <IconBtn size="sm" label="More actions" onClick={toggle} active={open}>
                 <Menu size={15} />
               </IconBtn>
             )}

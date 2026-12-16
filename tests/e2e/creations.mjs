@@ -6,7 +6,7 @@ const require = createRequire(import.meta.url);
 let chromium;
 try { ({ chromium } = require("playwright")); } catch { ({ chromium } = createRequire(execSync("npm root -g").toString().trim() + "/")("playwright")); }
 
-const { server, db, port } = await startBackend(5194);
+const { server, db, port } = await startBackend(5192);
 const browser = await chromium.launch();
 const page = await browser.newPage({ viewport: { width: 1360, height: 860 } });
 const errors = [];

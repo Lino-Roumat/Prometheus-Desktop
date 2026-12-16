@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Folder, Library, MessageSquare, Search } from "./icons";
 import type { Chat, Note, Project } from "../lib/types";
 import * as db from "../lib/db";
+import { SectionLabel } from "./ui";
 
 type Hit = { key: string; group: "Chats" | "Knowledge" | "Projects"; label: string; icon: React.ReactNode; run: () => void };
 
@@ -72,18 +73,19 @@ export function SearchModal({
   let lastGroup = "";
   return (
     <div
-      className="fixed inset-0 z-[60] flex items-start justify-center p-6 pt-[12vh] backdrop-blur-sm"
-      style={{ background: "color-mix(in srgb, var(--color-zinc-950) 35%, transparent)" }}
+      className="fixed inset-0 z-[60] flex animate-overlay-in items-start justify-center p-6 pt-[12vh] backdrop-blur-[2px]"
+      style={{ background: "var(--pm-overlay)" }}
       onMouseDown={onClose}
     >
       <div
         role="dialog"
         aria-label="Search"
+        aria-modal="true"
         onMouseDown={(e) => e.stopPropagation()}
-        className="flex max-h-[60vh] w-full max-w-[600px] flex-col overflow-hidden rounded-[20px] border border-zinc-200 bg-white shadow-2xl"
+        className="flex max-h-[min(60vh,560px)] w-full max-w-[600px] animate-dialog-in flex-col overflow-hidden rounded-dialog border border-line bg-el text-tx shadow-dialog"
       >
-        <div className="flex shrink-0 items-center gap-3 border-b border-zinc-200 px-5 py-4">
-          <Search size={18} />
+        <div className="flex h-14 shrink-0 items-center gap-3 border-b border-line pl-5 pr-4">
+          <Search size={18} className="shrink-0 text-mu" />
           <input
             autoFocus
             value={q}
@@ -99,33 +101,49 @@ export function SearchModal({
               } else if (e.key === "Enter") go(hits[sel]);
             }}
             placeholder="Search chats, knowledge and projects"
-            className="min-w-0 flex-1 !rounded-none bg-transparent text-[15px] outline-none placeholder:text-zinc-500"
+            className="h-full min-w-0 flex-1 bg-transparent text-[15px] text-tx outline-none placeholder:text-fa"
           />
-          <kbd className="rounded-md border border-zinc-300 px-1.5 text-[10.5px] text-zinc-500" style={{ fontFamily: "var(--font-mono)" }}>
-            Esc
-          </kbd>
+          <kbd>Esc</kbd>
         </div>
-        <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto p-2">
+        <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
           {hits.map((h, i) => {
             const header = h.group !== lastGroup ? h.group : null;
             lastGroup = h.group;
+            const on = i === sel;
             return (
               <div key={h.key}>
-                {header && <div className="px-3 pb-1 pt-3 text-[11px] font-semibold uppercase tracking-wider text-zinc-500">{header}</div>}
+                {header && <SectionLabel className="px-3 pb-1.5 pt-4">{header}</SectionLabel>}
                 <button
                   data-i={i}
                   onMouseMove={() => setSel(i)}
                   onClick={() => go(h)}
-                  className={`flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-sm ${i === sel ? "bg-zinc-200" : ""}`}
+                  className={`flex h-10 w-full items-center gap-3 rounded-item px-3 text-left text-[14px] transition-colors duration-75 ${on ? "bg-active text-tx" : "text-tx"}`}
                 >
-                  <span className="text-zinc-500">{h.icon}</span>
+                  <span className={`flex h-5 w-5 shrink-0 items-center justify-center ${on ? "text-ac" : "text-mu"}`}>{h.icon}</span>
                   <span className="min-w-0 flex-1 truncate">{h.label}</span>
-                  {i === sel && <span className="text-xs text-zinc-500">Open</span>}
+                  {on && (
+                    <span className="flex shrink-0 items-center gap-2 text-[12px] font-medium text-mu">
+                      Open <kbd>↵</kbd>
+                    </span>
+                  )}
                 </button>
               </div>
             );
           })}
-          {hits.length === 0 && <div className="px-3 py-8 text-center text-sm text-zinc-500">Nothing found for “{q}”.</div>}
+          {hits.length === 0 && (
+            <div className="flex flex-col items-center px-6 py-10 text-center animate-fade-in">
+              <span className="mb-3 flex h-11 w-11 items-center justify-center rounded-ctl bg-hover text-mu">
+                <Search size={19} />
+              </span>
+              <div className="text-[14px] font-semibold">No results</div>
+              <div className="mt-1 text-[13px] text-mu">Nothing found for “{q.trim()}”. Try another word.</div>
+            </div>
+          )}
+        </div>
+        <div className="flex h-10 shrink-0 items-center gap-4 border-t border-line bg-side px-5 text-[12px] text-mu">
+          <span className="flex items-center gap-1.5"><kbd>↑</kbd><kbd>↓</kbd> to move</span>
+          <span className="flex items-center gap-1.5"><kbd>↵</kbd> to open</span>
+          <span className="flex items-center gap-1.5"><kbd>Esc</kbd> to close</span>
         </div>
       </div>
     </div>

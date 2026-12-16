@@ -1,8 +1,8 @@
 import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
-import { ArrowUp, BookMarked, Check, FileImage, Library, MessageSquareShare, Plus, Settings2, Square, X } from "./icons";
+import { ArrowUp, BookMarked, Check, FileImage, FileText, Library, MessageSquareShare, Plus, Settings2, Square, X } from "./icons";
 import { MAX_ATTACHMENTS, fileToAttachment, type Attachment } from "../lib/attachments";
 import type { Chat, Collection, SavedPrompt } from "../lib/types";
-import { Divider, IconBtn, MenuItem, MenuLabel, Popover } from "./ui";
+import { Divider, IconBtn, MenuItem, MenuLabel, Popover, menuPanel } from "./ui";
 
 export interface ComposerHandle {
   focus: () => void;
@@ -100,6 +100,7 @@ export const Composer = forwardRef<
     setTimeout(() => ref.current?.focus(), 0);
   };
 
+  const canSend = (!!text.trim() || atts.length > 0) && !disabled && !needsVision;
   const send = () => {
     const t = text.trim();
     if ((!t && !atts.length) || streaming || disabled || needsVision) return;
@@ -110,10 +111,10 @@ export const Composer = forwardRef<
   };
 
   return (
-    <div className="mx-auto w-full px-4 pb-3 pt-1" style={{ maxWidth: "var(--chat-w, 48rem)" }}>
+    <div className="mx-auto w-full px-6 pb-3 pt-1" style={{ maxWidth: "calc(var(--chat-w, 48rem) + 3rem)" }}>
       <div
-        className={`relative rounded-[26px] border bg-zinc-100 shadow-sm transition-colors duration-200 focus-within:border-ember-400 dark:bg-zinc-800 ${
-          dragging ? "border-ember-400 ring-2 ring-ember-400/40" : "border-zinc-300 dark:border-zinc-700"
+        className={`relative rounded-[26px] border bg-el shadow-[0_2px_10px_-4px_rgb(0_0_0/0.08)] transition-[border-color,box-shadow] duration-200 focus-within:border-ac/45 focus-within:shadow-[0_0_0_4px_var(--pm-ring-soft),0_4px_16px_-6px_rgb(0_0_0/0.12)] ${
+          dragging ? "border-ac bg-acs shadow-[0_0_0_4px_var(--pm-ring-soft)]" : "border-line2"
         }`}
         onDragOver={(e) => {
           if (e.dataTransfer.types.includes("Files")) {
@@ -144,22 +145,22 @@ export const Composer = forwardRef<
         {atts.length > 0 && (
           <div className="flex flex-wrap gap-2 px-3 pt-3">
             {atts.map((a, i) => (
-              <span key={i} className="flex items-center gap-2 rounded-lg bg-zinc-200 py-1 pl-1 pr-2 text-xs dark:bg-zinc-700">
+              <span key={i} className="group/att flex h-12 animate-pop-in items-center gap-2.5 rounded-ctl border border-line bg-side py-1 pl-1 pr-1.5 text-[12.5px]">
                 {a.kind === "image" ? (
-                  <img src={`data:${a.mime};base64,${a.data}`} alt="" className="h-9 w-9 rounded object-cover" />
+                  <img src={`data:${a.mime};base64,${a.data}`} alt="" className="h-10 w-10 rounded-[8px] object-cover" />
                 ) : (
-                  <FileImage size={16} className="ml-1" />
+                  <span className="flex h-10 w-10 items-center justify-center rounded-[8px] bg-acs text-ac"><FileText size={17} /></span>
                 )}
-                <span className="max-w-[160px] truncate">{a.name}</span>
-                <button onClick={() => setAtts((cur) => cur.filter((_, j) => j !== i))} aria-label={`Remove ${a.name}`} title="Remove">
-                  <X size={12} />
+                <span className="max-w-[160px] truncate font-medium">{a.name}</span>
+                <button onClick={() => setAtts((cur) => cur.filter((_, j) => j !== i))} aria-label={`Remove ${a.name}`} title="Remove" className="press flex h-6 w-6 items-center justify-center rounded-pill text-mu hover:bg-hover hover:text-tx">
+                  <X size={13} />
                 </button>
               </span>
             ))}
           </div>
         )}
         {(notice || needsVision) && (
-          <div className="px-4 pt-2 text-xs text-amber-500">
+          <div className="px-5 pt-3 text-[12.5px] leading-relaxed text-warn">
             {needsVision ? (
               <>
                 The selected model can't see pictures. Choose a model with the Vision badge
@@ -180,8 +181,8 @@ export const Composer = forwardRef<
           </div>
         )}
         {slash != null && (
-          <div className="absolute bottom-full left-0 z-30 mb-2 w-full rounded-xl border border-zinc-200 bg-white p-1 text-sm shadow-xl dark:border-zinc-700 dark:bg-zinc-800">
-            <div className="px-2.5 pb-1 pt-1.5 text-[11px] font-medium uppercase tracking-wide text-zinc-500">Saved prompts</div>
+          <div className={`absolute bottom-full left-0 z-30 mb-2 w-full origin-bottom animate-pop-up ${menuPanel}`}>
+            <MenuLabel>Saved prompts</MenuLabel>
             {matches.map((p, i) => (
               <button
                 key={p.id}
@@ -189,14 +190,14 @@ export const Composer = forwardRef<
                   e.preventDefault();
                   pick(p);
                 }}
-                className={`block w-full rounded-lg px-2.5 py-1.5 text-left ${i === slashIndex ? "bg-zinc-100 dark:bg-zinc-700" : ""}`}
+                className={`block w-full rounded-item px-2.5 py-1.5 text-left transition-colors ${i === slashIndex ? "bg-hover" : "hover:bg-hover"}`}
               >
-                <div className="font-medium">{p.title}</div>
-                <div className="truncate text-xs text-zinc-500">{p.content}</div>
+                <div className="font-semibold">{p.title}</div>
+                <div className="truncate text-[12px] text-mu">{p.content}</div>
               </button>
             ))}
             {matches.length === 0 && (
-              <div className="px-2.5 py-1.5 text-zinc-500">{prompts.length ? "No prompt matches." : "You have no saved prompts yet."}</div>
+              <div className="px-2.5 py-2 text-mu">{prompts.length ? "No prompt matches." : "You have no saved prompts yet."}</div>
             )}
             <button
               onMouseDown={(e) => {
@@ -204,7 +205,7 @@ export const Composer = forwardRef<
                 setText("");
                 onManagePrompts();
               }}
-              className="mt-1 block w-full rounded-lg border-t border-zinc-200 px-2.5 py-1.5 text-left text-xs text-zinc-500 hover:text-zinc-200 dark:border-zinc-700"
+              className="mt-1.5 block w-full rounded-item border-t border-line px-2.5 pb-1 pt-2.5 text-left text-[12px] font-medium text-mu hover:text-tx"
             >
               Manage saved prompts…
             </button>
@@ -216,12 +217,14 @@ export const Composer = forwardRef<
               const c = collections.find((x) => x.id === id);
               if (!c) return null;
               return (
-                <span key={id} className="flex items-center gap-1.5 rounded-lg bg-ember-500/12 px-2 py-1 text-xs text-ember-600">
-                  <Library size={12} /> <span className="max-w-[200px] truncate">{c.name}</span>
-                  {!projectKnowledgeIds.includes(id) && (
-                    <button onClick={() => onToggleCollection(id)} title="Stop using this collection" aria-label={`Stop using ${c.name}`}>
+                <span key={id} className="flex h-7 animate-pop-in items-center gap-1.5 rounded-pill bg-acs pl-2.5 pr-1 text-[12px] font-semibold text-ac">
+                  <Library size={13} /> <span className="max-w-[200px] truncate">{c.name}</span>
+                  {!projectKnowledgeIds.includes(id) ? (
+                    <button onClick={() => onToggleCollection(id)} title="Stop using this collection" aria-label={`Stop using ${c.name}`} className="press flex h-5 w-5 items-center justify-center rounded-pill hover:bg-ac/15">
                       <X size={12} />
                     </button>
+                  ) : (
+                    <span className="pr-1.5" />
                   )}
                 </span>
               );
@@ -231,9 +234,9 @@ export const Composer = forwardRef<
         {linkedChats.length > 0 && (
           <div className="flex flex-wrap gap-1.5 px-3 pt-3">
             {linkedChats.map((c) => (
-              <span key={c.id} className="flex items-center gap-1.5 rounded-lg bg-zinc-200 px-2 py-1 text-xs dark:bg-zinc-700">
-                <MessageSquareShare size={12} /> <span className="max-w-[200px] truncate">{c.title}</span>
-                <button onClick={() => onUnlinkChat(c.id)} title="Remove">
+              <span key={c.id} className="flex h-7 animate-pop-in items-center gap-1.5 rounded-pill bg-hover pl-2.5 pr-1 text-[12px] font-semibold text-tx">
+                <MessageSquareShare size={13} className="text-mu" /> <span className="max-w-[200px] truncate">{c.title}</span>
+                <button onClick={() => onUnlinkChat(c.id)} title="Remove" aria-label={`Remove ${c.title}`} className="press flex h-5 w-5 items-center justify-center rounded-pill text-mu hover:bg-active hover:text-tx">
                   <X size={12} />
                 </button>
               </span>
@@ -276,15 +279,15 @@ export const Composer = forwardRef<
             }
           }}
           placeholder={placeholder ?? "Message Prometheus…"}
-          className="block max-h-[280px] w-full resize-none bg-transparent px-5 pb-1 pt-4 text-[15px] outline-none placeholder:text-zinc-500"
+          className="block max-h-[280px] w-full resize-none bg-transparent px-5 pb-1 pt-4 text-[15px] leading-relaxed outline-none placeholder:text-fa"
         />
-        <div className="flex items-center gap-1 px-3 pb-3">
+        <div className="flex h-14 items-center gap-1 px-3 pb-1">
           <Popover
             side="top"
             className="w-72"
             trigger={(toggle, open) => (
-              <IconBtn label="Add to your message" onClick={() => { setPanel(null); toggle(); }} active={open} className="!h-8 !w-8">
-                <Plus size={18} />
+              <IconBtn label="Add files, prompts or knowledge" size="lg" onClick={() => { setPanel(null); toggle(); }} active={open}>
+                <Plus size={19} className={`transition-transform duration-200 ${open ? "rotate-45" : ""}`} />
               </IconBtn>
             )}
           >
@@ -304,7 +307,7 @@ export const Composer = forwardRef<
                       />
                     );
                   })}
-                  {collections.length === 0 && <div className="px-2.5 py-2 text-zinc-500">No collections yet. Make one in Knowledge.</div>}
+                  {collections.length === 0 && <div className="px-2.5 py-2 text-[13px] text-mu">No collections yet. Make one in Knowledge.</div>}
                 </div>
               ) : panel === "chats" ? (
                 <div className="max-h-72 overflow-y-auto">
@@ -320,7 +323,7 @@ export const Composer = forwardRef<
                       }}
                     />
                   ))}
-                  {chats.length === 0 && <div className="px-2.5 py-2 text-zinc-500">No other chats yet.</div>}
+                  {chats.length === 0 && <div className="px-2.5 py-2 text-[13px] text-mu">No other chats yet.</div>}
                 </div>
               ) : (
                 <>
@@ -351,24 +354,27 @@ export const Composer = forwardRef<
             <button
               onClick={onStop}
               title="Stop (Esc)"
-              className="ml-1 flex h-9 w-9 items-center justify-center rounded-full bg-zinc-700 text-white hover:bg-zinc-600 dark:bg-zinc-200 dark:text-zinc-900"
+              aria-label="Stop"
+              className="press ml-1.5 flex h-9 w-9 animate-pop-in items-center justify-center rounded-pill bg-inv text-invt hover:opacity-85"
             >
-              <Square size={13} fill="currentColor" />
+              <Square size={12} fill="currentColor" />
             </button>
           ) : (
             <button
               onClick={send}
-              disabled={(!text.trim() && !atts.length) || disabled || needsVision}
+              disabled={!canSend}
               title="Send (Enter)"
-              className="ml-1 flex h-9 w-9 items-center justify-center rounded-full bg-ember-500 transition hover:bg-ember-600 active:scale-95 disabled:opacity-35"
-              style={{ color: "var(--pm-act, #fff)" }}
+              aria-label="Send"
+              className={`press ml-1.5 flex h-9 w-9 items-center justify-center rounded-pill transition-[background-color,color,transform] duration-200 ${
+                canSend ? "bg-ac text-act shadow-[0_2px_8px_-2px_var(--pm-ac)] hover:bg-ac2" : "bg-hover text-fa"
+              }`}
             >
-              <ArrowUp size={18} />
+              <ArrowUp size={18} className={`transition-transform duration-200 ${canSend ? "" : "translate-y-px"}`} />
             </button>
           )}
         </div>
       </div>
-      <p className="mt-2 text-center text-[11.5px] text-zinc-500">
+      <p className="mt-2 text-center text-[11.5px] text-fa">
         {modelName ? `Prometheus runs ${modelName} on your computer. Nothing leaves your device.` : "Prometheus runs on your computer. Nothing leaves your device."}
       </p>
     </div>

@@ -1,10 +1,18 @@
 import { useEffect, useState } from "react";
-import { Check, Copy, NotebookPen, Pencil, Plus, Trash2 } from "./icons";
+import { Check, Copy, MessageSquare, NotebookPen, Pencil, Plus, Trash2 } from "./icons";
 import { Markdown } from "./Markdown";
 import type { Note } from "../lib/types";
-import { IconBtn } from "./ui";
+import { Button, EmptyState, IconBtn, SearchField } from "./ui";
+import { play } from "../lib/sound";
 
-/** Notes: answers saved from chats, plus your own notes. First step toward the knowledge base. */
+const dateLabel = (ts: number) => {
+  const d = new Date(ts);
+  const today = new Date();
+  if (d.toDateString() === today.toDateString()) return d.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
+  return d.toLocaleDateString(undefined, { day: "numeric", month: "short", year: d.getFullYear() === today.getFullYear() ? undefined : "numeric" });
+};
+
+/** Notes: answers saved from chats, plus your own notes. A list on the left, the note (or its editor) on the right. */
 export function NotesView({
   notes,
   onSave,
@@ -22,26 +30,22 @@ export function NotesView({
   const [copied, setCopied] = useState(false);
   const note = notes.find((n) => n.id === selected) ?? null;
   const list = notes.filter((n) => (n.title + n.content).toLowerCase().includes(q.toLowerCase()));
+  const startNew = () => setEditing({ title: "", content: "" });
 
   useEffect(() => {
     if (!selected && notes.length) setSelected(notes[0].id);
   }, [notes, selected]);
 
   return (
-    <div className="flex min-h-0 flex-1">
-      <div className="flex w-72 shrink-0 flex-col border-r border-zinc-200 dark:border-zinc-800">
-        <div className="flex items-center gap-2 p-3">
-          <input
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            placeholder="Search notes"
-            className="flex-1 rounded-lg bg-zinc-200/60 px-2.5 py-1.5 text-sm outline-none placeholder:text-zinc-500 dark:bg-zinc-800/70"
-          />
-          <IconBtn label="New note" onClick={() => setEditing({ title: "", content: "" })}>
-            <Plus size={16} />
+    <div className="flex min-h-0 flex-1 border-t border-line">
+      <div className="flex w-[18rem] shrink-0 flex-col border-r border-line bg-side/60">
+        <div className="flex items-center gap-1.5 px-3 pb-2 pt-3">
+          <SearchField value={q} onChange={(e) => setQ(e.target.value)} onClear={() => setQ("")} placeholder="Search notes" className="flex-1" />
+          <IconBtn label="New note" tip="bottom" onClick={startNew}>
+            <Plus size={17} />
           </IconBtn>
         </div>
-        <div className="flex-1 overflow-y-auto px-2 pb-2">
+        <div className="flex-1 space-y-0.5 overflow-y-auto px-2 pb-3">
           {list.map((n) => (
             <button
               key={n.id}
@@ -49,92 +53,118 @@ export function NotesView({
                 setSelected(n.id);
                 setEditing(null);
               }}
-              className={`mb-0.5 block w-full rounded-lg px-3 py-2 text-left ${
-                n.id === selected ? "bg-zinc-200 dark:bg-zinc-800" : "hover:bg-zinc-200/60 dark:hover:bg-zinc-800/60"
-              }`}
+              aria-current={n.id === selected && !editing ? "true" : undefined}
+              className={`block w-full rounded-item px-3 py-2 text-left transition-colors duration-100 ${n.id === selected && !editing ? "bg-active" : "hover:bg-hover"}`}
             >
-              <div className="truncate text-sm font-medium">{n.title}</div>
-              <div className="truncate text-xs text-zinc-500">{new Date(n.updated_at).toLocaleDateString()}</div>
+              <div className="truncate text-[13.5px] font-semibold leading-5 text-tx">{n.title}</div>
+              <div className="flex items-center gap-1.5 text-[12px] leading-5 text-mu">
+                <span className="shrink-0 tabular-nums">{dateLabel(n.updated_at)}</span>
+                {n.content && <span className="truncate text-fa">· {n.content.replace(/[#*_`>]/g, "").slice(0, 80)}</span>}
+              </div>
             </button>
           ))}
+          {notes.length > 0 && list.length === 0 && <div className="px-3 py-6 text-center text-[12.5px] text-mu">No note matches “{q.trim()}”.</div>}
           {notes.length === 0 && (
-            <div className="px-3 py-8 text-center text-sm text-zinc-500">
-              <NotebookPen className="mx-auto mb-2" size={22} />
-              No notes yet. Click "Save to Notes" under any answer, or create one with +.
-            </div>
+            <EmptyState icon={<NotebookPen size={22} />} title="No notes yet" className="!px-3 !py-10">
+              Click “Save to Notes” under any answer, or create one with +.
+            </EmptyState>
           )}
         </div>
       </div>
       <div className="min-w-0 flex-1 overflow-y-auto overflow-x-hidden">
         {editing ? (
-          <div className="mx-auto max-w-3xl p-6">
+          <div key={editing.id ?? "new"} className="mx-auto max-w-[46rem] animate-fade-in px-8 py-7">
             <input
               autoFocus
               value={editing.title}
               onChange={(e) => setEditing({ ...editing, title: e.target.value })}
               placeholder="Title"
-              className="mb-3 w-full bg-transparent text-2xl font-semibold outline-none placeholder:text-zinc-500"
+              className="mb-4 w-full bg-transparent text-[24px] font-semibold tracking-[-0.01em] text-tx outline-none placeholder:text-fa"
             />
             <textarea
               value={editing.content}
               onChange={(e) => setEditing({ ...editing, content: e.target.value })}
               placeholder="Write your note… (Markdown works)"
-              className="min-h-[420px] w-full resize-y rounded-xl border border-zinc-300 bg-transparent p-4 text-[15px] leading-relaxed outline-none focus:border-ember-400 dark:border-zinc-700"
+              className="field min-h-[26rem] !text-[15px]"
             />
-            <div className="mt-3 flex justify-end gap-2">
-              <button onClick={() => setEditing(null)} className="rounded-lg px-4 py-2 text-sm hover:bg-zinc-200 dark:hover:bg-zinc-800">
+            <div className="mt-4 flex justify-end gap-2">
+              <Button variant="ghost" size="lg" onClick={() => setEditing(null)}>
                 Cancel
-              </button>
-              <button
+              </Button>
+              <Button
+                variant="primary"
+                size="lg"
                 disabled={!editing.title.trim()}
                 onClick={async () => {
                   const id = await onSave({ ...editing, title: editing.title.trim(), source_chat_id: note && note.id === editing.id ? note.source_chat_id : null });
                   setSelected(id);
                   setEditing(null);
                 }}
-                className="rounded-lg bg-ember-500 px-4 py-2 text-sm font-medium text-white hover:bg-ember-400 disabled:opacity-40"
               >
                 Save note
-              </button>
+              </Button>
             </div>
           </div>
         ) : note ? (
-          <div className="mx-auto max-w-3xl p-6">
-            <div className="mb-4 flex items-start gap-2">
-              <h1 className="flex-1 text-2xl font-semibold">{note.title}</h1>
-              <IconBtn
-                label={copied ? "Copied" : "Copy"}
-                onClick={() => {
-                  navigator.clipboard.writeText(note.content);
-                  setCopied(true);
-                  setTimeout(() => setCopied(false), 1500);
-                }}
-              >
-                {copied ? <Check size={15} /> : <Copy size={15} />}
-              </IconBtn>
-              <IconBtn label="Edit" onClick={() => setEditing(note)}>
-                <Pencil size={15} />
-              </IconBtn>
-              <IconBtn
-                label="Delete note"
-                onClick={() => {
-                  onDelete(note.id);
-                  setSelected(null);
-                }}
-              >
-                <Trash2 size={15} />
-              </IconBtn>
+          <div key={note.id} className="mx-auto max-w-[46rem] animate-fade-in px-8 py-7">
+            <div className="mb-1 flex items-start gap-1">
+              <h1 className="min-w-0 flex-1 break-words text-[24px] font-semibold leading-9 tracking-[-0.01em] text-tx">{note.title}</h1>
+              <div className="flex shrink-0 items-center gap-0.5 pt-0.5">
+                <IconBtn
+                  label={copied ? "Copied" : "Copy"}
+                  tip="bottom"
+                  onClick={() => {
+                    navigator.clipboard.writeText(note.content);
+                    play("copy");
+                    setCopied(true);
+                    setTimeout(() => setCopied(false), 1500);
+                  }}
+                >
+                  {copied ? <Check size={16} className="text-ok" /> : <Copy size={16} />}
+                </IconBtn>
+                <IconBtn label="Edit" tip="bottom" onClick={() => setEditing(note)}>
+                  <Pencil size={16} />
+                </IconBtn>
+                <IconBtn
+                  label="Delete note"
+                  tip="bottom"
+                  onClick={() => {
+                    play("delete");
+                    onDelete(note.id);
+                    setSelected(null);
+                  }}
+                >
+                  <Trash2 size={16} />
+                </IconBtn>
+              </div>
             </div>
-            {note.source_chat_id && (
-              <button onClick={() => onOpenChat(note.source_chat_id!)} className="mb-4 text-xs text-ember-400 hover:underline">
-                Open the chat this came from
-              </button>
-            )}
-            <div className="prose prose-zinc max-w-none dark:prose-invert">
+            <div className="mb-6 flex items-center gap-3 text-[12.5px] text-mu">
+              <span>Updated {dateLabel(note.updated_at)}</span>
+              {note.source_chat_id && (
+                <button onClick={() => onOpenChat(note.source_chat_id!)} className="press flex h-7 items-center gap-1.5 rounded-pill border border-line2 bg-el px-2.5 font-semibold text-mu hover:border-ac/50 hover:text-ac">
+                  <MessageSquare size={13} /> Open the chat this came from
+                </button>
+              )}
+            </div>
+            <div className="prose max-w-none text-[15px]">
               <Markdown text={note.content} />
             </div>
           </div>
-        ) : null}
+        ) : (
+          <div className="flex h-full items-center justify-center">
+            <EmptyState
+              icon={<NotebookPen size={22} />}
+              title={notes.length ? "Pick a note" : "Your notes live here"}
+              action={
+                <Button variant="primary" icon={<Plus size={15} />} onClick={startNew}>
+                  New note
+                </Button>
+              }
+            >
+              {notes.length ? "Choose a note on the left to read it, or write a new one." : "Save answers you want to keep, or write your own notes in Markdown."}
+            </EmptyState>
+          </div>
+        )}
       </div>
     </div>
   );

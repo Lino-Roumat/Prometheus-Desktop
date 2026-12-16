@@ -45,6 +45,13 @@ export async function loadSettings(): Promise<Settings> {
     s.themeId = "clay";
     await saveSettings({ themeId: "clay", clayMigrated: true } as unknown as Settings);
   }
+  // v0.5.6: the accent list became the Clay set. Old picks map to their closest new colour; the old bright orange
+  // becomes the theme's own accent (Clay terracotta), which is what the Clay design asks for.
+  if (!rows.some((r) => r.key === "accentV2")) {
+    const map: Record<string, string> = { ember: "theme", sky: "teal", emerald: "moss", violet: "violet", rose: "theme", theme: "theme" };
+    s.accent = map[String(s.accent)] ?? "theme";
+    await saveSettings({ accent: s.accent, accentV2: true } as unknown as Settings);
+  }
   s.themeId = old_system(String(s.themeId)) ? "prometheus" : familyId(String(s.themeId));
   return s as unknown as Settings;
 }

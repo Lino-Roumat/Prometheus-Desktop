@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Download, Folder, Library, Lightbulb, Pencil, ScrollText, Sparkles, X } from "./components/icons";
+import { Briefcase, ChevronRight, Download, Library, Lightbulb, Pencil, ScrollText, Sparkles, X } from "./components/icons";
+import { Button, IconBtn, Progress } from "./components/ui";
 import { invoke } from "@tauri-apps/api/core";
 import { save as saveDialog } from "@tauri-apps/plugin-dialog";
 import { Sidebar } from "./components/Sidebar";
@@ -27,6 +28,7 @@ import { CreationPanel } from "./components/CreationPanel";
 import { CreationsPage } from "./components/CreationsPage";
 import * as cr from "./lib/creations";
 import * as db from "./lib/db";
+import { play, setSoundsEnabled } from "./lib/sound";
 import { ollamaCancel, ollamaChat, ollamaGenerate, ollamaModels, ollamaPull, ollamaStatus, type ChatMsg } from "./lib/ollama";
 import { parseAttachments, toPayload, type Attachment } from "./lib/attachments";
 import { ModelsDialog, type InstallState } from "./components/ModelsDialog";
@@ -180,6 +182,8 @@ export default function App() {
   const [blockRefs, setBlockRefs] = useState<cr.BlockRef[]>([]);
   const [openCreation, setOpenCreation] = useState<{ id: string; n: number | null } | null>(null);
   const [view, setView] = useState<View>("chat");
+  // bumped when a sidebar item is clicked again, so a page goes back to its start (e.g. Knowledge home)
+  const [navNonce, setNavNonce] = useState(0);
   const [settingsSection, setSettingsSection] = useState<SettingsSection>("general");
   const [activeChatId, setActiveChatId] = useState<string | null>(null);
   const [activeProjectId, setActiveProjectId] = useState<string | null>(null);
@@ -229,6 +233,7 @@ export default function App() {
     setUpdate({ kind: "checking" });
     try {
       const u = await checkForUpdate();
+      if (u) play("notify");
       setUpdate(u ? { kind: "available", update: u } : { kind: "none" });
     } catch (e) {
       setUpdate(silent ? { kind: "idle" } : { kind: "error", message: String(e) });
@@ -296,6 +301,8 @@ export default function App() {
     return () => clearInterval(t);
   }, [ollamaOk, settings.ollamaUrl, refreshModels]);
 
+  useEffect(() => setSoundsEnabled(settings.sounds !== false), [settings.sounds]);
+
   useEffect(() => {
     const apply = () => applyAppearance(settings);
     apply();
@@ -303,7 +310,7 @@ export default function App() {
     const mq = window.matchMedia("(prefers-color-scheme: dark)");
     mq.addEventListener("change", apply);
     return () => mq.removeEventListener("change", apply);
-  }, [settings.themeId, settings.colorMode, settings.accent, settings.font, settings.headingFont, settings.codeFont, settings.zoom, settings.chatWidth, settings.iconStyle]);
+  }, [settings.themeId, settings.colorMode, settings.accent, settings.font, settings.headingFont, settings.codeFont, settings.zoom, settings.chatWidth, settings.iconStyle, settings.animations]);
 
   // Window + taskbar icon, and the Desktop / Start menu / pinned shortcuts. Waits until the saved
   // choice is loaded, so the default icon can never overwrite it on start-up.
@@ -559,6 +566,7 @@ export default function App() {
               requestAnimationFrame(flush);
             }
           } else if (ev.type === "done") {
+            play("done");
             await finish({
               prompt_tokens: ev.promptTokens,
               output_tokens: ev.outputTokens,
@@ -569,11 +577,13 @@ export default function App() {
             await finish({});
             resolve();
           } else if (ev.type === "error") {
+            play("error");
             await finish({ error: ev.message });
             resolve();
           }
         },
       ).catch(async (e) => {
+        play("error");
         await finish({ error: String(e) });
         resolve();
       });
@@ -610,6 +620,7 @@ export default function App() {
 
   const send = async (text: string, baseHistory?: Message[], attachments: Attachment[] = []) => {
     if (!currentModel || busy) return;
+    play("send");
     let chat = activeChat;
     const isNew = !chat;
     if (!chat) {
@@ -832,7 +843,7 @@ export default function App() {
     return () => window.removeEventListener("keydown", onKey);
   });
 
-  if (!loaded) return <div className="h-full bg-zinc-900" />;
+  if (!loaded) return <div className="h-full bg-bg" />;
 
   const showList = items.length > 0 || draft;
   let draftShown = false;
@@ -884,7 +895,7 @@ export default function App() {
         activeChatId={activeChatId}
         activeProjectId={activeProjectId}
         onOpenSearch={() => setShowSearch(true)}
-        onOpenProjects={() => setView("projects")}
+        onOpenProjects={() => { setView("projects"); setNavNonce((n) => n + 1); }}
         onNewChat={newChat}
         onSelectChat={(c) => {
           setView("chat");
@@ -918,8 +929,8 @@ export default function App() {
         onUpdate={installNow}
         onShowChats={() => { setView("chat"); setActiveProjectId(null); }}
         view={view}
-        onOpenKnowledge={() => setView("knowledge")}
-        onOpenCreations={() => setView("creations")}
+        onOpenKnowledge={() => { setView("knowledge"); setNavNonce((n) => n + 1); }}
+        onOpenCreations={() => { setView("creations"); setNavNonce((n) => n + 1); }}
         nav={nav}
         onHideSidebar={() => {
           setPeek(false);
@@ -969,14 +980,14 @@ export default function App() {
         className="relative shrink-0 overflow-hidden"
       >
         {pinnedPane.mounted && (
-          <div style={{ width }} className="relative h-full border-r border-zinc-200 dark:border-zinc-800">
+          <div style={{ width }} className="relative h-full border-r border-line">
             {sidebarEl}
             {pinned && (
               <div
                 onMouseDown={startResize}
                 onDoubleClick={() => updateSettings({ sidebarWidth: 288 })}
                 title="Drag to resize"
-                className="absolute right-0 top-0 z-30 h-full w-1.5 cursor-col-resize hover:bg-ember-400/40 active:bg-ember-400/60"
+                className="absolute right-0 top-0 z-30 h-full w-1.5 cursor-col-resize hover:bg-ac2 active:bg-ac2"
               />
             )}
           </div>
@@ -992,7 +1003,7 @@ export default function App() {
             transform: overlay.visible ? "translateX(0)" : "translateX(-102%)",
             transition: "transform 220ms cubic-bezier(0.3, 0.7, 0.2, 1)",
           }}
-          className="fixed bottom-0 left-0 top-10 z-40 border-r border-zinc-200 shadow-2xl dark:border-zinc-800"
+          className="fixed bottom-0 left-0 top-10 z-40 border-r border-line shadow-dialog"
           onMouseLeave={() => setPeek(false)}
         >
           {sidebarEl}
@@ -1001,25 +1012,30 @@ export default function App() {
 
       <main className="flex min-w-0 flex-1 flex-col">
         {update.kind === "available" && !bannerDismissed && (
-          <div className="flex items-center gap-3 bg-ember-500/15 px-4 py-2 text-sm">
-            <Download size={16} className="text-ember-400" />
-            <span className="flex-1">A new version of Prometheus ({update.update.version}) is ready.</span>
-            <button onClick={installNow} className="rounded-md bg-ember-500 px-3 py-1 font-medium text-white hover:bg-ember-400">
+          <div className="flex h-11 shrink-0 animate-fade-in items-center gap-3 border-b border-line bg-acs pl-5 pr-2 text-[13px] text-tx" data-testid="update-banner">
+            <Mascot state="celebrate" size={24} />
+            <span className="min-w-0 flex-1 truncate">
+              <span className="font-semibold">Prometheus {update.update.version} is ready.</span> <span className="text-mu">Install it now, it takes a few seconds.</span>
+            </span>
+            <Button variant="primary" size="sm" onClick={installNow} icon={<Download size={14} />}>
               Update now
-            </button>
-            <button onClick={() => setBannerDismissed(true)} className="text-zinc-500 hover:text-zinc-200">
-              <X size={16} />
-            </button>
+            </Button>
+            <IconBtn label="Later" size="sm" tip="bottom" onClick={() => setBannerDismissed(true)}>
+              <X size={15} />
+            </IconBtn>
           </div>
         )}
         {(update.kind === "downloading" || update.kind === "installing") && (
-          <div className="bg-ember-500/15 px-4 py-2 text-sm">
-            {update.kind === "installing"
-              ? "Installing the update. Prometheus will restart in a moment…"
-              : `Downloading the update${update.percent != null ? ` (${update.percent}%)` : "…"}`}
+          <div className="flex h-11 shrink-0 items-center gap-3 border-b border-line bg-acs px-5 text-[13px]">
+            <Mascot state="thinking" size={24} />
+            <span className="shrink-0 font-semibold">
+              {update.kind === "installing" ? "Installing the update. Prometheus will restart in a moment…" : `Downloading the update${update.percent != null ? ` (${update.percent}%)` : "…"}`}
+            </span>
+            {update.kind === "downloading" && <Progress value={update.percent} className="max-w-xs flex-1" />}
           </div>
         )}
 
+        <div key={view === "project" ? `project-${activeProjectId}` : view === "chat" ? "chat" : `${view}-${navNonce}`} className="flex min-h-0 flex-1 animate-page-in flex-col">
         {view === "settings" ? (
           <SettingsPage
             section={settingsSection}
@@ -1107,13 +1123,12 @@ export default function App() {
           />
         ) : view === "notes" ? (
           <>
-            <TopBar>
-              <button onClick={() => setView("knowledge")} className="text-[15px] font-semibold text-zinc-500 hover:text-zinc-900">Knowledge</button>
-              <span className="text-zinc-400">/</span>
-              <span className="text-[15px] font-semibold">Notes</span>
-              <div className="flex-1" />
+            <header data-tauri-drag-region className="flex h-14 shrink-0 items-center gap-1.5 px-7">
+              <button onClick={() => setView("knowledge")} className="press -ml-2 rounded-pill px-2 py-1 text-[15px] font-semibold text-mu hover:bg-hover hover:text-tx">Knowledge</button>
+              <ChevronRight size={15} className="text-fa" />
+              <h1 className="flex-1 px-1 text-[15px] font-semibold">Notes</h1>
               <PrivacyBadge ollamaUrl={settings.ollamaUrl} />
-            </TopBar>
+            </header>
             <NotesView
               notes={notes}
               onSave={async (n) => {
@@ -1138,12 +1153,21 @@ export default function App() {
         ) : (
           <>
             <TopBar>
-              <span className="max-w-[50%] truncate text-sm font-medium text-zinc-600 dark:text-zinc-300">{activeChat?.title ?? "New chat"}</span>
               {activeProject && (
-                <span className="flex items-center gap-1.5 rounded-md bg-zinc-100 px-2 py-1 text-xs text-zinc-500 dark:bg-zinc-800">
-                  <Folder size={12} /> {activeProject.name}
-                </span>
+                <>
+                  <button
+                    onClick={() => { setView("project"); setActiveChatId(null); }}
+                    title={`Open ${activeProject.name}`}
+                    className="press flex h-7 min-w-0 max-w-[14rem] shrink-0 items-center gap-1.5 rounded-pill border border-line bg-el px-2.5 text-[12.5px] font-medium text-mu hover:border-line2 hover:text-tx"
+                    data-testid="project-chip"
+                  >
+                    {activeProject.icon ? <span className="text-[13px] leading-none">{activeProject.icon}</span> : <Briefcase size={13} className="shrink-0 text-ac" />}
+                    <span className="truncate">{activeProject.name}</span>
+                  </button>
+                  <ChevronRight size={14} className="shrink-0 text-fa" />
+                </>
               )}
+              <h1 className="min-w-0 truncate text-[14.5px] font-semibold text-tx">{activeChat?.title ?? "New chat"}</h1>
               <div className="flex-1" />
               <PrivacyBadge ollamaUrl={settings.ollamaUrl} />
             </TopBar>
@@ -1163,19 +1187,19 @@ export default function App() {
                 <div className="mx-auto mt-4 px-4" style={{ maxWidth: "var(--chat-w, 48rem)" }}>
                   <button
                     onClick={() => setShowSummary((s) => !s)}
-                    className="flex w-full items-center gap-2 rounded-xl border border-zinc-200 px-4 py-2 text-left text-sm text-zinc-500 hover:text-zinc-300 dark:border-zinc-800"
+                    className="press flex h-11 w-full items-center gap-2.5 rounded-card border border-line bg-el px-4 text-left text-[13px] text-mu hover:border-line2 hover:text-tx"
                   >
-                    <ScrollText size={15} /> Continued from an earlier chat. The AI has its summary.
-                    <span className="ml-auto text-xs">{showSummary ? "Hide" : "Show"}</span>
+                    <ScrollText size={16} className="shrink-0 text-ac" /> <span className="flex-1">Continued from an earlier chat. The AI has its summary.</span>
+                    <span className="text-xs font-semibold">{showSummary ? "Hide" : "Show"}</span>
                   </button>
-                  {showSummary && (
-                    <div className="mt-2 whitespace-pre-wrap rounded-xl bg-zinc-100 p-4 text-sm dark:bg-zinc-800/60">{activeChat.summary}</div>
-                  )}
+                  <div className="collapse" data-open={showSummary}>
+                    <div><div className="mt-2 whitespace-pre-wrap rounded-card bg-side p-4 text-[13.5px] leading-relaxed">{activeChat.summary}</div></div>
+                  </div>
                 </div>
               )}
 
               {showList ? (
-                <div className="mx-auto space-y-6 px-4 py-6" style={{ maxWidth: "var(--chat-w, 48rem)" }}>
+                <div key={activeChatId ?? "new"} className="mx-auto animate-fade-in space-y-7 px-6 pb-10 pt-4" style={{ maxWidth: "calc(var(--chat-w, 48rem) + 3rem)" }}>
                   {items.map((it) => {
                     if (it.kind === "user") {
                       return (
@@ -1248,24 +1272,37 @@ export default function App() {
               ) : (
                 ollamaOk !== false &&
                 !activeChat?.summary && (
-                  <div className="mx-auto flex h-full max-w-2xl flex-col items-center justify-center px-6 pb-10 text-center">
-                    <Mascot state="idle" size={120} className="mb-5" />
-                    <h1 className="pm-display mb-2 text-[26px] uppercase leading-snug tracking-wide">
+                  <div className="mx-auto flex min-h-full max-w-2xl flex-col items-center justify-center px-6 pb-12 pt-6 text-center">
+                    <button
+                      type="button"
+                      aria-label="Say hi to Prometheus"
+                      onClick={(e) => {
+                        const el = e.currentTarget;
+                        el.classList.remove("mascot-hop");
+                        void el.offsetWidth;
+                        el.classList.add("mascot-hop");
+                        play("open");
+                      }}
+                      className="mb-5 rounded-card"
+                    >
+                      <Mascot state="idle" size={112} />
+                    </button>
+                    <h1 className="pm-display mb-1 animate-rise-in text-[26px] uppercase leading-snug tracking-wide">
                       {activeProject ? activeProject.name : (<>What shall we<br />light up today?</>)}
                     </h1>
                     <FlameBanner />
-                    <p className="mb-6 mt-3 text-sm text-zinc-500">
+                    <p className="mb-7 mt-3 text-[14px] text-mu">
                       {activeProject ? "New chats here follow this project's instructions." : "Everything runs on your computer. Private by default."}
                     </p>
-                    <div className="flex w-full flex-wrap justify-center gap-2">
+                    <div className="stagger flex w-full flex-wrap justify-center gap-2">
                       {SUGGESTIONS.map(([Icon, label, prompt]) => (
                         <button
                           key={label}
                           disabled={!currentModel}
                           onClick={() => send(prompt)}
-                          className="flex items-center gap-2 rounded-full border border-zinc-200 px-4 py-2 text-sm text-zinc-600 transition-colors duration-100 hover:bg-zinc-100 disabled:opacity-40 dark:border-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-800"
+                          className="press flex h-9 items-center gap-2 rounded-pill border border-line2 bg-el px-4 text-[13.5px] font-medium text-tx hover:border-ac/50 hover:bg-acs disabled:opacity-40"
                         >
-                          <Icon size={15} className="text-ember-500" /> {label}
+                          <Icon size={15} className="text-ac" /> {label}
                         </button>
                       ))}
                     </div>
@@ -1324,6 +1361,7 @@ export default function App() {
             />
           </>
         )}
+        </div>
       </main>
       {openCreationData && (
         <CreationPanel

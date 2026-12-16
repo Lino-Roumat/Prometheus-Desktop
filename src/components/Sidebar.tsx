@@ -1,7 +1,6 @@
 import { useMemo, useState } from "react";
 import {
   Briefcase,
-  ChevronDown,
   ChevronRight,
   Folder as FolderIcon,
   FolderInput,
@@ -32,11 +31,11 @@ import { Mascot } from "./Mascot";
 type MenuTarget = { kind: "chat"; chat: Chat } | { kind: "folder"; folder: Folder } | { kind: "project"; project: Project } | { kind: "bg" };
 
 const rowCls = (active: boolean) =>
-  `group relative flex cursor-pointer items-center gap-2 rounded-xl px-3 py-1.5 text-[13.5px] transition-colors duration-100 ${
-    active ? "bg-zinc-200 dark:bg-zinc-800" : "hover:bg-zinc-200/60 dark:hover:bg-zinc-900"
+  `group relative flex h-8 cursor-pointer select-none items-center gap-2 rounded-item pl-3 pr-1 text-[13.5px] transition-colors duration-100 ${
+    active ? "bg-active font-medium text-tx" : "text-tx/90 hover:bg-hover"
   }`;
 
-const inputRowCls = "w-full rounded-xl bg-zinc-200 px-2 py-1.5 text-sm outline-none dark:bg-zinc-700";
+const inputRowCls = "h-8 w-full rounded-item border border-ac bg-el px-3 text-[13.5px] outline-none shadow-ring";
 
 function NavItem({
   icon,
@@ -54,12 +53,13 @@ function NavItem({
   return (
     <button
       onClick={onClick}
-      className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-sm transition-colors duration-100 ${
-        active ? "bg-zinc-200 font-medium dark:bg-zinc-800" : "hover:bg-zinc-200/60 dark:hover:bg-zinc-900"
+      aria-current={active ? "page" : undefined}
+      className={`group flex h-9 w-full items-center gap-3 rounded-item px-3 text-[14px] transition-colors duration-100 ${
+        active ? "bg-active font-semibold text-tx" : "text-tx hover:bg-hover"
       }`}
     >
-      <span className="text-ember-500">{icon}</span>
-      <span className="flex-1 text-left">{label}</span>
+      <span className="flex h-[18px] w-[18px] items-center justify-center text-ac transition-transform duration-200 group-active:scale-90">{icon}</span>
+      <span className="flex-1 truncate text-left">{label}</span>
       {trailing}
     </button>
   );
@@ -202,8 +202,9 @@ export function Sidebar(props: {
 
   const moreBtn = (target: MenuTarget, show = false) => (
     <button
+      aria-label="More"
       title="More"
-      className={show ? "" : "opacity-0 group-hover:opacity-100"}
+      className={`press flex h-6 w-6 shrink-0 items-center justify-center rounded-pill text-mu hover:bg-active hover:text-tx ${show ? "" : "opacity-0 group-hover:opacity-100 focus-visible:opacity-100"}`}
       onClick={(e) => {
         e.stopPropagation();
         const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
@@ -238,9 +239,9 @@ export function Sidebar(props: {
         onClick={() => props.onSelectChat(c)}
         onContextMenu={(e) => openMenu(e, { kind: "chat", chat: c })}
       >
-        {c.icon ? <span className="w-4 shrink-0 text-center text-[15px] leading-none">{c.icon}</span> : c.pinned ? <Pin size={12} className="shrink-0 text-zinc-500" /> : null}
-        <span className="flex-1 truncate">{c.title}</span>
-        {moreBtn({ kind: "chat", chat: c })}
+        {c.icon ? <span className="flex w-4 shrink-0 justify-center text-[14px] leading-none">{c.icon}</span> : c.pinned ? <Pin size={13} className="shrink-0 text-fa" /> : null}
+        <span className="min-w-0 flex-1 truncate">{c.title}</span>
+        {moreBtn({ kind: "chat", chat: c }, menu?.target.kind === "chat" && menu.target.chat.id === c.id)}
       </div>
     );
 
@@ -266,109 +267,106 @@ export function Sidebar(props: {
           />
         ) : (
           <div onClick={() => props.onToggleFolder(f)} onContextMenu={(e) => openMenu(e, { kind: "folder", folder: f })} className={rowCls(false)}>
-            {open ? <ChevronDown size={14} className="text-zinc-500" /> : <ChevronRight size={14} className="text-zinc-500" />}
-            <FolderIcon size={15} className="text-zinc-500" />
-            <span className="flex-1 truncate">{f.name}</span>
-            <span className="text-xs text-zinc-500 group-hover:hidden">{inFolder.length || ""}</span>
+            <ChevronRight size={14} className={`shrink-0 text-fa transition-transform duration-200 ${open ? "rotate-90" : ""}`} />
+            <FolderIcon size={15} className="shrink-0 text-mu" />
+            <span className="min-w-0 flex-1 truncate">{f.name}</span>
+            <span className="flex w-6 justify-center text-[11.5px] tabular-nums text-fa group-hover:hidden">{inFolder.length || ""}</span>
             <span className="hidden group-hover:block">{moreBtn({ kind: "folder", folder: f }, true)}</span>
           </div>
         )}
-        {open && inFolder.length > 0 && <div className="ml-4 space-y-0.5 border-l border-zinc-200 pl-2 dark:border-zinc-800">{inFolder.map(chatRow)}</div>}
+        {open && inFolder.length > 0 && <div className="ml-[1.1rem] mt-0.5 animate-fade-in space-y-0.5 border-l border-line pl-1.5">{inFolder.map(chatRow)}</div>}
       </div>
     );
   };
 
   return (
-    <aside
-      className="flex h-full w-full flex-col bg-zinc-50 dark:bg-zinc-950"
-      onContextMenu={(e) => openMenu(e, { kind: "bg" })}
-    >
-      <div className="flex shrink-0 items-center gap-2 px-5 pb-3 pt-4">
-        <img src="/logo.svg" alt="" className="h-5 w-5" draggable={false} />
-        <span className="text-[15px] font-semibold">Prometheus</span>
+    <aside className="flex h-full w-full select-none flex-col bg-side text-tx" onContextMenu={(e) => openMenu(e, { kind: "bg" })}>
+      <div className="flex h-14 shrink-0 items-center gap-2.5 px-6">
+        <img src="/app-icons/mascot-clear.png" alt="" className="h-[22px] w-[22px] [image-rendering:pixelated]" draggable={false} />
+        <span className="text-[15px] font-bold tracking-[-0.01em]">Prometheus</span>
       </div>
 
       <div className="space-y-0.5 px-3">
         <button
           onClick={props.onNewChat}
-          className="mb-2 flex w-full items-center justify-center gap-2 rounded-full bg-ember-500 px-4 py-2.5 text-sm font-semibold transition hover:bg-ember-600 active:scale-[0.98]"
-          style={{ color: "var(--pm-act, #fff)" }}
+          className="press group mb-2.5 flex h-10 w-full items-center justify-center gap-2 rounded-pill bg-ac px-4 text-[14px] font-semibold text-act shadow-[inset_0_1px_0_rgb(255_255_255/0.14),0_1px_2px_rgb(0_0_0/0.08)] hover:bg-ac2"
         >
-          <Plus size={16} /> {`New chat${activeProject ? ` in ${activeProject.name}` : ""}`}
+          <Plus size={17} className="shrink-0 transition-transform duration-200 group-hover:rotate-90" />
+          <span className="truncate">{activeProject ? `New chat in ${activeProject.name}` : "New chat"}</span>
         </button>
-        <NavItem
-          icon={<Search size={16} />}
-          label="Search"
-          onClick={props.onOpenSearch}
-          trailing={<kbd className="rounded-md border border-zinc-300 px-1.5 text-[10.5px] text-zinc-500" style={{ fontFamily: "var(--font-mono)" }}>Ctrl K</kbd>}
-        />
-        <NavItem icon={<MessageSquare size={16} />} label="Chats" active={props.view === "chat" && !props.activeProjectId} onClick={props.onShowChats} />
-        <NavItem icon={<Library size={16} />} label="Knowledge" active={props.view === "notes" || props.view === "knowledge"} onClick={props.onOpenKnowledge} />
-        <NavItem icon={<Sparkles size={16} />} label="Creations" active={props.view === "creations"} onClick={props.onOpenCreations} />
-        <NavItem icon={<Briefcase size={16} />} label="Projects" active={props.view === "projects" || props.view === "project" || (props.view === "chat" && !!props.activeProjectId)} onClick={props.onOpenProjects} />
+        <NavItem icon={<Search size={17} />} label="Search" onClick={props.onOpenSearch} trailing={<kbd>Ctrl K</kbd>} />
+        <NavItem icon={<MessageSquare size={17} />} label="Chats" active={props.view === "chat" && !props.activeProjectId} onClick={props.onShowChats} />
+        <NavItem icon={<Library size={17} />} label="Knowledge" active={props.view === "notes" || props.view === "knowledge"} onClick={props.onOpenKnowledge} />
+        <NavItem icon={<Sparkles size={17} />} label="Creations" active={props.view === "creations"} onClick={props.onOpenCreations} />
+        <NavItem icon={<Briefcase size={17} />} label="Projects" active={props.view === "projects" || props.view === "project" || (props.view === "chat" && !!props.activeProjectId)} onClick={props.onOpenProjects} />
       </div>
 
-      <div className="mt-3 flex-1 space-y-0.5 overflow-y-auto px-3 pb-3">
+      <div className="mt-2 flex-1 space-y-0.5 overflow-y-auto px-3 pb-3 [scrollbar-gutter:stable]">
         {activeProject && (
-          <div className="mb-2 flex items-center gap-2 rounded-lg bg-ember-500/10 px-2.5 py-1.5 text-xs text-ember-400">
-            <Briefcase size={13} /> <span className="flex-1 truncate">Showing chats in {activeProject.name}</span>
-            <button onClick={() => props.onSelectProject(null)}>
-              <X size={13} />
+          <div className="mb-1 flex h-9 animate-fade-in items-center gap-2 rounded-item bg-acs pl-3 pr-1 text-[13px] text-ac" data-testid="project-scope">
+            {activeProject.icon ? <span className="flex w-4 justify-center text-[14px] leading-none">{activeProject.icon}</span> : <Briefcase size={15} className="shrink-0" />}
+            <span className="min-w-0 flex-1 truncate font-semibold">{activeProject.name}</span>
+            <button
+              onClick={() => props.onSelectProject(null)}
+              aria-label="Show all chats"
+              title="Show all chats"
+              className="press flex h-7 w-7 shrink-0 items-center justify-center rounded-pill text-ac hover:bg-ac/15"
+            >
+              <X size={14} />
             </button>
           </div>
         )}
 
-        {(
-          <>
-            {newFolder && (
-              <input
-                autoFocus
-                value={newFolder.name}
-                onChange={(e) => setNewFolder({ ...newFolder, name: e.target.value })}
-                onBlur={submitFolder}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") submitFolder();
-                  if (e.key === "Escape") setNewFolder(null);
-                }}
-                placeholder="Folder name"
-                className={inputRowCls}
-              />
-            )}
-            {pinned.map(chatRow)}
-            {props.folders.map(folderBlock)}
-            {groups.map((g) => (
-              <div key={g.label}>
-                <div className="px-3 pb-1 pt-3 text-[11px] font-semibold uppercase tracking-wider text-zinc-500">{g.label}</div>
-                <div className="space-y-0.5">{g.items.map(chatRow)}</div>
-              </div>
-            ))}
-            {props.chats.length === 0 && <div className="px-2 py-6 text-center text-xs text-zinc-500">No chats yet. Right-click here for options.</div>}
-          </>
+        {newFolder && (
+          <input
+            autoFocus
+            value={newFolder.name}
+            onChange={(e) => setNewFolder({ ...newFolder, name: e.target.value })}
+            onBlur={submitFolder}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") submitFolder();
+              if (e.key === "Escape") setNewFolder(null);
+            }}
+            placeholder="Folder name"
+            className={inputRowCls}
+          />
+        )}
+        {pinned.length > 0 && <div className="space-y-0.5 pb-1">{pinned.map(chatRow)}</div>}
+        {props.folders.map(folderBlock)}
+        {groups.map((g) => (
+          <div key={g.label}>
+            <div className="px-3 pb-1.5 pt-4 text-[11px] font-semibold uppercase tracking-[0.07em] text-fa">{g.label}</div>
+            <div className="space-y-0.5">{g.items.map(chatRow)}</div>
+          </div>
+        ))}
+        {scoped.length === 0 && (
+          <div className="px-3 py-8 text-center text-[12.5px] leading-relaxed text-fa">
+            {activeProject ? "No chats in this project yet." : "No chats yet."}
+            <br />
+            Right-click here for more options.
+          </div>
         )}
       </div>
 
-      <div className="space-y-1 border-t border-zinc-200 px-3 pb-2 pt-3 dark:border-zinc-800">
+      <div className="space-y-0.5 border-t border-line px-3 pb-3 pt-2.5">
         {props.updateVersion && (
           <button
             onClick={props.onUpdate}
-            className="flex w-full items-center gap-2 rounded-xl bg-ember-500/15 px-2.5 py-1.5 text-left text-[13px] font-semibold text-ember-500 transition hover:bg-ember-500/25"
+            className="press group mb-1.5 flex h-11 w-full animate-rise-in items-center gap-2.5 rounded-ctl bg-acs pl-2 pr-3 text-left text-[13px] font-semibold text-ac hover:bg-ac hover:text-act"
           >
-            <Mascot state="celebrate" size={26} />
-            <span className="flex-1 truncate">Update ready: v{props.updateVersion}</span>
-            <Download size={14} />
+            <Mascot state="celebrate" size={28} />
+            <span className="min-w-0 flex-1 truncate">Update ready: v{props.updateVersion}</span>
+            <Download size={15} className="shrink-0 transition-transform duration-200 group-hover:translate-y-0.5" />
           </button>
         )}
-        <div className="flex items-center gap-2 px-2.5 py-1 text-xs text-zinc-500">
-          <span className={`h-2 w-2 rounded-full ${props.ollamaOk === false ? "bg-red-500" : props.ollamaOk ? "bg-emerald-500" : "bg-zinc-400"}`} />
+        <div className="flex h-7 items-center gap-2.5 px-3 text-[12px] text-mu" data-testid="ollama-status">
+          <span className="relative flex h-2 w-2 items-center justify-center">
+            {props.ollamaOk && <span className="absolute h-2 w-2 animate-ping rounded-pill bg-ok opacity-40 [animation-duration:2.4s] [animation-iteration-count:2]" />}
+            <span className={`relative h-2 w-2 rounded-pill ${props.ollamaOk === false ? "bg-err" : props.ollamaOk ? "bg-ok" : "animate-pulse bg-fa"}`} />
+          </span>
           {props.ollamaOk === false ? "Ollama not running" : props.ollamaOk ? "Ollama connected" : "Checking Ollama…"}
         </div>
-        <button
-          onClick={props.onOpenSettings}
-          className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-sm ${props.view === "settings" ? "bg-zinc-200 font-medium" : "hover:bg-zinc-200/60"}`}
-        >
-          <Settings2 size={16} className="text-ember-500" />
-          Settings
-        </button>
+        <NavItem icon={<Settings2 size={17} />} label="Settings" active={props.view === "settings"} onClick={props.onOpenSettings} />
       </div>
 
       {menu && <ContextMenu x={menu.x} y={menu.y} items={menuItems(menu.target)} onClose={() => setMenu(null)} />}
