@@ -12,7 +12,7 @@ export interface ComposerHandle {
 export const Composer = forwardRef<
   ComposerHandle,
   {
-    onSend: (text: string, attachments: Attachment[]) => void;
+    onSend: (text: string, attachments: Attachment[], webSearch: boolean) => void;
     canSeeImages?: boolean;
     onGetModels?: () => void;
     onStop: () => void;
@@ -39,6 +39,7 @@ export const Composer = forwardRef<
   handle,
 ) {
   const [panel, setPanel] = useState<null | "chats" | "knowledge">(null);
+  const [webSearch, setWebSearch] = useState(false);
   const [text, setText] = useState("");
   const [slashIndex, setSlashIndex] = useState(0);
   const [atts, setAtts] = useState<Attachment[]>([]);
@@ -104,7 +105,8 @@ export const Composer = forwardRef<
   const send = () => {
     const t = text.trim();
     if ((!t && !atts.length) || streaming || disabled || needsVision) return;
-    onSend(t, atts);
+    onSend(t, atts, webSearch);
+    setWebSearch(false);
     setText("");
     setAtts([]);
     setNotice(null);
@@ -347,6 +349,7 @@ export const Composer = forwardRef<
               )
             }
           </Popover>
+          <button type="button" onClick={() => setWebSearch((v) => !v)} aria-pressed={webSearch} title="Search the web for this message" className={`press flex h-8 items-center gap-1.5 rounded-pill px-2.5 text-[11.5px] font-medium transition-colors ${webSearch ? "bg-acs text-ac" : "text-mu hover:bg-hover hover:text-tx"}`}><span aria-hidden="true">⌕</span>Web search</button>
           <div className="flex-1" />
           {gauge}
           {modelPicker}

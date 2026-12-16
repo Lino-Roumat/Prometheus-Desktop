@@ -470,7 +470,7 @@ export default function App() {
     return parts.filter(Boolean).join("\n\n");
   };
 
-  const runAssistant = async (chat: Chat, history: Message[], model: string) => {
+  const runAssistant = async (chat: Chat, history: Message[], model: string, webSearchQuery?: string) => {
     const project = projects.find((p) => p.id === chat.project_id) ?? null;
     const replyTo = [...history].reverse().find((m) => m.role === "user")?.id ?? null;
     let sys = buildSystemPrompt(chat, project);
@@ -488,6 +488,13 @@ export default function App() {
       sys += `\n\nFor reference, here is another conversation ("${other.title}") the user wants you to use as context:\n${text}`;
     }
     let sources: Source[] = [];
+    if (webSearchQuery) {
+      try {
+        const results = await invoke<{ title: string; url: string; snippet: string }[]>("web_search", { query: webSearchQuery });
+        if (results.length) sys += "\n\nWEB SEARCH RESULTS. Cite relevant claims with Markdown links to the URLs below. Do not invent sources:\n" + results.map((r, i) => "[" + (i + 1) + "] " + r.title + "\nURL: " + r.url + "\n" + r.snippet).join("\n\n");
+        else sys += "\n\nWeb search returned no results. Be transparent and do not invent sources.";
+      } catch (e) { sys += "\n\nWeb search failed: " + String(e) + ". Be transparent about this."; }
+    }
     const lastQuestion = [...history].reverse().find((m) => m.role === "user")?.content ?? "";
     const scope = [...new Set([...kb.parseIds(chat.collections), ...(chat.project_id ? projectLinks[chat.project_id] ?? [] : [])])];
     if (scope.length) {
@@ -625,17 +632,18 @@ export default function App() {
     }
   };
 
+  const cleanWebQuery = (text: string) => text.trim();
   const inflight = useRef(false);
-  const send = async (text: string, baseHistory?: Message[], attachments: Attachment[] = []) => {
+  const send = async (text: string, baseHistory?: Message[], attachments: Attachment[] = [], webSearch = false) => {
     if (!currentModel || busy || inflight.current) return;
     inflight.current = true;
     try {
-      await sendNow(text, baseHistory, attachments);
+      await sendNow(text, baseHistory, attachments, webSearch);
     } finally {
       inflight.current = false;
     }
   };
-  const sendNow = async (text: string, baseHistory?: Message[], attachments: Attachment[] = []) => {
+  const sendNow = async (text: string, baseHistory?: Message[], attachments: Attachment[] = [], webSearch = false) => {
     if (!currentModel) return;
     play("send");
     let chat = activeChat;
@@ -660,8 +668,20 @@ export default function App() {
     setChatMessages(chat.id, (m) => [...m, userMsg]);
     stickToBottom.current = true;
     const needsTitle = isNew || chat.title === "New chat";
-    await runAssistant(chat, history, currentModel);
+    await runAssistant(chat, history, currentModel, webSearch ? cleanWebQuery(text) : undefined);
     if (needsTitle) autoTitle(chat, text || attachments[0]?.name || "Attachment", currentModel);
+  };
+
+  const branchConversation = async (message: Message) => {
+    if (!activeChat || busy) return;
+    const index = messages.findIndex((m) => m.id === message.id);
+    if (index < 0) return;
+    const branch = await db.createBranchChat(activeChat, message.id, messages.slice(0, index + 1));
+    await reloadChats();
+    setView("chat");
+    setActiveChatId(branch.id);
+    activeChatRef.current = branch.id;
+    setMsgStore((store) => ({ ...store, [branch.id]: [] }));
   };
 
   const fixCreation = (title: string, problem: string) =>
@@ -1261,6 +1281,7 @@ export default function App() {
                           onSavePrompt={() =>
                             setPromptsDialog({ initial: { title: it.msg.content.split("\n")[0].slice(0, 40), content: it.msg.content } })
                           }
+                          onBranch={() => branchConversation(it.msg)}
                         />
                       );
                     }
@@ -1363,7 +1384,7 @@ export default function App() {
 
             <Composer
               ref={composerRef}
-              onSend={(t, atts) => send(t, undefined, atts)}
+              onSend={(t, atts, web) => send(t, undefined, atts, web)}
               canSeeImages={!!currentModelInfo?.capabilities?.includes("vision")}
               onGetModels={() => setShowModels(true)}
               onStop={stop}

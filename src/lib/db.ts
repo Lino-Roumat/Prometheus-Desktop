@@ -124,6 +124,18 @@ export async function createChat(projectId: string | null, model: string | null)
   return c;
 }
 
+export async function createBranchChat(source: Chat, branchMessageId: string, prefix: Message[]): Promise<Chat> {
+  const d = await db();
+  const c: Chat = { ...source, id: uid(), title: ("Branch: " + source.title).slice(0, 80), pinned: 0, created_at: now(), updated_at: now(), summary: null, parent_chat_id: source.id, branch_message_id: branchMessageId };
+  await d.execute("INSERT INTO chats (id, project_id, title, model, pinned, created_at, updated_at, summary, folder_id, icon, collections, parent_chat_id, branch_message_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)", [c.id,c.project_id,c.title,c.model,c.pinned,c.created_at,c.updated_at,c.summary,c.folder_id,c.icon,c.collections,source.id,branchMessageId]);
+  const idMap = new Map(prefix.map((msg) => [msg.id, uid()]));
+  for (const msg of prefix) {
+    const copy: Message = { ...msg, id: idMap.get(msg.id)!, chat_id: c.id, reply_to: msg.reply_to ? idMap.get(msg.reply_to) ?? null : null };
+    await d.execute(`INSERT INTO messages (${MSG_COLS.join(",")}) VALUES (${MSG_COLS.map((_, i) => "$" + (i + 1)).join(",")})`, MSG_COLS.map((k) => copy[k] ?? null));
+  }
+  return c;
+}
+
 export async function updateChat(c: Pick<Chat, "id"> & Partial<Chat>) {
   const fields: string[] = [];
   const values: unknown[] = [];

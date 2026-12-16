@@ -1,5 +1,6 @@
 mod ollama;
 mod shortcut_icon;
+mod web_search;
 
 use tauri::Manager;
 use tauri_plugin_sql::{Migration, MigrationKind};
@@ -72,6 +73,12 @@ fn migrations() -> Vec<Migration> {
             sql: include_str!("../migrations/011_creations.sql"),
             kind: MigrationKind::Up,
         },
+        Migration {
+            version: 12,
+            description: "conversation branches",
+            sql: include_str!("../migrations/012_conversation_branches.sql"),
+            kind: MigrationKind::Up,
+        },
     ]
 }
 
@@ -115,6 +122,7 @@ pub fn run() {
             ollama::ollama_delete,
             ollama::system_ram_gb,
             shortcut_icon::apply_shortcut_icon,
+            web_search::web_search,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Prometheus");

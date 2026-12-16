@@ -21,6 +21,8 @@ export interface Chat {
   icon: string | null;
   /** JSON list of knowledge collection ids this chat may read, or null */
   collections: string | null;
+  parent_chat_id?: string | null;
+  branch_message_id?: string | null;
 }
 
 export interface Folder {

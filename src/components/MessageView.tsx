@@ -97,12 +97,14 @@ export function UserMessage({
   onEdit,
   onDelete,
   onSavePrompt,
+  onBranch,
 }: {
   msg: Message;
   disabled: boolean;
   onEdit: (text: string) => void;
   onDelete: () => void;
   onSavePrompt: () => void;
+  onBranch: () => void;
 }) {
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState(msg.content);
@@ -177,6 +179,9 @@ export function UserMessage({
         </IconBtn>
         <IconBtn size="sm" label="Save as a prompt" onClick={onSavePrompt}>
           <BookmarkPlus size={15} />
+        </IconBtn>
+        <IconBtn size="sm" label="Branch conversation from here" disabled={disabled} onClick={onBranch}>
+          <MessageSquareShare size={15} />
         </IconBtn>
         <IconBtn size="sm" label="Delete" disabled={disabled} onClick={onDelete}>
           <Trash2 size={15} />
