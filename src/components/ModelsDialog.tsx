@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Check, Download, Loader2, Trash2, X } from "./icons";
 import { Modal } from "./Modal";
-import { Badge, Button, Progress, SearchField, SectionLabel, Segmented } from "./ui";
+import { Badge, Button, Progress, SearchField, SectionLabel } from "./ui";
 import { CapabilityBadges } from "./ModelDropdown";
 import { CATALOG, FIT_LABEL, fitFor, type Fit } from "../lib/modelCatalog";
 import { formatSize, ollamaDelete, systemRamGb } from "../lib/ollama";
@@ -37,18 +37,18 @@ export function ModelsDialog({
   onCancel: (name: string) => void;
   onChanged: () => void;
   onClose: () => void;
-  /** opens Settings > Models > Providers on the Llama server preset */
+  /** opens Settings > Models > On this PC on llama.cpp */
   onAddServer?: () => void;
 }) {
   const [ram, setRam] = useState<number | null>(null);
   const [custom, setCustom] = useState("");
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
-  const [fam, setFam] = useState<"all" | "llama" | "other">("all");
   useEffect(() => {
     systemRamGb().then(setRam).catch(() => setRam(null));
   }, []);
   const have = useMemo(() => new Set(models.flatMap((m) => [m.name, m.name.replace(/:latest$/, "")])), [models]);
   const customName = custom.trim();
+  const local = useMemo(() => models.filter((m) => !m.cloud), [models]);
 
   const row = (name: string, title: string, sub: React.ReactNode, extra?: React.ReactNode) => {
     const inst = installs[name];
@@ -91,13 +91,21 @@ export function ModelsDialog({
 
   return (
     <Modal
-      title="Get models"
+      title="Get models for Ollama"
       onClose={onClose}
       wide
       desc={
         <>
-          Models are the AI brains that run on your PC. Pick one and Prometheus downloads it for you
+          Models are the AI brains that run on your PC. Pick one and Ollama downloads it for you
           {ram != null ? ` (your PC has about ${ram} GB of memory)` : ""}. Bigger models are smarter but need more memory.
+          {onAddServer && (
+            <>
+              {" "}
+              <button onClick={onAddServer} className="font-semibold text-ac hover:underline" data-testid="catalog-llamacpp">
+                Using llama.cpp? It runs .gguf files from a folder instead.
+              </button>
+            </>
+          )}
         </>
       }
     >
@@ -112,24 +120,10 @@ export function ModelsDialog({
         <div className="mb-5 animate-fade-in">{row(customName, customName, "Any model from the Ollama library")}</div>
       )}
 
-      <div className="mb-3 flex flex-wrap items-center gap-3">
-        <SectionLabel className="flex-1">Popular models</SectionLabel>
-        <Segmented size="sm" value={fam} onChange={setFam} testIdPrefix="catalog-fam" options={[{ value: "all", label: "All" }, { value: "llama", label: "Llama" }, { value: "other", label: "Others" }]} />
-      </div>
-      {fam !== "other" && (
-        <p className="mb-3 text-[12.5px] leading-relaxed text-mu">
-          Llama is Meta's open model family.{" "}
-          {onAddServer && (
-            <button onClick={onAddServer} className="font-semibold text-ac hover:underline">
-              Already run Llama with llama.cpp or LM Studio? Connect your server.
-            </button>
-          )}
-        </p>
-      )}
-      <div className="mb-6 space-y-2">
-        {CATALOG.filter((m) => fam === "all" || m.family === fam).map((m) => {
+      <SectionLabel className="mb-3">Popular models</SectionLabel>
+      <div className="mb-6 space-y-2" data-testid="catalog">
+        {CATALOG.map((m) => {
           const fit = fitFor(m.gb, ram);
-          const best = m.name === (fitFor(4.9, ram) === "toobig" || fitFor(4.9, ram) === "slow" ? "llama3.2:3b" : "llama3.1:8b");
           return row(
             m.name,
             m.label,
@@ -140,18 +134,15 @@ export function ModelsDialog({
                 {fit !== "unknown" && <span className={`font-medium ${fitColor[fit]}`}>{FIT_LABEL[fit]}.</span>}
               </span>
             </>,
-            <>
-              {best && <Badge tone="accent">Best start</Badge>}
-              <CapabilityBadges caps={m.caps} />
-            </>,
+            <CapabilityBadges caps={m.caps} />,
           );
         })}
       </div>
 
-      <SectionLabel className="mb-2.5">Installed on your PC</SectionLabel>
-      {models.length === 0 && <div className="text-[13px] text-mu">Nothing yet.</div>}
+      <SectionLabel className="mb-2.5">Installed in Ollama</SectionLabel>
+      {local.length === 0 && <div className="text-[13px] text-mu">Nothing yet.</div>}
       <div className="overflow-hidden rounded-card border border-line">
-        {models.map((m) => (
+        {local.map((m) => (
           <div key={m.name} className="flex min-h-12 items-center gap-3 border-b border-line bg-el px-4 py-1.5 text-[13.5px] last:border-b-0">
             <div className="min-w-0 flex-1">
               <span className="font-semibold">{m.name}</span>

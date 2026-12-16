@@ -1,3 +1,5 @@
+mod llama_core;
+mod llamacpp;
 mod ollama;
 mod provider_core;
 mod providers;
@@ -104,6 +106,7 @@ pub fn run() {
                 .build(),
         )
         .manage(ollama::StreamRegistry::default())
+        .manage(llamacpp::LlamaServer::default())
         .invoke_handler(tauri::generate_handler![
             ollama::ollama_status,
             ollama::ollama_models,
@@ -123,7 +126,19 @@ pub fn run() {
             providers::provider_chat,
             providers::provider_generate,
             shortcut_icon::apply_shortcut_icon,
+            llamacpp::llamacpp_probe,
+            llamacpp::llamacpp_detect,
+            llamacpp::llamacpp_list_gguf,
+            llamacpp::llamacpp_server_state,
+            llamacpp::llamacpp_start,
+            llamacpp::llamacpp_stop,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running Prometheus");
+        .build(tauri::generate_context!())
+        .expect("error while running Prometheus")
+        .run(|app, event| {
+            // A llama-server that Prometheus started is stopped when Prometheus closes.
+            if let tauri::RunEvent::Exit = event {
+                app.state::<llamacpp::LlamaServer>().stop();
+            }
+        });
 }

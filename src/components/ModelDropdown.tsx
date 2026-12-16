@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Brain, Check, ChevronDown, Cloud, Cpu, Download, Eye, Plus, RefreshCw, Search, Settings2, Star, Wrench, X } from "./icons";
+import { Brain, Check, ChevronDown, Cloud, Cpu, Download, Eye, Plus, Search, Settings2, Star, Wrench, X } from "./icons";
 import type { ModelInfo } from "../lib/types";
-import { formatSize, formatTokens } from "../lib/ollama";
+import { formatSize } from "../lib/ollama";
+import { fmtCtx } from "../lib/llamacpp";
 import { Popover } from "./ui";
 import { displayModel, getFavs, getRecent, prettyModelId, pushRecent, toggleFav } from "../lib/providers";
-import { isLlama } from "../lib/modelCatalog";
 
 export function CapabilityBadges({ caps, compact }: { caps: string[]; compact?: boolean }) {
   if (compact)
@@ -52,12 +52,19 @@ function CapBadge({ icon, label }: { icon: React.ReactNode; label: string }) {
 }
 
 export function modelMeta(m: ModelInfo) {
-  return [m.parameter_size, m.quantization, formatSize(m.size), m.context_length ? `${formatTokens(m.context_length)} context` : null]
+  return [m.parameter_size, m.quantization, formatSize(m.size), m.context_length ? `${fmtCtx(m.context_length)} context` : null]
     .filter(Boolean)
     .join(" · ");
 }
 
 export type ModelStatus = "loading" | "ok" | "offline";
+
+/** A calm note at the top of the menu, for example "llama.cpp isn't running" with a Start button. */
+export interface EngineNote {
+  title: string;
+  text: string;
+  action?: { label: string; run: () => void };
+}
 
 interface Row {
   m: ModelInfo;
@@ -66,7 +73,7 @@ interface Row {
 interface Section {
   key: string;
   title: string | null;
-  kind: "fav" | "recent" | "local" | "server" | "cloud";
+  kind: "fav" | "recent" | "local" | "cloud";
   items: ModelInfo[];
 }
 
@@ -74,7 +81,7 @@ const rowTitle = (m: ModelInfo) => (m.cloud ? prettyModelId(m.cloud.label || m.c
 const rowSub = (m: ModelInfo) => {
   if (!m.cloud) return modelMeta(m);
   const id = prettyModelId(m.cloud.modelId);
-  return [id !== rowTitle(m) ? id : null, m.context_length ? `${formatTokens(m.context_length)} context` : null].filter(Boolean).join(" · ") || (m.cloud.local ? "Runs on your server" : `Runs at ${m.cloud.providerName}`);
+  return [id !== rowTitle(m) ? id : null, m.context_length ? `${fmtCtx(m.context_length)} context` : null].filter(Boolean).join(" · ") || (m.cloud.local ? "Runs on this PC" : `Runs at ${m.cloud.providerName}`);
 };
 
 /** The model menu shown in the message box: search, favourites, recent, one group per place the models run. */
@@ -83,18 +90,23 @@ export function ModelDropdown({
   value,
   defaultModel,
   status = "ok",
+  note,
+  onSetupLlama,
   onChange,
   onSetDefault,
   onGetModels,
   onAddProvider,
   onManage,
-  onRetry,
   compact,
 }: {
   models: ModelInfo[];
   value: string;
   defaultModel: string;
   status?: ModelStatus;
+  /** a calm notice about an engine (never shown in red) */
+  note?: EngineNote | null;
+  /** opens Settings > Models on llama.cpp */
+  onSetupLlama?: () => void;
   onChange: (m: string) => void;
   onSetDefault: (m: string) => void;
   onGetModels?: () => void;
@@ -102,7 +114,6 @@ export function ModelDropdown({
   onAddProvider?: (kind?: string) => void;
   /** opens Settings > Models */
   onManage?: () => void;
-  onRetry?: () => void;
   compact?: boolean;
 }) {
   const [q, setQ] = useState("");
@@ -113,22 +124,25 @@ export function ModelDropdown({
   const listRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
 
-  // Models are grouped: the ones on this computer first, then one group for each provider.
+  // Models are grouped by where they run: llama.cpp and Ollama on this computer first, then other servers, then the cloud.
   const groups = useMemo(() => {
     const g: Section[] = [];
-    const local = models.filter((m) => !m.cloud);
-    if (local.length) g.push({ key: "ollama", title: "On this computer", kind: "local", items: local });
+    const llama = models.filter((m) => m.cloud?.kind === "llamacpp");
+    if (llama.length) g.push({ key: llama[0].cloud!.providerId, title: "llama.cpp", kind: "local", items: llama });
+    const ollama = models.filter((m) => !m.cloud);
+    if (ollama.length) g.push({ key: "ollama", title: "Ollama", kind: "local", items: ollama });
+    const rest: Section[] = [];
     for (const m of models) {
-      if (!m.cloud) continue;
-      let x = g.find((y) => y.key === m.cloud!.providerId);
-      if (!x) g.push((x = { key: m.cloud.providerId, title: m.cloud.providerName, kind: m.cloud.local ? "server" : "cloud", items: [] }));
+      if (!m.cloud || m.cloud.kind === "llamacpp") continue;
+      let x = rest.find((y) => y.key === m.cloud!.providerId);
+      if (!x) rest.push((x = { key: m.cloud.providerId, title: m.cloud.providerName, kind: m.cloud.local ? "local" : "cloud", items: [] }));
       x.items.push(m);
     }
-    return g;
+    return [...g, ...rest.filter((x) => x.kind === "local"), ...rest.filter((x) => x.kind === "cloud")];
   }, [models]);
 
   const needle = q.trim().toLowerCase();
-  const match = (m: ModelInfo) => !needle || `${m.name} ${m.cloud?.label ?? ""} ${m.cloud?.providerName ?? ""} ${isLlama(m.name) ? "llama meta" : ""}`.toLowerCase().includes(needle);
+  const match = (m: ModelInfo) => !needle || `${m.name} ${m.cloud?.label ?? ""} ${m.cloud?.providerName ?? ""}`.toLowerCase().includes(needle);
 
   const sections = useMemo(() => {
     const out: Section[] = [];
@@ -163,7 +177,6 @@ export function ModelDropdown({
 
   const selected = models.find((m) => m.name === value);
   const showFilters = groups.length > 1;
-  const noLocal = !models.some((m) => !m.cloud);
 
   const pick = (name: string, close: () => void) => {
     setRecent(pushRecent(name));
@@ -228,7 +241,7 @@ export function ModelDropdown({
               aria-activedescendant={rows[active] ? `mo-${rows[active].sec}-${rows[active].m.name}` : undefined}
               value={q}
               onChange={(e) => setQ(e.target.value)}
-              placeholder="Search models, or type llama"
+              placeholder="Search models"
               className="h-full flex-1 bg-transparent text-[13.5px] outline-none placeholder:text-fa"
             />
             {q && (
@@ -239,7 +252,7 @@ export function ModelDropdown({
           </div>
           {showFilters && (
             <div className="flex gap-1.5 overflow-x-auto border-b border-line px-3 py-2" role="group" aria-label="Show models from">
-              {[{ key: "all", label: "All" }, ...groups.map((g) => ({ key: g.key, label: g.key === "ollama" ? "This PC" : g.title! }))].map((f) => (
+              {[{ key: "all", label: "All" }, ...groups.map((g) => ({ key: g.key, label: g.title! }))].map((f) => (
                 <button
                   key={f.key}
                   data-testid={`model-filter-${f.key}`}
@@ -269,49 +282,61 @@ export function ModelDropdown({
                 ))}
               </div>
             )}
-            {status === "offline" && noLocal && (
-              <div data-testid="model-offline" className="m-1 flex items-start gap-2.5 rounded-card bg-errs p-3 text-[12.5px] leading-relaxed text-tx">
-                <X size={15} className="mt-0.5 shrink-0 text-err" />
+            {note && (
+              <div data-testid="model-note" className="m-1 flex items-start gap-2.5 rounded-card bg-hover p-3 text-[12.5px] leading-relaxed text-tx">
+                <Cpu size={15} className="mt-0.5 shrink-0 text-mu" />
                 <div className="flex-1">
-                  <div className="font-semibold">Can't reach Ollama</div>
-                  <div className="text-mu">Models on this PC are unavailable until Ollama is running. Cloud and server models still work.</div>
+                  <div className="font-semibold">{note.title}</div>
+                  <div className="text-mu">{note.text}</div>
                 </div>
-                {onRetry && (
-                  <button onClick={onRetry} className="press flex h-7 items-center gap-1.5 rounded-pill bg-el px-2.5 text-[12px] font-semibold text-tx shadow-card hover:bg-hover">
-                    <RefreshCw size={12} /> Retry
+                {note.action && (
+                  <button
+                    onClick={() => {
+                      note.action!.run();
+                      close();
+                    }}
+                    data-testid="model-note-action"
+                    className="press flex h-7 shrink-0 items-center gap-1.5 rounded-pill bg-el px-2.5 text-[12px] font-semibold text-tx shadow-card hover:bg-active"
+                  >
+                    {note.action.label}
                   </button>
                 )}
               </div>
             )}
             {models.length === 0 && status !== "loading" && (
               <div data-testid="model-empty" className="space-y-2 p-2">
-                <div className="px-1 pb-1 text-[13px] text-mu">No models yet. Pick how you want to run Llama:</div>
-                <button
-                  onClick={() => {
-                    onGetModels?.();
-                    close();
-                  }}
-                  className="lift flex w-full items-start gap-3 rounded-card border border-line bg-el p-3 text-left hover:border-line2"
-                >
-                  <Download size={17} className="mt-0.5 shrink-0 text-ac" />
-                  <span>
-                    <span className="block text-[13.5px] font-semibold">Llama with Ollama</span>
-                    <span className="block text-[12.5px] text-mu">Easiest. Prometheus downloads Llama for you.</span>
-                  </span>
-                </button>
-                <button
-                  onClick={() => {
-                    onAddProvider?.("llamacpp");
-                    close();
-                  }}
-                  className="lift flex w-full items-start gap-3 rounded-card border border-line bg-el p-3 text-left hover:border-line2"
-                >
-                  <Cpu size={17} className="mt-0.5 shrink-0 text-ac" />
-                  <span>
-                    <span className="block text-[13.5px] font-semibold">Llama local server</span>
-                    <span className="block text-[12.5px] text-mu">Already run llama.cpp or LM Studio? Connect to it.</span>
-                  </span>
-                </button>
+                <div className="px-1 pb-1 text-[13px] text-mu">No models yet. Connect an engine on this PC:</div>
+                {onSetupLlama && (
+                  <button
+                    onClick={() => {
+                      onSetupLlama();
+                      close();
+                    }}
+                    data-testid="menu-setup-llama"
+                    className="lift flex w-full items-start gap-3 rounded-card border border-line bg-el p-3 text-left hover:border-line2"
+                  >
+                    <Cpu size={17} className="mt-0.5 shrink-0 text-ac" />
+                    <span>
+                      <span className="block text-[13.5px] font-semibold">llama.cpp</span>
+                      <span className="block text-[12.5px] text-mu">Run any .gguf model file, or connect to your llama-server.</span>
+                    </span>
+                  </button>
+                )}
+                {onGetModels && (
+                  <button
+                    onClick={() => {
+                      onGetModels();
+                      close();
+                    }}
+                    className="lift flex w-full items-start gap-3 rounded-card border border-line bg-el p-3 text-left hover:border-line2"
+                  >
+                    <Download size={17} className="mt-0.5 shrink-0 text-ac" />
+                    <span>
+                      <span className="block text-[13.5px] font-semibold">Ollama</span>
+                      <span className="block text-[12.5px] text-mu">Ollama downloads models for you.</span>
+                    </span>
+                  </button>
+                )}
               </div>
             )}
             {models.length > 0 && rows.length === 0 && (
@@ -338,7 +363,7 @@ export function ModelDropdown({
                   {sec.kind === "cloud" ? <Cloud size={12} className="text-warn" /> : sec.kind === "fav" ? <Star size={12} /> : <Cpu size={12} />}
                   <span className="truncate">{sec.title}</span>
                   {sec.kind === "cloud" && <span className="rounded-pill bg-warns px-1.5 py-0.5 text-[9.5px] normal-case tracking-normal text-warn">Cloud</span>}
-                  {sec.kind === "server" && <span className="rounded-pill bg-oks px-1.5 py-0.5 text-[9.5px] normal-case tracking-normal text-ok">Local server</span>}
+                  {sec.kind === "local" && <span className="rounded-pill bg-oks px-1.5 py-0.5 text-[9.5px] normal-case tracking-normal text-ok">On this PC</span>}
                 </div>
                 {sec.items.map((m) => {
                   const idx = rows.findIndex((r) => r.sec === sec.key && r.m.name === m.name);

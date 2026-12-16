@@ -1,7 +1,12 @@
-import { displayModel } from "../lib/providers";
+import { displayModel, isLocalUrl, providerOf } from "../lib/providers";
 import { Cpu } from "./icons";
 import type { Message } from "../lib/types";
 import { formatMs, formatTokens } from "../lib/ollama";
+
+const where = (model: string | null) => {
+  const p = providerOf(model);
+  return p ? `${p.name} · ${isLocalUrl(p.baseUrl) ? "on this PC" : "cloud"}` : "Ollama · on this PC";
+};
 
 export type Usage = Pick<
   Message,
@@ -27,7 +32,7 @@ export function UsageBadge({ u }: { u: Usage }) {
           </div>
           <div className="flex-1">
             <div className="font-semibold">{displayModel(u.model) || "Unknown model"}</div>
-            <div className="text-xs text-mu">Ollama · on this PC</div>
+            <div className="text-xs text-mu">{where(u.model)}</div>
           </div>
           <div className="text-xs text-mu">
             {new Date(u.created_at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}

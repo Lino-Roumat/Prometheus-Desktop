@@ -51,9 +51,19 @@ pub fn base(url: &str) -> String {
     url.trim().trim_end_matches('/').to_string()
 }
 
-fn client(timeout: Option<Duration>) -> Result<reqwest::Client, String> {
-    // Unlike the Ollama client, this one follows the system proxy settings: cloud providers are on the internet.
+fn is_local(url: &str) -> bool {
+    let u = url.trim().to_lowercase();
+    let host = u.split("://").nth(1).unwrap_or(&u).split(['/', '?']).next().unwrap_or("");
+    host.starts_with("127.0.0.1") || host.starts_with("localhost") || host.starts_with("[::1]")
+}
+
+fn client_for(url: &str, timeout: Option<Duration>) -> Result<reqwest::Client, String> {
+    // Cloud providers are on the internet, so this follows the system proxy settings, except for servers on
+    // this PC (llama.cpp, LM Studio) which a proxy must never see.
     let mut b = reqwest::Client::builder().connect_timeout(Duration::from_secs(20));
+    if is_local(url) {
+        b = b.no_proxy();
+    }
     if let Some(t) = timeout {
         b = b.timeout(t);
     }
@@ -159,7 +169,7 @@ pub fn parse_models(kind: &str, v: &Value) -> Vec<CloudModel> {
 }
 
 pub async fn list_models(kind: &str, base_url: &str, key: Option<&str>) -> Result<Vec<CloudModel>, String> {
-    let c = client(Some(Duration::from_secs(30)))?;
+    let c = client_for(base_url, Some(Duration::from_secs(30)))?;
     let resp = with_auth(c.get(format!("{}/models", base(base_url))), kind, key)
         .send()
         .await
@@ -276,7 +286,7 @@ async fn send_with_fallbacks(
 
 /// Streams an answer, sending events as they arrive. Returns Err for failures (the caller turns it into an Error event).
 pub async fn stream_chat(p: &ChatParams<'_>, cancel: &AtomicBool, emit: &mut (dyn FnMut(StreamEvent) + Send)) -> Result<(), String> {
-    let c = client(None)?;
+    let c = client_for(p.base_url, None)?;
     let started = Instant::now();
     let send = Box::pin(send_with_fallbacks(&c, p, true));
     let resp = match select(send, Box::pin(cancelled(cancel))).await {
@@ -291,6 +301,7 @@ pub async fn stream_chat(p: &ChatParams<'_>, cancel: &AtomicBool, emit: &mut (dy
     let mut first_token: Option<Instant> = None;
     let (mut prompt_tokens, mut output_tokens) = (None, None);
     let mut approx_out: u64 = 0;
+    let (mut llama_eval_ns, mut llama_prompt_ns): (Option<u64>, Option<u64>) = (None, None);
     'outer: loop {
         let next = select(Box::pin(stream.next()), Box::pin(cancelled(cancel))).await;
         let chunk = match next {
@@ -320,6 +331,22 @@ pub async fn stream_chat(p: &ChatParams<'_>, cancel: &AtomicBool, emit: &mut (dy
                 prompt_tokens = u.get("prompt_tokens").and_then(|x| x.as_u64()).or(prompt_tokens);
                 output_tokens = u.get("completion_tokens").and_then(|x| x.as_u64()).or(output_tokens);
             }
+            // llama.cpp adds exact timings to its last message
+            if let Some(t) = v.get("timings").filter(|t| t.is_object()) {
+                let n = |k: &str| t.get(k).and_then(|x| x.as_f64());
+                if let Some(pn) = n("prompt_n") {
+                    prompt_tokens = Some((pn + n("cache_n").unwrap_or(0.0)) as u64);
+                }
+                if let Some(o) = n("predicted_n") {
+                    output_tokens = Some(o as u64);
+                }
+                if let Some(ms) = n("predicted_ms") {
+                    llama_eval_ns = Some((ms * 1e6) as u64);
+                }
+                if let Some(ms) = n("prompt_ms") {
+                    llama_prompt_ns = Some((ms * 1e6) as u64);
+                }
+            }
             let Some(delta) = v.get("choices").and_then(|c| c.get(0)).and_then(|c| c.get("delta")) else { continue };
             let reasoning = delta
                 .get("reasoning_content")
@@ -343,8 +370,8 @@ pub async fn stream_chat(p: &ChatParams<'_>, cancel: &AtomicBool, emit: &mut (dy
         prompt_tokens,
         // Some servers send no usage numbers; a rough count is better than a blank.
         output_tokens: output_tokens.or(if approx_out > 0 { Some(approx_out) } else { None }),
-        eval_duration_ns: gen_ns,
-        prompt_eval_duration_ns: None,
+        eval_duration_ns: llama_eval_ns.or(gen_ns),
+        prompt_eval_duration_ns: llama_prompt_ns,
         load_duration_ns: None,
         total_duration_ns: Some(started.elapsed().as_nanos() as u64),
     });
@@ -353,7 +380,7 @@ pub async fn stream_chat(p: &ChatParams<'_>, cancel: &AtomicBool, emit: &mut (dy
 
 /// One-shot answer without streaming (chat titles).
 pub async fn generate(p: &ChatParams<'_>) -> Result<String, String> {
-    let c = client(Some(Duration::from_secs(120)))?;
+    let c = client_for(p.base_url, Some(Duration::from_secs(120)))?;
     let resp = send_with_fallbacks(&c, p, false).await?;
     let v: Value = resp.json().await.map_err(|e| e.to_string())?;
     Ok(v.get("choices")
@@ -442,6 +469,26 @@ mod tests {
         assert!(req.contains("authorization: bearer sk-secret"));
         assert!(req.contains("x-title: prometheus"));
         assert!(req.contains("/v1/chat/completions"));
+    }
+
+    #[tokio::test]
+    async fn reads_llama_cpp_timings() {
+        let sse = "data: {\"choices\":[{\"delta\":{\"reasoning_content\":\"think\"}}]}\n\ndata: {\"choices\":[{\"delta\":{\"content\":\"Hi\"}}]}\n\ndata: {\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}],\"timings\":{\"cache_n\":10,\"prompt_n\":5,\"prompt_ms\":20.0,\"predicted_n\":40,\"predicted_ms\":500.0}}\n\ndata: [DONE]\n\n";
+        let (url, _) = mock(vec![(200, sse.into(), "text/event-stream")]).await;
+        let m = msgs();
+        let p = ChatParams { kind: "llamacpp", base_url: &url, key: None, model: "gemma", messages: &m, temperature: Some(0.7) };
+        let (evs, r) = run(&p).await;
+        assert!(r.is_ok());
+        assert_eq!(evs[0], StreamEvent::Thinking { text: "think".into() });
+        match evs.last().unwrap() {
+            StreamEvent::Done { prompt_tokens, output_tokens, eval_duration_ns, prompt_eval_duration_ns, .. } => {
+                assert_eq!(*prompt_tokens, Some(15));
+                assert_eq!(*output_tokens, Some(40));
+                assert_eq!(*eval_duration_ns, Some(500_000_000));
+                assert_eq!(*prompt_eval_duration_ns, Some(20_000_000));
+            }
+            e => panic!("expected Done, got {e:?}"),
+        }
     }
 
     #[tokio::test]

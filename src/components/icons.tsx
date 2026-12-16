@@ -3,6 +3,11 @@ import type { LucideProps } from "lucide-react";
 import pixel from "../lib/pixelIcons.json";
 import {
   AlertTriangle as LAlertTriangle,
+  Play as LPlay,
+  Power as LPower,
+  Terminal as LTerminal,
+  HardDrive as LHardDrive,
+  Radar as LRadar,
   ArrowLeft as LArrowLeft,
   ArrowRight as LArrowRight,
   ArrowUp as LArrowUp,
@@ -109,6 +114,11 @@ function make(Lucide: ComponentType<LucideProps>, px?: string, rotate = 0) {
 }
 
 export const AlertTriangle = LAlertTriangle;
+export const Play = LPlay;
+export const Power = LPower;
+export const Terminal = LTerminal;
+export const HardDrive = LHardDrive;
+export const Radar = LRadar;
 export const ArrowLeft = LArrowLeft;
 export const ArrowRight = LArrowRight;
 export const ArrowUp = make(LArrowUp, "send");

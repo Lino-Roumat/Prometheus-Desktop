@@ -14,7 +14,8 @@ function privacyNote(modelName: string | undefined, p: Privacy | undefined) {
   if (p?.mode === "cloud") return `${modelName} runs in the cloud at ${p.provider}. Your messages in this chat are sent to ${p.provider}.`;
   if (p?.mode === "local-server") return `${modelName} runs on ${p.provider}, a server you set up. Your messages go to that address.`;
   if (p?.mode === "lan") return `${modelName} runs on another computer (${p.address}). Your messages are sent there.`;
-  return modelName ? `Prometheus runs ${modelName} on your computer. Nothing leaves your device.` : "Prometheus runs on your computer. Nothing leaves your device.";
+  const via = p?.mode === "device" && p.engine ? ` with ${p.engine}` : "";
+  return modelName ? `Prometheus runs ${modelName} on your computer${via}. Nothing leaves your device.` : "Prometheus runs on your computer. Nothing leaves your device.";
 }
 
 export const Composer = forwardRef<

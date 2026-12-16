@@ -5,7 +5,6 @@ import { Badge, Button, SearchField, Spinner, Switch } from "./ui";
 import { Field, Modal } from "./Modal";
 import { CapabilityBadges } from "./ModelDropdown";
 import { PRESETS, fetchModels, isLocalUrl, keyClear, keySet, presetOf, prettyModelId, suggestEnabled, type CloudModel, type Provider, type ProviderKind } from "../lib/providers";
-import { isLlama } from "../lib/modelCatalog";
 
 export const errText = (e: unknown) => String(e instanceof Error ? e.message : e).replace(/^Error:\s*/, "");
 
@@ -35,7 +34,7 @@ function Stepper({ step }: { step: Step }) {
 export function AddProvider({ initialKind, onClose, onAdded }: { initialKind?: ProviderKind; onClose: () => void; onAdded: (p: Provider, keySaved: boolean) => void }) {
   const id = useRef(crypto.randomUUID()).current;
   const [step, setStep] = useState<Step>(initialKind ? "connect" : "choose");
-  const [kind, setKind] = useState<ProviderKind>(initialKind ?? "llamacpp");
+  const [kind, setKind] = useState<ProviderKind>(initialKind ?? "lmstudio");
   const preset = presetOf(kind);
   const [name, setName] = useState(preset.label);
   const [baseUrl, setBaseUrl] = useState(preset.baseUrl);
@@ -94,11 +93,8 @@ export function AddProvider({ initialKind, onClose, onAdded }: { initialKind?: P
 
   const shown = useMemo(() => {
     const n = q.trim().toLowerCase();
-    const f = list.filter((m) => !n || `${m.id} ${m.name} ${isLlama(m.id) ? "llama" : ""}`.toLowerCase().includes(n));
-    // Llama models first, so they are easy to find in OpenRouter and Groq lists.
-    return [...f].sort((a, b) => Number(isLlama(b.id)) - Number(isLlama(a.id)));
+    return list.filter((m) => !n || `${m.id} ${m.name}`.toLowerCase().includes(n));
   }, [list, q]);
-  const llamaCount = list.filter((m) => isLlama(m.id)).length;
   const set = (ids: string[], on: boolean) => setEnabled((e) => (on ? [...new Set([...e, ...ids])] : e.filter((x) => !ids.includes(x))));
 
   const footer =
@@ -143,7 +139,6 @@ export function AddProvider({ initialKind, onClose, onAdded }: { initialKind?: P
       <span className="min-w-0 flex-1">
         <span className="flex flex-wrap items-center gap-1.5 text-[13.5px] font-semibold text-tx">
           {p.label}
-          {p.kind === "llamacpp" && <Badge tone="accent">Recommended</Badge>}
         </span>
         <span className="mt-0.5 block text-[12.5px] leading-snug text-mu">{p.tagline}</span>
       </span>
@@ -164,7 +159,8 @@ export function AddProvider({ initialKind, onClose, onAdded }: { initialKind?: P
           <div className="mb-2 flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.06em] text-fa">
             On this PC <Badge tone="ok">Private</Badge>
           </div>
-          <div className="mb-5 grid grid-cols-1 gap-2.5 sm:grid-cols-2">{PRESETS.filter((p) => p.where === "local").map(tile)}</div>
+          <p className="-mt-1 mb-2 text-[12px] text-mu">llama.cpp and Ollama have their own place under On this PC.</p>
+          <div className="mb-5 grid grid-cols-1 gap-2.5 sm:grid-cols-2">{PRESETS.filter((p) => p.where === "local" && p.kind !== "llamacpp").map(tile)}</div>
           <div className="mb-2 flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.06em] text-fa">
             Cloud services <Badge tone="warn">Chats are sent online</Badge>
           </div>
@@ -225,7 +221,7 @@ export function AddProvider({ initialKind, onClose, onAdded }: { initialKind?: P
           <div className="mb-3 flex items-center gap-2 rounded-card bg-oks px-3 py-2 text-[13px] text-tx" data-testid="add-connected">
             <CheckCircle2 size={15} className="shrink-0 text-ok" />
             <span>
-              Connected to <b>{name}</b>. {list.length} model{list.length === 1 ? "" : "s"} found{llamaCount ? `, ${llamaCount} of them Llama` : ""}.
+              Connected to <b>{name}</b>. {list.length} model{list.length === 1 ? "" : "s"} found.
             </span>
           </div>
           {list.length === 0 ? (
@@ -250,7 +246,6 @@ export function AddProvider({ initialKind, onClose, onAdded }: { initialKind?: P
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-1.5">
                         <span className="truncate text-[13.5px] font-semibold text-tx">{prettyModelId(m.name)}</span>
-                        {isLlama(m.id) && <Badge tone="accent" className="!h-5 !px-2 !text-[10.5px]">Llama</Badge>}
                         <CapabilityBadges caps={[...(m.vision ? ["vision"] : []), ...(m.thinking ? ["thinking"] : [])]} />
                       </div>
                       {(m.id !== m.name || m.context_length) && <div className="truncate text-[12px] text-mu">{[m.id !== m.name ? m.id : null, m.context_length ? `${Math.round(m.context_length / 1000)}K context` : null].filter(Boolean).join(" · ")}</div>}
