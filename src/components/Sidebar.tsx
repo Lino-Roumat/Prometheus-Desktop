@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type RefObject } from "react";
+import { useMemo, useState } from "react";
 import {
   Briefcase,
   ChevronDown,
@@ -70,8 +70,8 @@ export function Sidebar(props: {
   folders: Folder[];
   activeChatId: string | null;
   activeProjectId: string | null;
-  searchHits: Set<string> | null;
-  onSearch: (q: string) => void;
+  onOpenSearch: () => void;
+  onOpenProjects: () => void;
   onNewChat: () => void;
   onSelectChat: (c: Chat) => void;
   onSelectProject: (p: Project | null) => void;
@@ -90,19 +90,14 @@ export function Sidebar(props: {
   onOpenSettings: () => void;
   onHideSidebar: () => void;
   version: string;
-  view: "chat" | "notes";
+  view: "chat" | "notes" | "knowledge" | "projects" | "settings";
   onOpenKnowledge: () => void;
-  searchRef: RefObject<HTMLInputElement | null>;
-  searchSignal: number;
   nav: NavProps;
   ollamaOk: boolean | null;
   updateVersion: string | null;
   onUpdate: () => void;
   onShowChats: () => void;
 }) {
-  const [q, setQ] = useState("");
-  const [searching, setSearching] = useState(false);
-  const [projectsOpen, setProjectsOpen] = useState(false);
   const [newFolder, setNewFolder] = useState<{ chatId: string | null; name: string } | null>(null);
   const [renamingFolder, setRenamingFolder] = useState<string | null>(null);
   const [renamingChat, setRenamingChat] = useState<string | null>(null);
@@ -110,27 +105,17 @@ export function Sidebar(props: {
   const [menu, setMenu] = useState<{ x: number; y: number; target: MenuTarget } | null>(null);
   const [iconFor, setIconFor] = useState<{ chat?: Chat; project?: Project } | null>(null);
 
-  useEffect(() => {
-    if (props.searchSignal > 0) {
-      setSearching(true);
-      setTimeout(() => props.searchRef.current?.select(), 0);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [props.searchSignal]);
-
   const activeProject = props.projects.find((p) => p.id === props.activeProjectId) ?? null;
 
   const scoped = useMemo(() => {
     let list = props.chats;
-    if (props.searchHits) list = list.filter((c) => props.searchHits!.has(c.id));
     if (props.activeProjectId) list = list.filter((c) => c.project_id === props.activeProjectId);
     return list;
-  }, [props.chats, props.searchHits, props.activeProjectId]);
+  }, [props.chats, props.activeProjectId]);
 
   const pinned = scoped.filter((c) => c.pinned);
   const folderIds = new Set(props.folders.map((f) => f.id));
   const loose = scoped.filter((c) => !c.pinned && (!c.folder_id || !folderIds.has(c.folder_id)));
-  const results = q.trim() ? scoped : null;
   const groups = useMemo(() => {
     const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
     const today = startOfDay(new Date());
@@ -206,7 +191,7 @@ export function Sidebar(props: {
       { label: "New conversation", icon: <Plus size={14} />, onClick: props.onNewChat },
       { label: "New project", icon: <Briefcase size={14} />, onClick: props.onNewProject },
       { label: "Create folder", icon: <FolderPlus size={14} />, onClick: () => startNewFolder(null) },
-      { label: "Search", icon: <Search size={14} />, onClick: () => { setSearching(true); } },
+      { label: "Search", icon: <Search size={14} />, onClick: props.onOpenSearch },
       "divider",
       { label: "Hide sidebar", icon: <PanelLeftClose size={14} />, onClick: props.onHideSidebar },
       { label: "Options", icon: <SettingsIcon size={14} />, onClick: props.onOpenSettings },
@@ -309,78 +294,15 @@ export function Sidebar(props: {
         >
           <Plus size={16} /> {`New chat${activeProject ? ` in ${activeProject.name}` : ""}`}
         </button>
-        {searching ? (
-          <div className="flex items-center gap-2 rounded-full bg-zinc-200/70 px-3 py-2 dark:bg-zinc-800">
-            <Search size={15} className="text-zinc-500" />
-            <input
-              ref={props.searchRef}
-              autoFocus
-              value={q}
-              onChange={(e) => {
-                setQ(e.target.value);
-                props.onSearch(e.target.value);
-              }}
-              onKeyDown={(e) => {
-                if (e.key === "Escape") {
-                  setQ("");
-                  props.onSearch("");
-                  setSearching(false);
-                }
-              }}
-              placeholder="Search chats"
-              className="flex-1 bg-transparent text-sm outline-none placeholder:text-zinc-500"
-            />
-            <button
-              onClick={() => {
-                setQ("");
-                props.onSearch("");
-                setSearching(false);
-              }}
-            >
-              <X size={14} className="text-zinc-500" />
-            </button>
-          </div>
-        ) : (
-          <NavItem
-            icon={<Search size={16} />}
-            label="Search"
-            onClick={() => setSearching(true)}
-            trailing={<kbd className="rounded-md border border-zinc-300 px-1.5 text-[10.5px] text-zinc-500 dark:border-zinc-700" style={{ fontFamily: "var(--font-mono)" }}>Ctrl K</kbd>}
-          />
-        )}
-        <NavItem icon={<MessageSquare size={16} />} label="Chats" active={props.view === "chat" && !props.activeProjectId} onClick={props.onShowChats} />
-        <NavItem icon={<Library size={16} />} label="Knowledge" active={props.view === "notes"} onClick={props.onOpenKnowledge} />
         <NavItem
-          icon={<Briefcase size={16} />}
-          label="Projects"
-          active={props.view === "chat" && !!props.activeProjectId}
-          onClick={() => setProjectsOpen((o) => !o)}
-          trailing={projectsOpen ? <ChevronDown size={14} className="text-zinc-500" /> : <ChevronRight size={14} className="text-zinc-500" />}
+          icon={<Search size={16} />}
+          label="Search"
+          onClick={props.onOpenSearch}
+          trailing={<kbd className="rounded-md border border-zinc-300 px-1.5 text-[10.5px] text-zinc-500" style={{ fontFamily: "var(--font-mono)" }}>Ctrl K</kbd>}
         />
-        {projectsOpen && (
-          <div className="mb-1 ml-3 space-y-0.5 border-l border-zinc-200 pl-2 dark:border-zinc-800">
-            {props.activeProjectId && (
-              <button onClick={() => props.onSelectProject(null)} className="w-full rounded-md px-2 py-1 text-left text-xs text-zinc-500 hover:bg-zinc-200/60 dark:hover:bg-zinc-800">
-                Show all chats
-              </button>
-            )}
-            {props.projects.map((p) => (
-              <div
-                key={p.id}
-                onClick={() => props.onSelectProject(p)}
-                onContextMenu={(e) => openMenu(e, { kind: "project", project: p })}
-                className={rowCls(props.activeProjectId === p.id)}
-              >
-                {p.icon && <span className="w-4 shrink-0 text-center text-[15px] leading-none">{p.icon}</span>}
-                <span className="flex-1 truncate">{p.name}</span>
-                {moreBtn({ kind: "project", project: p })}
-              </div>
-            ))}
-            <button onClick={props.onNewProject} className="flex w-full items-center gap-1.5 rounded-md px-2 py-1 text-left text-xs text-zinc-500 hover:bg-zinc-200/60 hover:text-zinc-300 dark:hover:bg-zinc-800">
-              <Plus size={13} /> New project
-            </button>
-          </div>
-        )}
+        <NavItem icon={<MessageSquare size={16} />} label="Chats" active={props.view === "chat" && !props.activeProjectId} onClick={props.onShowChats} />
+        <NavItem icon={<Library size={16} />} label="Knowledge" active={props.view === "notes" || props.view === "knowledge"} onClick={props.onOpenKnowledge} />
+        <NavItem icon={<Briefcase size={16} />} label="Projects" active={props.view === "projects" || (props.view === "chat" && !!props.activeProjectId)} onClick={props.onOpenProjects} />
       </div>
 
       <div className="mt-3 flex-1 space-y-0.5 overflow-y-auto px-3 pb-3">
@@ -393,13 +315,7 @@ export function Sidebar(props: {
           </div>
         )}
 
-        {results ? (
-          <>
-            <div className="px-2 pb-1 text-xs font-medium text-zinc-500">Results ({results.length})</div>
-            {results.map(chatRow)}
-            {results.length === 0 && <div className="px-2 py-4 text-center text-sm text-zinc-500">No chats match.</div>}
-          </>
-        ) : (
+        {(
           <>
             {newFolder && (
               <input
@@ -445,11 +361,10 @@ export function Sidebar(props: {
         </div>
         <button
           onClick={props.onOpenSettings}
-          className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-sm hover:bg-zinc-200/60 dark:hover:bg-zinc-900"
+          className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-sm ${props.view === "settings" ? "bg-zinc-200 font-medium" : "hover:bg-zinc-200/60"}`}
         >
           <Settings2 size={16} className="text-ember-500" />
           Settings
-          <span className="ml-auto text-xs text-zinc-500">v{props.version}</span>
         </button>
       </div>
 

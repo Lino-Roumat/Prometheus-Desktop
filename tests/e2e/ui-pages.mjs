@@ -1,0 +1,70 @@
+// The Clay sidebar and pages: Knowledge, Projects, Settings, Ctrl+K search, and the Line/Pixel icon style.
+import { createRequire } from "node:module";
+import { execSync } from "node:child_process";
+import { startBackend, initScript } from "./mock-backend.mjs";
+const require = createRequire(import.meta.url);
+let chromium;
+try { ({ chromium } = require("playwright")); } catch { ({ chromium } = createRequire(execSync("npm root -g").toString().trim() + "/")("playwright")); }
+
+const { server, db, port } = await startBackend(5198);
+const now = Date.now();
+db.exec(`INSERT INTO projects (id,name,instructions,created_at,updated_at) VALUES ('p1','Spanish learning','',${now},${now}),('p2','Camping trip','',${now},${now});
+INSERT INTO chats (id,project_id,title,created_at,updated_at) VALUES ('c1','p1','Spanish verb drills',${now},${now}),('c2',NULL,'How camels survive',${now},${now});
+INSERT INTO notes (id,title,content,created_at,updated_at) VALUES ('n1','Camel facts','humps store fat',${now},${now});`);
+const browser = await chromium.launch();
+const page = await browser.newPage({ viewport: { width: 1280, height: 820 } });
+const errors = [];
+page.on("console", (m) => { if (m.type() === "error") errors.push(m.text().slice(0, 120)); });
+page.on("pageerror", (e) => errors.push("PAGEERR " + e.message));
+await page.addInitScript(initScript(port));
+await page.goto(process.env.APP_URL ?? "http://localhost:1420");
+await page.waitForSelector("textarea");
+let failures = 0;
+const check = (name, ok, extra = "") => { console.log((ok ? "PASS " : "FAIL ") + name + (ok ? "" : "  " + extra)); if (!ok) failures++; };
+const side = page.locator("aside");
+
+check("no flame in the top bar", (await page.locator("[data-tauri-drag-region] > img").count()) === 0);
+for (const n of ["Search", "Chats", "Knowledge", "Projects", "Settings"]) check(`sidebar has ${n}`, await side.getByText(n, { exact: true }).first().isVisible());
+
+// Projects page
+await side.getByText("Projects", { exact: true }).click();
+check("projects page lists projects", await page.isVisible("h1:has-text('Projects')") && await page.isVisible("text=Spanish learning") && await page.isVisible("text=Camping trip"));
+check("project chat count", await page.isVisible("text=1 chat"));
+await page.click("text=Spanish learning");
+check("opening a project shows its chats", await side.getByText("Spanish verb drills").isVisible() && !(await side.getByText("How camels survive").isVisible()));
+await page.screenshot({ path: "/tmp/ui-projects.png" });
+
+// Knowledge page
+await side.getByText("Knowledge", { exact: true }).click();
+check("knowledge page", await page.isVisible("h1:has-text('Knowledge')") && await page.isVisible("text=1 note"));
+await page.click("text=Notes >> nth=0");
+check("collection opens notes", await page.isVisible("text=Camel facts"));
+await page.screenshot({ path: "/tmp/ui-knowledge.png" });
+
+// Search modal
+await page.keyboard.press("Control+k");
+await page.waitForSelector("[role=dialog] input");
+check("ctrl+k opens search", true);
+await page.fill("[role=dialog] input", "camel");
+await page.waitForTimeout(400);
+check("finds chat and note", await page.isVisible("[role=dialog] >> text=How camels survive") && await page.isVisible("[role=dialog] >> text=Camel facts"));
+await page.keyboard.press("Enter");
+check("enter opens the chat", !(await page.isVisible("[role=dialog]")) && await page.isVisible("textarea"));
+
+// Settings page
+await side.getByText("Settings", { exact: true }).click();
+for (const n of ["General", "Appearance", "Models", "Memory", "Web search", "Data and privacy", "About and updates"]) {
+  await page.locator("nav").getByText(n, { exact: true }).click();
+  check(`settings section ${n}`, await page.isVisible(`h2:has-text("${n}")`));
+}
+await page.locator("nav").getByText("Appearance", { exact: true }).click();
+await page.click("button:has-text('Chunky pixel art')");
+check("icon style pixel applies", (await page.evaluate(() => document.documentElement.dataset.icons)) === "pixel");
+await page.screenshot({ path: "/tmp/ui-settings-pixel.png" });
+check("sidebar icons are pixel", await side.locator(".pm-icon-pixel").first().evaluate((el) => getComputedStyle(el).display) === "block");
+await page.click("button:has-text('Clean thin lines')");
+check("icon style line applies", (await page.evaluate(() => document.documentElement.dataset.icons)) === "line");
+check("no React errors", errors.length === 0, JSON.stringify(errors.slice(0, 2)));
+await browser.close(); server.close();
+console.log(failures ? `${failures} FAILED` : "ALL PASSED");
+process.exit(failures ? 1 : 0);

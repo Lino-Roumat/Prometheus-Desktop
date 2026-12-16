@@ -124,13 +124,14 @@ function accentRamp(t: ThemeDef): Record<number, string> {
 }
 
 /** Applies theme, accent, font, zoom and width to the page. Returns the theme in use. */
-export function applyAppearance(s: Pick<Settings, "themeId" | "colorMode" | "headingFont" | "codeFont" | "accent" | "font" | "zoom" | "chatWidth">): ThemeDef {
+export function applyAppearance(s: Pick<Settings, "themeId" | "colorMode" | "headingFont" | "codeFont" | "accent" | "font" | "zoom" | "chatWidth"> & { iconStyle?: Settings["iconStyle"] }): ThemeDef {
   const t = resolveTheme(s.themeId, s.colorMode);
   const root = document.documentElement;
   const set = (k: string, v: string) => root.style.setProperty(k, v);
 
   root.classList.toggle("dark", t.mode === "dark");
   root.dataset.theme = familyId(s.themeId);
+  root.dataset.icons = s.iconStyle === "pixel" ? "pixel" : "line";
 
   for (const [shade, col] of Object.entries(greys(t))) set(`--color-zinc-${shade}`, col);
   set("--color-white", t.colors.bg);

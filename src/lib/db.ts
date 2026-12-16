@@ -14,6 +14,8 @@ export const uid = () => crypto.randomUUID();
 export const now = () => Date.now();
 
 // ---------- settings ----------
+const familyIdIsBlockland = (id: string) => id === "blockland" || id.startsWith("blockland");
+
 export async function loadSettings(): Promise<Settings> {
   const rows = await (await db()).select<{ key: string; value: string }[]>("SELECT key, value FROM settings");
   const s: Record<string, unknown> = { ...DEFAULT_SETTINGS };
@@ -36,6 +38,8 @@ export async function loadSettings(): Promise<Settings> {
     const old = String(s.themeId);
     s.colorMode = old === "system" ? "system" : old === "daylight" || old === "orchid" ? "light" : "dark";
   }
+  // v0.4.4: icon style is its own choice. People already on Blockland keep the pixel icons they had.
+  if (!rows.some((r) => r.key === "iconStyle")) s.iconStyle = rows.some((r) => r.key === "clayMigrated") && familyIdIsBlockland(String(s.themeId)) ? "pixel" : "line";
   // v0.4.3: the Clay look becomes everyone's starting point once. They can switch back in Settings.
   if (!rows.some((r) => r.key === "clayMigrated")) {
     s.themeId = "clay";

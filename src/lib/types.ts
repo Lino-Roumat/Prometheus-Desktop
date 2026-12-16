@@ -83,6 +83,7 @@ export interface Settings {
   codeFont: string;
   zoom: number;
   chatWidth: "narrow" | "normal" | "wide";
+  iconStyle: "line" | "pixel";
   sidebarPinned: boolean;
   sidebarWidth: number;
   thoughtsOpen: boolean;
@@ -105,6 +106,7 @@ export const DEFAULT_SETTINGS: Settings = {
   codeFont: "theme",
   zoom: 100,
   chatWidth: "normal",
+  iconStyle: "line",
   sidebarPinned: true,
   sidebarWidth: 288,
   thoughtsOpen: false,
