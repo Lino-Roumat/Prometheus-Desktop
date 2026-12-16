@@ -60,15 +60,21 @@ export function NavButtons({ nav, sidebarOpen, onToggle }: { nav: NavProps; side
   );
 }
 
-/** The window title bar across the whole top: sidebar button, back/forward, app name, window buttons. Drag it to move the window. */
-export function TitleBar({ nav, sidebarOpen, onToggle }: { nav: NavProps; sidebarOpen: boolean; onToggle: () => void }) {
+/** Top of the sidebar column: back/forward and the sidebar toggle sit here, the sidebar runs the full window height. */
+export function SidebarHeader({ nav, onToggle }: { nav: NavProps; onToggle: () => void }) {
   return (
-    <div data-tauri-drag-region className="relative flex h-10 shrink-0 select-none items-center border-b border-line bg-side pl-2">
-      <NavButtons nav={nav} sidebarOpen={sidebarOpen} onToggle={onToggle} />
-      <div data-tauri-drag-region className="pointer-events-none absolute inset-x-0 flex items-center justify-center text-[12.5px] font-semibold text-mu">
-        Prometheus
-      </div>
-      <div className="flex-1" data-tauri-drag-region />
+    <div data-tauri-drag-region className="flex h-10 shrink-0 select-none items-center bg-side pl-2" data-testid="sidebar-header">
+      <NavButtons nav={nav} sidebarOpen onToggle={onToggle} />
+    </div>
+  );
+}
+
+/** Window strip above the main area: drag to move, window buttons on the right. Holds the nav buttons while the sidebar is hidden. */
+export function WindowStrip({ nav, sidebarOpen, onToggle }: { nav: NavProps; sidebarOpen: boolean; onToggle: () => void }) {
+  return (
+    <div data-tauri-drag-region data-testid="window-strip" className="relative flex h-10 shrink-0 select-none items-center bg-bg pl-2">
+      {!sidebarOpen && <NavButtons nav={nav} sidebarOpen={false} onToggle={onToggle} />}
+      <div className="flex-1 self-stretch" data-tauri-drag-region />
       <WindowControls />
     </div>
   );

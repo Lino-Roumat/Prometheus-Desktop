@@ -148,7 +148,7 @@ export function UserMessage({
 
   const atts = parseAttachments(msg.attachments);
   return (
-    <div className="group/msg flex animate-msg-in flex-col items-end">
+    <div className={`group/msg flex flex-col items-end ${Date.now() - msg.created_at < 2500 ? "animate-msg-in" : ""}`}>
       {atts.length > 0 && (
         <div className="mb-2 flex max-w-[80%] flex-wrap justify-end gap-2">
           {atts.map((a, i) =>
@@ -329,7 +329,7 @@ export function AssistantMessage({
       )}
 
       {!streaming && actions && (
-        <div className="-ml-1.5 mt-2 flex min-w-0 items-center gap-0.5">
+        <div data-testid="answer-actions" className="-ml-1.5 mt-2 flex min-w-0 items-center gap-0.5 opacity-0 transition-opacity duration-150 focus-within:opacity-100 group-hover/msg:opacity-100">
           {versions && versions.count > 1 && (
             <div className="mr-1 flex items-center text-[12px] font-medium text-mu">
               <IconBtn label="Previous answer" onClick={versions.onPrev} disabled={versions.index === 0 || busy}>

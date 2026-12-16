@@ -7,7 +7,7 @@ import { Sidebar } from "./components/Sidebar";
 import { AssistantMessage, UserMessage, useSpeech } from "./components/MessageView";
 import { Composer, type ComposerHandle } from "./components/Composer";
 import { ModelDropdown } from "./components/ModelDropdown";
-import { TitleBar, TopBar } from "./components/TopBar";
+import { SidebarHeader, WindowStrip, TopBar } from "./components/TopBar";
 import { Mascot } from "./components/Mascot";
 import { FlameBanner } from "./components/FlameBanner";
 import { applyAppearance } from "./lib/appearance";
@@ -625,8 +625,18 @@ export default function App() {
     }
   };
 
+  const inflight = useRef(false);
   const send = async (text: string, baseHistory?: Message[], attachments: Attachment[] = []) => {
-    if (!currentModel || busy) return;
+    if (!currentModel || busy || inflight.current) return;
+    inflight.current = true;
+    try {
+      await sendNow(text, baseHistory, attachments);
+    } finally {
+      inflight.current = false;
+    }
+  };
+  const sendNow = async (text: string, baseHistory?: Message[], attachments: Attachment[] = []) => {
+    if (!currentModel) return;
     play("send");
     let chat = activeChat;
     const isNew = !chat;
@@ -659,10 +669,15 @@ export default function App() {
 
   /** New version of an answer, with the same or another model. */
   const answerAgain = async (group: AnswerItem, model: string) => {
-    if (!activeChat || busy) return;
+    if (!activeChat || busy || inflight.current) return;
     const replyTo = group.active.reply_to;
     const history = replyTo ? historyFrom(items, replyTo) : historyFrom(items.slice(0, items.indexOf(group)));
-    await runAssistant(activeChat, history, model);
+    inflight.current = true;
+    try {
+      await runAssistant(activeChat, history, model);
+    } finally {
+      inflight.current = false;
+    }
   };
 
   const editUserMessage = async (msg: Message, text: string) => {
@@ -895,6 +910,11 @@ export default function App() {
     window.addEventListener("mouseup", up);
   };
 
+  const toggleSidebar = () => {
+    setPeek(false);
+    updateSettings({ sidebarPinned: !pinned });
+  };
+
   const sidebarEl = (
     <Sidebar
         chats={chats}
@@ -979,16 +999,15 @@ export default function App() {
   );
 
   return (
-    <div className="flex h-full flex-col">
-      <TitleBar nav={nav} sidebarOpen={pinned} onToggle={() => { setPeek(false); updateSettings({ sidebarPinned: !pinned }); }} />
-      <div className="relative flex min-h-0 flex-1">
+    <div className="flex h-full">
       <div
         style={{ width: pinned ? width : 0, transition: dragWidth != null ? "none" : "width 220ms cubic-bezier(0.3, 0.7, 0.2, 1)" }}
         className="relative shrink-0 overflow-hidden"
       >
         {pinnedPane.mounted && (
-          <div style={{ width }} className="relative h-full border-r border-line">
-            {sidebarEl}
+          <div style={{ width }} className="relative flex h-full flex-col border-r border-line bg-side">
+            <SidebarHeader nav={nav} onToggle={toggleSidebar} />
+            <div className="min-h-0 flex-1">{sidebarEl}</div>
             {pinned && (
               <div
                 onMouseDown={startResize}
@@ -1017,6 +1036,9 @@ export default function App() {
         </div>
       )}
 
+      <div className="flex min-w-0 flex-1 flex-col">
+      <WindowStrip nav={nav} sidebarOpen={pinned} onToggle={toggleSidebar} />
+      <div className="relative flex min-h-0 flex-1">
       {openCreationData && (view === "chat" || view === "creations") && (
         <CreationPanel
           onResize={setChatWidth}
@@ -1183,7 +1205,7 @@ export default function App() {
               {activeProject && (
                 <>
                   <button
-                    onClick={() => { setView("project"); setActiveChatId(null); }}
+                    onClick={() => { setActiveProjectId(activeProject.id); setView("project"); setActiveChatId(null); }}
                     title={`Open ${activeProject.name}`}
                     className="press flex h-7 min-w-0 max-w-[14rem] shrink-0 items-center gap-1.5 rounded-pill border border-line bg-el px-2.5 text-[12.5px] font-medium text-mu hover:border-line2 hover:text-tx"
                     data-testid="project-chip"
@@ -1256,6 +1278,7 @@ export default function App() {
                         thoughtsOpen={settings.thoughtsOpen}
                         creationUi={{
                           refs: blockRefs,
+                          busy,
                           messageId: m.id,
                           onOpen: (id, n) => setOpenCreation({ id, n }),
                           onFix: fixCreation,
@@ -1390,6 +1413,7 @@ export default function App() {
         )}
         </div>
       </main>
+      </div>
       </div>
 
       {showSearch && (

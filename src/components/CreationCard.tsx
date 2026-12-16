@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from "react";
 import { AlertTriangle, ChevronRight, FileImage, FileText, Globe, Loader2, RotateCcw, Sparkles } from "./icons";
 import { Button, IconTile } from "./ui";
 import { blockProblem, type BlockRef, type CreationType, type ParsedBlock } from "../lib/creations";
@@ -10,6 +11,7 @@ export function TypeIcon({ type, size = 18 }: { type: CreationType; size?: numbe
 
 export interface CreationUi {
   refs: BlockRef[];
+  busy: boolean;
   messageId: string;
   onOpen: (creationId: string, n: number) => void;
   onFix: (title: string, problem: string) => void;
@@ -18,6 +20,24 @@ export interface CreationUi {
 
 /** The small card that stands in for a creation block inside an answer. */
 export function CreationCard({ block, idx, streaming, ui }: { block: ParsedBlock; idx: number; streaming?: boolean; ui?: CreationUi }) {
+  const [pending, setPending] = useState<"fix" | "retry" | null>(null);
+  const sawBusy = useRef(false);
+  const busy = !!ui?.busy;
+  // the card stays "in progress" until the new attempt has finished (or failed)
+  useEffect(() => {
+    if (!pending) return;
+    if (busy) sawBusy.current = true;
+    else if (sawBusy.current) {
+      sawBusy.current = false;
+      setPending(null);
+    }
+  }, [busy, pending]);
+  const start = (kind: "fix" | "retry", run: () => void) => {
+    if (pending || busy) return;
+    sawBusy.current = false;
+    setPending(kind);
+    run();
+  };
   const ref = ui?.refs.find((r) => r.message_id === ui.messageId && r.block_idx === idx);
   const writing = !!streaming && !block.closed;
   const problem = writing ? null : blockProblem(block);
@@ -67,16 +87,18 @@ export function CreationCard({ block, idx, streaming, ui }: { block: ParsedBlock
       {problem && (
         <div className="border-t border-err/20 bg-errs px-3 py-2.5 text-[13px] text-err" data-testid="creation-problem">
           <div className="flex items-start gap-2">
-            <AlertTriangle size={15} className="mt-[2px] shrink-0" />
-            <span className="min-w-0 flex-1 leading-snug">{problem}</span>
+            {pending ? <Loader2 size={15} className="mt-[2px] shrink-0 animate-spin" /> : <AlertTriangle size={15} className="mt-[2px] shrink-0" />}
+            <span className="min-w-0 flex-1 leading-snug" data-testid={pending ? "creation-progress" : undefined}>
+              {pending === "fix" ? "Fixing it…" : pending === "retry" ? "Retrying…" : problem}
+            </span>
           </div>
           {ui && (
             <div className="mt-2 flex items-center gap-1.5 pl-[23px]">
-              <Button data-testid="creation-fix" size="sm" variant="danger" icon={<Sparkles size={13} />} onClick={() => ui.onFix(block.title, problem)}>
-                Fix it
+              <Button data-testid="creation-fix" size="sm" variant="danger" disabled={!!pending || busy} loading={pending === "fix"} icon={<Sparkles size={13} />} onClick={() => start("fix", () => ui.onFix(block.title, problem))}>
+                {pending === "fix" ? "Fixing…" : "Fix it"}
               </Button>
-              <Button data-testid="creation-retry" size="sm" variant="ghost" icon={<RotateCcw size={13} />} onClick={ui.onRetry} className="!text-err hover:!bg-err/10">
-                Retry
+              <Button data-testid="creation-retry" size="sm" variant="ghost" icon={<RotateCcw size={13} />} disabled={!!pending || busy} onClick={() => start("retry", ui.onRetry)} className="!text-err hover:!bg-err/10">
+                {pending === "retry" ? "Retrying…" : "Retry"}
               </Button>
             </div>
           )}

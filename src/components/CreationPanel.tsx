@@ -139,17 +139,9 @@ export function CreationPanel({
   const errBtn = "!h-7 !text-err hover:!bg-err/10";
 
   return (
-    <aside data-testid="creation-panel" className="pm-panel-in relative flex h-full min-w-0 flex-1 flex-col border-l border-r border-line bg-bg">
-      <style>{`@keyframes pm-panel-in{from{opacity:0}}.pm-panel-in{animation:pm-panel-in 180ms ease-out both}`}</style>
-      <div
-        data-testid="viewer-divider"
-        role="separator"
-        aria-orientation="vertical"
-        title="Drag to resize the chat"
-        onPointerDown={startDrag}
-        onDoubleClick={() => onResize(400)}
-        className="absolute -right-1 top-0 z-10 h-full w-2 cursor-col-resize hover:bg-ac/30 active:bg-ac/40"
-      />
+    <div className="relative flex min-w-0 flex-1 py-2 pl-2 pr-2.5">
+    <aside data-testid="creation-panel" className="pm-panel-in relative flex h-full min-w-0 flex-1 flex-col overflow-hidden rounded-dialog border border-line bg-bg shadow-dialog">
+      <style>{`@keyframes pm-panel-in{from{opacity:0;transform:scale(.985)}}.pm-panel-in{animation:pm-panel-in 200ms ease-out both}@media (prefers-reduced-motion:reduce){.pm-panel-in{animation:none}}`}</style>
       <div className="flex h-14 shrink-0 items-center gap-2.5 border-b border-line pl-4 pr-2">
         <IconTile size="sm"><TypeIcon type={creation.type} size={16} /></IconTile>
         <div className="min-w-0 flex-1">
@@ -290,5 +282,15 @@ export function CreationPanel({
         )}
       </div>
     </aside>
+      <div
+        data-testid="viewer-divider"
+        role="separator"
+        aria-orientation="vertical"
+        title="Drag to resize the chat"
+        onPointerDown={startDrag}
+        onDoubleClick={() => onResize(400)}
+        className="absolute right-0 top-2 z-10 h-[calc(100%-1rem)] w-2.5 cursor-col-resize rounded-pill hover:bg-ac/30 active:bg-ac/40"
+      />
+    </div>
   );
 }
