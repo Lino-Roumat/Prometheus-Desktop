@@ -1,3 +1,4 @@
+import { displayModel } from "../lib/providers";
 import { Cpu } from "./icons";
 import type { Message } from "../lib/types";
 import { formatMs, formatTokens } from "../lib/ollama";
@@ -25,7 +26,7 @@ export function UsageBadge({ u }: { u: Usage }) {
             <Cpu size={18} />
           </div>
           <div className="flex-1">
-            <div className="font-semibold">{u.model ?? "Unknown model"}</div>
+            <div className="font-semibold">{displayModel(u.model) || "Unknown model"}</div>
             <div className="text-xs text-mu">Ollama · on this PC</div>
           </div>
           <div className="text-xs text-mu">

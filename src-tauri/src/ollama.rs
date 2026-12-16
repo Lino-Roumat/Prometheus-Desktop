@@ -13,6 +13,15 @@ use tauri::State;
 #[derive(Default)]
 pub struct StreamRegistry(Mutex<HashMap<String, Arc<AtomicBool>>>);
 
+impl StreamRegistry {
+    pub fn register(&self, id: &str, flag: Arc<AtomicBool>) {
+        self.0.lock().unwrap().insert(id.to_string(), flag);
+    }
+    pub fn remove(&self, id: &str) {
+        self.0.lock().unwrap().remove(id);
+    }
+}
+
 fn client(timeout: Option<Duration>) -> Result<reqwest::Client, String> {
     let mut b = reqwest::Client::builder().no_proxy();
     if let Some(t) = timeout {
@@ -142,22 +151,7 @@ pub struct ChatRequest {
     num_ctx: Option<u64>,
 }
 
-#[derive(Serialize, Clone)]
-#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
-pub enum StreamEvent {
-    Token { text: String },
-    Thinking { text: String },
-    Done {
-        prompt_tokens: Option<u64>,
-        output_tokens: Option<u64>,
-        eval_duration_ns: Option<u64>,
-        prompt_eval_duration_ns: Option<u64>,
-        load_duration_ns: Option<u64>,
-        total_duration_ns: Option<u64>,
-    },
-    Cancelled,
-    Error { message: String },
-}
+pub use crate::provider_core::StreamEvent;
 
 #[tauri::command]
 pub async fn ollama_chat(

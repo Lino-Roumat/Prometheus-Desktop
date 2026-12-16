@@ -1,5 +1,6 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
 import type { ModelInfo } from "./types";
+import { parseCloud, providerChat, providerGenerate } from "./providers";
 
 export type StreamEvent =
   | { type: "token"; text: string }
@@ -30,12 +31,14 @@ export const ollamaModels = (baseUrl: string) => invoke<ModelInfo[]>("ollama_mod
 export const ollamaCancel = (requestId: string) => invoke<void>("ollama_cancel", { requestId });
 
 export const ollamaGenerate = (baseUrl: string, model: string, messages: ChatMsg[]) =>
-  invoke<string>("ollama_generate", { baseUrl, model, messages });
+  parseCloud(model) ? providerGenerate(model, messages) : invoke<string>("ollama_generate", { baseUrl, model, messages });
 
 export function ollamaChat(
   req: { requestId: string; baseUrl: string; model: string; messages: ChatMsg[]; temperature?: number; numCtx?: number },
   onEvent: (e: StreamEvent) => void,
 ) {
+  // Cloud models go to the provider layer; everything else is Ollama.
+  if (parseCloud(req.model)) return providerChat({ requestId: req.requestId, model: req.model, messages: req.messages, temperature: req.temperature }, onEvent);
   const channel = new Channel<StreamEvent>();
   channel.onmessage = onEvent;
   return invoke<void>("ollama_chat", {

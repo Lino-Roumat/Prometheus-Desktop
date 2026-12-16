@@ -1,3 +1,4 @@
+import { CloudTag } from "./ModelDropdown";
 import { useEffect, useState } from "react";
 import {
   AlertTriangle,
@@ -369,10 +370,12 @@ export function AssistantMessage({
                     key={m.name}
                     label={
                       <span className="flex flex-wrap items-center gap-1.5">
-                        {m.name} <CapabilityBadges caps={m.capabilities} />
+                        {m.cloud ? m.cloud.label || m.cloud.modelId : m.name}
+                        {m.cloud && <CloudTag name={m.cloud.providerName} />}
+                        <CapabilityBadges caps={m.capabilities} />
                       </span>
                     }
-                    hint={m.parameter_size ?? undefined}
+                    hint={m.cloud ? undefined : m.parameter_size ?? undefined}
                     checked={m.name === msg.model}
                     onClick={() => {
                       close();

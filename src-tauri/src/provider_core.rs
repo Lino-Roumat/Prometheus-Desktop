@@ -1,0 +1,544 @@
+//! Talks to cloud (and other) model servers that speak the OpenAI "chat completions" API:
+//! OpenAI, OpenRouter, Groq, Mistral, Google Gemini (its OpenAI-compatible address), and
+//! anything custom such as LM Studio or a llama.cpp server.
+//!
+//! This file has no Tauri code on purpose, so it can be tested on its own against a mock server.
+//! API keys are passed in by the caller and are never logged or put into error messages.
+
+use futures_util::future::{select, Either};
+use futures_util::StreamExt;
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant};
+
+#[derive(Serialize, Clone, Debug, PartialEq)]
+#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum StreamEvent {
+    Token { text: String },
+    Thinking { text: String },
+    Done {
+        prompt_tokens: Option<u64>,
+        output_tokens: Option<u64>,
+        eval_duration_ns: Option<u64>,
+        prompt_eval_duration_ns: Option<u64>,
+        load_duration_ns: Option<u64>,
+        total_duration_ns: Option<u64>,
+    },
+    Cancelled,
+    Error { message: String },
+}
+
+#[derive(Deserialize, Serialize, Clone, Debug)]
+pub struct ChatMsg {
+    pub role: String,
+    pub content: String,
+    /// base64 pictures (no data: prefix)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub images: Option<Vec<String>>,
+}
+
+#[derive(Serialize, Clone, Debug, PartialEq)]
+pub struct CloudModel {
+    pub id: String,
+    pub name: String,
+    pub vision: bool,
+    pub thinking: bool,
+    pub context_length: Option<u64>,
+}
+
+pub fn base(url: &str) -> String {
+    url.trim().trim_end_matches('/').to_string()
+}
+
+fn client(timeout: Option<Duration>) -> Result<reqwest::Client, String> {
+    // Unlike the Ollama client, this one follows the system proxy settings: cloud providers are on the internet.
+    let mut b = reqwest::Client::builder().connect_timeout(Duration::from_secs(20));
+    if let Some(t) = timeout {
+        b = b.timeout(t);
+    }
+    b.build().map_err(|e| e.to_string())
+}
+
+/// A request builder with the key and the headers each provider likes.
+fn with_auth(rb: reqwest::RequestBuilder, kind: &str, key: Option<&str>) -> reqwest::RequestBuilder {
+    let mut rb = rb;
+    if let Some(k) = key.map(str::trim).filter(|k| !k.is_empty()) {
+        rb = rb.bearer_auth(k);
+    }
+    if kind == "openrouter" {
+        rb = rb.header("X-Title", "Prometheus").header("HTTP-Referer", "https://github.com/lino-roumat/camelai-desktop");
+    }
+    rb
+}
+
+/// Turns an error reply into a short sentence a person can act on. Never includes the key.
+pub fn describe_error(status: u16, body: &str, provider: &str) -> String {
+    let detail = serde_json::from_str::<Value>(body)
+        .ok()
+        .and_then(|v| {
+            let e = v.get("error").cloned().or_else(|| v.get(0).and_then(|x| x.get("error")).cloned())?;
+            e.get("message").and_then(|m| m.as_str()).map(String::from).or_else(|| e.as_str().map(String::from))
+        })
+        .unwrap_or_else(|| body.chars().take(300).collect());
+    let lead = match status {
+        401 | 403 => format!("{provider} did not accept the API key ({status}). Check the key in Settings > Models."),
+        402 => format!("{provider} says the account is out of credit ({status})."),
+        404 => format!("{provider} could not find that model or address ({status})."),
+        429 => format!("{provider} is limiting requests or the account has no quota left ({status})."),
+        s if s >= 500 => format!("{provider} had a problem on its side ({status})."),
+        s => format!("{provider} returned an error ({s})."),
+    };
+    if detail.trim().is_empty() { lead } else { format!("{lead} {}", detail.trim()) }
+}
+
+// ---------------------------------------------------------------------------
+// Model lists
+// ---------------------------------------------------------------------------
+
+const NOT_CHAT: &[&str] = &[
+    "embed", "whisper", "tts", "dall-e", "moderation", "davinci", "babbage", "transcribe", "realtime", "gpt-image",
+    "imagen", "veo", "aqa", "rerank", "stable-diffusion", "-audio-", "speech", "guard",
+];
+
+pub fn guess_caps(id: &str) -> (bool, bool) {
+    let l = id.to_lowercase();
+    let vision = ["gpt-4o", "gpt-4.1", "gpt-4-turbo", "gpt-5", "o3", "o4", "gemini", "claude", "pixtral", "llava", "vision", "-vl", "vl-", "llama-3.2-11b", "llama-3.2-90b", "llama-4", "gemma-3", "mistral-medium", "mistral-large", "mistral-small", "grok-4", "qwen2.5-vl"]
+        .iter()
+        .any(|p| l.contains(p));
+    let thinking = ["o1", "o3", "o4", "gpt-5", "deepseek-r1", "reasoner", "qwq", "thinking", "gemini-2.5", "gemini-3", "gpt-oss", "magistral", "qwen3", "-r1", "claude-3-7", "claude-sonnet-4", "claude-opus-4", "grok-3-mini", "grok-4"]
+        .iter()
+        .any(|p| l.contains(p));
+    (vision, thinking)
+}
+
+pub fn parse_models(kind: &str, v: &Value) -> Vec<CloudModel> {
+    let list = v.get("data").or_else(|| v.get("models")).and_then(|d| d.as_array()).cloned().unwrap_or_default();
+    let mut out: Vec<CloudModel> = vec![];
+    for m in list {
+        let Some(raw) = m.get("id").or_else(|| m.get("name")).and_then(|x| x.as_str()) else { continue };
+        let id = raw.strip_prefix("models/").unwrap_or(raw).to_string();
+        let lower = id.to_lowercase();
+        if kind != "custom" && NOT_CHAT.iter().any(|p| lower.contains(p)) {
+            continue;
+        }
+        let (mut vision, mut thinking) = guess_caps(&id);
+        let mut context_length = m
+            .get("context_length")
+            .or_else(|| m.get("context_window"))
+            .or_else(|| m.get("max_context_length"))
+            .and_then(|x| x.as_u64());
+        // OpenRouter describes what each model accepts and supports.
+        if let Some(arch) = m.get("architecture") {
+            if let Some(out_m) = arch.get("output_modalities").and_then(|x| x.as_array()) {
+                if !out_m.iter().any(|x| x.as_str() == Some("text")) {
+                    continue;
+                }
+            }
+            if let Some(inp) = arch.get("input_modalities").and_then(|x| x.as_array()) {
+                vision = inp.iter().any(|x| x.as_str() == Some("image"));
+            }
+        }
+        if let Some(sp) = m.get("supported_parameters").and_then(|x| x.as_array()) {
+            thinking = sp.iter().any(|x| matches!(x.as_str(), Some("reasoning") | Some("include_reasoning")));
+        }
+        if context_length.is_none() {
+            context_length = m.get("top_provider").and_then(|t| t.get("context_length")).and_then(|x| x.as_u64());
+        }
+        let name = m
+            .get("display_name")
+            .and_then(|x| x.as_str())
+            .or_else(|| m.get("name").and_then(|x| x.as_str()).filter(|n| !n.starts_with("models/")))
+            .unwrap_or(&id)
+            .to_string();
+        out.push(CloudModel { id, name, vision, thinking, context_length });
+    }
+    out.sort_by(|a, b| a.id.to_lowercase().cmp(&b.id.to_lowercase()));
+    out.dedup_by(|a, b| a.id == b.id);
+    out
+}
+
+pub async fn list_models(kind: &str, base_url: &str, key: Option<&str>) -> Result<Vec<CloudModel>, String> {
+    let c = client(Some(Duration::from_secs(30)))?;
+    let resp = with_auth(c.get(format!("{}/models", base(base_url))), kind, key)
+        .send()
+        .await
+        .map_err(|e| format!("Could not reach {}. Check the address and your internet connection. ({})", base(base_url), strip_url(&e)))?;
+    let status = resp.status();
+    let text = resp.text().await.unwrap_or_default();
+    if !status.is_success() {
+        return Err(describe_error(status.as_u16(), &text, "The provider"));
+    }
+    let v: Value = serde_json::from_str(&text).map_err(|_| "The address answered, but not like an AI model server (no model list).".to_string())?;
+    let models = parse_models(kind, &v);
+    if models.is_empty() {
+        return Err("Connected, but the provider returned no chat models.".into());
+    }
+    Ok(models)
+}
+
+fn strip_url(e: &reqwest::Error) -> String {
+    // reqwest errors can include the full URL; keep only the cause.
+    let mut s = e.to_string();
+    if let Some(u) = e.url() {
+        s = s.replace(u.as_str(), "the server");
+    }
+    s
+}
+
+// ---------------------------------------------------------------------------
+// Chat
+// ---------------------------------------------------------------------------
+
+fn image_mime(b64: &str) -> &'static str {
+    if b64.starts_with("iVBOR") {
+        "image/png"
+    } else if b64.starts_with("R0lGOD") {
+        "image/gif"
+    } else if b64.starts_with("UklGR") {
+        "image/webp"
+    } else {
+        "image/jpeg"
+    }
+}
+
+pub fn build_messages(msgs: &[ChatMsg]) -> Value {
+    Value::Array(
+        msgs.iter()
+            .map(|m| match &m.images {
+                Some(imgs) if !imgs.is_empty() && m.role == "user" => {
+                    let mut parts = vec![json!({ "type": "text", "text": m.content })];
+                    for i in imgs {
+                        parts.push(json!({ "type": "image_url", "image_url": { "url": format!("data:{};base64,{}", image_mime(i), i) } }));
+                    }
+                    json!({ "role": m.role, "content": parts })
+                }
+                _ => json!({ "role": m.role, "content": m.content }),
+            })
+            .collect(),
+    )
+}
+
+pub struct ChatParams<'a> {
+    pub kind: &'a str,
+    pub base_url: &'a str,
+    pub key: Option<&'a str>,
+    pub model: &'a str,
+    pub messages: &'a [ChatMsg],
+    pub temperature: Option<f64>,
+}
+
+async fn cancelled(flag: &AtomicBool) {
+    while !flag.load(Ordering::Relaxed) {
+        tokio::time::sleep(Duration::from_millis(80)).await;
+    }
+}
+
+/// Sends the request, dropping options that a server says it does not accept (some reasoning models refuse
+/// a temperature; a few servers do not know stream_options).
+async fn send_with_fallbacks(
+    c: &reqwest::Client,
+    p: &ChatParams<'_>,
+    stream: bool,
+) -> Result<reqwest::Response, String> {
+    let mut body = json!({ "model": p.model, "messages": build_messages(p.messages), "stream": stream });
+    if stream {
+        body["stream_options"] = json!({ "include_usage": true });
+    }
+    if let Some(t) = p.temperature {
+        body["temperature"] = json!(t);
+    }
+    for _ in 0..3 {
+        let resp = with_auth(c.post(format!("{}/chat/completions", base(p.base_url))), p.kind, p.key)
+            .json(&body)
+            .send()
+            .await
+            .map_err(|e| format!("Could not reach the provider. Check your internet connection. ({})", strip_url(&e)))?;
+        if resp.status().is_success() {
+            return Ok(resp);
+        }
+        let status = resp.status().as_u16();
+        let text = resp.text().await.unwrap_or_default();
+        let lower = text.to_lowercase();
+        if status == 400 || status == 422 {
+            let obj = body.as_object_mut().unwrap();
+            if lower.contains("stream_options") && obj.remove("stream_options").is_some() {
+                continue;
+            }
+            if lower.contains("temperature") && obj.remove("temperature").is_some() {
+                continue;
+            }
+        }
+        return Err(describe_error(status, &text, "The provider"));
+    }
+    Err("The provider kept rejecting the request.".into())
+}
+
+/// Streams an answer, sending events as they arrive. Returns Err for failures (the caller turns it into an Error event).
+pub async fn stream_chat(p: &ChatParams<'_>, cancel: &AtomicBool, emit: &mut (dyn FnMut(StreamEvent) + Send)) -> Result<(), String> {
+    let c = client(None)?;
+    let started = Instant::now();
+    let send = Box::pin(send_with_fallbacks(&c, p, true));
+    let resp = match select(send, Box::pin(cancelled(cancel))).await {
+        Either::Left((r, _)) => r?,
+        Either::Right(_) => {
+            emit(StreamEvent::Cancelled);
+            return Ok(());
+        }
+    };
+    let mut stream = resp.bytes_stream();
+    let mut buf: Vec<u8> = Vec::new();
+    let mut first_token: Option<Instant> = None;
+    let (mut prompt_tokens, mut output_tokens) = (None, None);
+    let mut approx_out: u64 = 0;
+    'outer: loop {
+        let next = select(Box::pin(stream.next()), Box::pin(cancelled(cancel))).await;
+        let chunk = match next {
+            Either::Left((Some(c), _)) => c.map_err(|e| format!("The connection was interrupted. ({})", strip_url(&e)))?,
+            Either::Left((None, _)) => break,
+            Either::Right(_) => {
+                emit(StreamEvent::Cancelled);
+                return Ok(());
+            }
+        };
+        buf.extend_from_slice(&chunk);
+        while let Some(pos) = buf.iter().position(|&b| b == b'\n') {
+            let line: Vec<u8> = buf.drain(..=pos).collect();
+            let line = String::from_utf8_lossy(&line);
+            let line = line.trim();
+            let Some(data) = line.strip_prefix("data:") else { continue };
+            let data = data.trim();
+            if data == "[DONE]" {
+                break 'outer;
+            }
+            let Ok(v) = serde_json::from_str::<Value>(data) else { continue };
+            if let Some(err) = v.get("error") {
+                let msg = err.get("message").and_then(|m| m.as_str()).or_else(|| err.as_str()).unwrap_or("The provider reported an error.");
+                return Err(msg.to_string());
+            }
+            if let Some(u) = v.get("usage").filter(|u| !u.is_null()) {
+                prompt_tokens = u.get("prompt_tokens").and_then(|x| x.as_u64()).or(prompt_tokens);
+                output_tokens = u.get("completion_tokens").and_then(|x| x.as_u64()).or(output_tokens);
+            }
+            let Some(delta) = v.get("choices").and_then(|c| c.get(0)).and_then(|c| c.get("delta")) else { continue };
+            let reasoning = delta
+                .get("reasoning_content")
+                .and_then(|x| x.as_str())
+                .or_else(|| delta.get("reasoning").and_then(|x| x.as_str()))
+                .unwrap_or("");
+            if !reasoning.is_empty() {
+                first_token.get_or_insert_with(Instant::now);
+                approx_out += 1;
+                emit(StreamEvent::Thinking { text: reasoning.to_string() });
+            }
+            if let Some(t) = delta.get("content").and_then(|x| x.as_str()).filter(|t| !t.is_empty()) {
+                first_token.get_or_insert_with(Instant::now);
+                approx_out += 1;
+                emit(StreamEvent::Token { text: t.to_string() });
+            }
+        }
+    }
+    let gen_ns = first_token.map(|t| t.elapsed().as_nanos() as u64);
+    emit(StreamEvent::Done {
+        prompt_tokens,
+        // Some servers send no usage numbers; a rough count is better than a blank.
+        output_tokens: output_tokens.or(if approx_out > 0 { Some(approx_out) } else { None }),
+        eval_duration_ns: gen_ns,
+        prompt_eval_duration_ns: None,
+        load_duration_ns: None,
+        total_duration_ns: Some(started.elapsed().as_nanos() as u64),
+    });
+    Ok(())
+}
+
+/// One-shot answer without streaming (chat titles).
+pub async fn generate(p: &ChatParams<'_>) -> Result<String, String> {
+    let c = client(Some(Duration::from_secs(120)))?;
+    let resp = send_with_fallbacks(&c, p, false).await?;
+    let v: Value = resp.json().await.map_err(|e| e.to_string())?;
+    Ok(v.get("choices")
+        .and_then(|c| c.get(0))
+        .and_then(|c| c.get("message"))
+        .and_then(|m| m.get("content"))
+        .and_then(|c| c.as_str())
+        .unwrap_or_default()
+        .to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::{Arc, Mutex};
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::TcpListener;
+
+    /// A tiny OpenAI-style server: returns the canned reply for each request, and records the raw requests.
+    async fn mock(replies: Vec<(u16, String, &'static str)>) -> (String, Arc<Mutex<Vec<String>>>) {
+        let l = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = l.local_addr().unwrap();
+        let seen = Arc::new(Mutex::new(vec![]));
+        let s2 = seen.clone();
+        tokio::spawn(async move {
+            let mut replies = replies.into_iter();
+            loop {
+                let (mut sock, _) = l.accept().await.unwrap();
+                let mut data = vec![];
+                let mut tmp = [0u8; 8192];
+                loop {
+                    let n = sock.read(&mut tmp).await.unwrap();
+                    data.extend_from_slice(&tmp[..n]);
+                    let text = String::from_utf8_lossy(&data).to_string();
+                    if let Some(h) = text.find("\r\n\r\n") {
+                        let cl = text.lines().find_map(|l| l.to_lowercase().strip_prefix("content-length:").map(|v| v.trim().parse::<usize>().unwrap())).unwrap_or(0);
+                        if data.len() >= h + 4 + cl {
+                            break;
+                        }
+                    }
+                    if n == 0 {
+                        break;
+                    }
+                }
+                s2.lock().unwrap().push(String::from_utf8_lossy(&data).to_string());
+                let (status, body, ctype) = replies.next().unwrap_or((500, "{}".into(), "application/json"));
+                let head = format!("HTTP/1.1 {status} X\r\nContent-Type: {ctype}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", body.len());
+                let _ = sock.write_all(head.as_bytes()).await;
+                let _ = sock.write_all(body.as_bytes()).await;
+                let _ = sock.shutdown().await;
+            }
+        });
+        (format!("http://{addr}/v1"), seen)
+    }
+
+    fn msgs() -> Vec<ChatMsg> {
+        vec![ChatMsg { role: "user".into(), content: "hi".into(), images: None }]
+    }
+
+    async fn run(p: &ChatParams<'_>) -> (Vec<StreamEvent>, Result<(), String>) {
+        let cancel = AtomicBool::new(false);
+        let mut evs = vec![];
+        let r = stream_chat(p, &cancel, &mut |e| evs.push(e)).await;
+        (evs, r)
+    }
+
+    #[tokio::test]
+    async fn streams_text_reasoning_and_usage() {
+        let sse = "data: {\"choices\":[{\"delta\":{\"reasoning\":\"hmm \"}}]}\n\n: keepalive\n\ndata: {\"choices\":[{\"delta\":{\"content\":\"Hel\"}}]}\n\ndata: {\"choices\":[{\"delta\":{\"content\":\"lo\"},\"finish_reason\":\"stop\"}]}\n\ndata: {\"choices\":[],\"usage\":{\"prompt_tokens\":7,\"completion_tokens\":3}}\n\ndata: [DONE]\n\n";
+        let (url, seen) = mock(vec![(200, sse.into(), "text/event-stream")]).await;
+        let m = msgs();
+        let p = ChatParams { kind: "openrouter", base_url: &url, key: Some("sk-secret"), model: "m/x", messages: &m, temperature: Some(0.5) };
+        let (evs, r) = run(&p).await;
+        assert!(r.is_ok());
+        assert_eq!(evs[0], StreamEvent::Thinking { text: "hmm ".into() });
+        assert_eq!(evs[1], StreamEvent::Token { text: "Hel".into() });
+        assert_eq!(evs[2], StreamEvent::Token { text: "lo".into() });
+        match &evs[3] {
+            StreamEvent::Done { prompt_tokens, output_tokens, .. } => {
+                assert_eq!(*prompt_tokens, Some(7));
+                assert_eq!(*output_tokens, Some(3));
+            }
+            e => panic!("expected Done, got {e:?}"),
+        }
+        let req = seen.lock().unwrap()[0].to_lowercase();
+        assert!(req.contains("authorization: bearer sk-secret"));
+        assert!(req.contains("x-title: prometheus"));
+        assert!(req.contains("/v1/chat/completions"));
+    }
+
+    #[tokio::test]
+    async fn sends_pictures_as_data_urls() {
+        let (url, seen) = mock(vec![(200, "data: [DONE]\n\n".into(), "text/event-stream")]).await;
+        let m = vec![ChatMsg { role: "user".into(), content: "what is this".into(), images: Some(vec!["iVBORw0KGgo".into()]) }];
+        let p = ChatParams { kind: "openai", base_url: &url, key: None, model: "gpt-4o", messages: &m, temperature: None };
+        let (_, r) = run(&p).await;
+        assert!(r.is_ok());
+        let req = seen.lock().unwrap()[0].clone();
+        assert!(req.contains("data:image/png;base64,iVBORw0KGgo"));
+        assert!(!req.to_lowercase().contains("authorization"));
+    }
+
+    #[tokio::test]
+    async fn drops_temperature_when_the_server_refuses_it() {
+        let err = "{\"error\":{\"message\":\"Unsupported value: 'temperature' does not support 0.7 with this model.\"}}";
+        let (url, seen) = mock(vec![(400, err.into(), "application/json"), (200, "data: {\"choices\":[{\"delta\":{\"content\":\"ok\"}}]}\n\ndata: [DONE]\n\n".into(), "text/event-stream")]).await;
+        let m = msgs();
+        let p = ChatParams { kind: "openai", base_url: &url, key: Some("k"), model: "o3", messages: &m, temperature: Some(0.7) };
+        let (evs, r) = run(&p).await;
+        assert!(r.is_ok());
+        assert_eq!(evs[0], StreamEvent::Token { text: "ok".into() });
+        let reqs = seen.lock().unwrap();
+        assert!(reqs[0].contains("\"temperature\""));
+        assert!(!reqs[1].contains("\"temperature\""));
+    }
+
+    #[tokio::test]
+    async fn explains_a_bad_key_without_repeating_it() {
+        let (url, _) = mock(vec![(401, "{\"error\":{\"message\":\"Incorrect API key provided\"}}".into(), "application/json")]).await;
+        let m = msgs();
+        let p = ChatParams { kind: "openai", base_url: &url, key: Some("sk-secret"), model: "gpt-4o", messages: &m, temperature: None };
+        let (_, r) = run(&p).await;
+        let e = r.unwrap_err();
+        assert!(e.contains("did not accept the API key"));
+        assert!(e.contains("Incorrect API key"));
+        assert!(!e.contains("sk-secret"));
+    }
+
+    #[tokio::test]
+    async fn stop_works_before_the_first_word() {
+        // a server that accepts the request and then says nothing
+        let l = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = l.local_addr().unwrap();
+        tokio::spawn(async move {
+            let (_s, _) = l.accept().await.unwrap();
+            tokio::time::sleep(Duration::from_secs(30)).await;
+        });
+        let url = format!("http://{addr}/v1");
+        let m = msgs();
+        let cancel = Arc::new(AtomicBool::new(false));
+        let c2 = cancel.clone();
+        tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_millis(300)).await;
+            c2.store(true, Ordering::Relaxed);
+        });
+        let p = ChatParams { kind: "custom", base_url: &url, key: None, model: "x", messages: &m, temperature: None };
+        let mut evs = vec![];
+        let r = stream_chat(&p, &cancel, &mut |e| evs.push(e)).await;
+        assert!(r.is_ok());
+        assert_eq!(evs, vec![StreamEvent::Cancelled]);
+    }
+
+    #[tokio::test]
+    async fn lists_and_filters_models() {
+        let body = serde_json::json!({"data":[
+            {"id":"gpt-4o"},{"id":"text-embedding-3-small"},{"id":"whisper-1"},{"id":"o3-mini"}
+        ]});
+        let (url, seen) = mock(vec![(200, body.to_string(), "application/json")]).await;
+        let list = list_models("openai", &url, Some("k")).await.unwrap();
+        let ids: Vec<_> = list.iter().map(|m| m.id.as_str()).collect();
+        assert_eq!(ids, vec!["gpt-4o", "o3-mini"]);
+        assert!(list[0].vision && list[1].thinking);
+        assert!(seen.lock().unwrap()[0].contains("GET /v1/models"));
+    }
+
+    #[test]
+    fn reads_openrouter_details() {
+        let v = serde_json::json!({"data":[
+            {"id":"anthropic/claude-x","name":"Anthropic: Claude X","context_length":200000,
+             "architecture":{"input_modalities":["text","image"],"output_modalities":["text"]},
+             "supported_parameters":["reasoning","tools"]},
+            {"id":"img/only","architecture":{"output_modalities":["image"]}}
+        ]});
+        let l = parse_models("openrouter", &v);
+        assert_eq!(l.len(), 1);
+        assert!(l[0].vision && l[0].thinking);
+        assert_eq!(l[0].context_length, Some(200000));
+        assert_eq!(l[0].name, "Anthropic: Claude X");
+    }
+
+    #[test]
+    fn gemini_ids_lose_their_prefix() {
+        let v = serde_json::json!({"data":[{"id":"models/gemini-2.5-flash"},{"id":"models/text-embedding-004"}]});
+        let l = parse_models("gemini", &v);
+        assert_eq!(l.len(), 1);
+        assert_eq!(l[0].id, "gemini-2.5-flash");
+    }
+}

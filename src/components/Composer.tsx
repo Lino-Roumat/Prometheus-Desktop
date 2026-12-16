@@ -2,11 +2,19 @@ import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState }
 import { ArrowUp, BookMarked, Check, FileImage, FileText, Library, MessageSquareShare, Plus, Settings2, Square, X } from "./icons";
 import { MAX_ATTACHMENTS, fileToAttachment, type Attachment } from "../lib/attachments";
 import type { Chat, Collection, SavedPrompt } from "../lib/types";
+import type { Privacy } from "../lib/providers";
 import { Divider, IconBtn, MenuItem, MenuLabel, Popover, menuPanel } from "./ui";
 
 export interface ComposerHandle {
   focus: () => void;
   insert: (text: string) => void;
+}
+
+function privacyNote(modelName: string | undefined, p: Privacy | undefined) {
+  if (p?.mode === "cloud") return `${modelName} runs in the cloud at ${p.provider}. Your messages in this chat are sent to ${p.provider}.`;
+  if (p?.mode === "local-server") return `${modelName} runs on ${p.provider}, a server you set up. Your messages go to that address.`;
+  if (p?.mode === "lan") return `${modelName} runs on another computer (${p.address}). Your messages are sent there.`;
+  return modelName ? `Prometheus runs ${modelName} on your computer. Nothing leaves your device.` : "Prometheus runs on your computer. Nothing leaves your device.";
 }
 
 export const Composer = forwardRef<
@@ -24,6 +32,7 @@ export const Composer = forwardRef<
     gauge?: React.ReactNode;
     modelPicker?: React.ReactNode;
     modelName?: string;
+    privacy?: Privacy;
     chats: Chat[];
     linkedChats: Chat[];
     onLinkChat: (c: Chat) => void;
@@ -35,7 +44,7 @@ export const Composer = forwardRef<
     onToggleCollection: (id: string) => void;
   }
 >(function Composer(
-  { onSend, canSeeImages = true, onGetModels, onStop, streaming, disabled, placeholder, prompts, onManagePrompts, gauge, modelPicker, modelName, chats, linkedChats, onLinkChat, onUnlinkChat, collections, knowledgeIds, projectKnowledgeIds = [], onToggleCollection },
+  { onSend, canSeeImages = true, onGetModels, onStop, streaming, disabled, placeholder, prompts, onManagePrompts, gauge, modelPicker, modelName, privacy, chats, linkedChats, onLinkChat, onUnlinkChat, collections, knowledgeIds, projectKnowledgeIds = [], onToggleCollection },
   handle,
 ) {
   const [panel, setPanel] = useState<null | "chats" | "knowledge">(null);
@@ -374,8 +383,8 @@ export const Composer = forwardRef<
           )}
         </div>
       </div>
-      <p className="mt-2 text-center text-[11.5px] text-fa">
-        {modelName ? `Prometheus runs ${modelName} on your computer. Nothing leaves your device.` : "Prometheus runs on your computer. Nothing leaves your device."}
+      <p data-testid="privacy-note" data-mode={privacy?.mode ?? "device"} className={`mt-2 text-center text-[11.5px] ${privacy?.mode === "cloud" ? "font-medium text-warn" : "text-fa"}`}>
+        {privacyNote(modelName, privacy)}
       </p>
     </div>
   );

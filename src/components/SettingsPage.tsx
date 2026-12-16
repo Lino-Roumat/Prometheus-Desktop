@@ -6,6 +6,8 @@ import type { ModelInfo, Settings } from "../lib/types";
 import { ACCENTS, APP_ICONS, FONTS, THEMES, resolveTheme, systemIsDark } from "../lib/appearance";
 import type { UpdateState } from "../lib/updater";
 import { PrivacyBadge } from "./PrivacyBadge";
+import { ProvidersSection } from "./ProvidersSection";
+import { modelLabel, privacyOf } from "../lib/providers";
 import { Search as SearchIcon, Folder as FolderIcon, Plus as PlusIcon, Trash2 as TrashIcon, Pencil as PencilIcon } from "./icons";
 
 export type SettingsSection = "general" | "appearance" | "models" | "memory" | "web" | "data" | "about";
@@ -101,7 +103,7 @@ export function SettingsPage({
       <option value="">First available model</option>
       {models.map((m) => (
         <option key={m.name} value={m.name}>
-          {m.name}
+          {modelLabel(m)}
         </option>
       ))}
     </select>
@@ -339,7 +341,7 @@ export function SettingsPage({
 
             {section === "models" && (
               <>
-                <Heading title="Models" desc="The AI models that run on your computer through Ollama." />
+                <Heading title="Models" desc="Models on your computer through Ollama, and optional cloud providers." />
                 <Row title="Ollama address" desc="Leave this as is unless you changed Ollama's settings" stack>
                   <div className="flex items-center gap-2">
                     <input
@@ -376,16 +378,18 @@ export function SettingsPage({
                     onBlur={() => prompt !== s.systemPrompt && onChange({ systemPrompt: prompt })}
                   />
                 </Row>
+                <Label>Cloud and other providers</Label>
+                <ProvidersSection providers={s.providers} onChange={(providers) => onChange({ providers })} />
                 <Label>Installed models</Label>
                 <div className="mb-3 flex items-center gap-3">
-                  <span className="flex-1 text-[13px] text-mu">{models.length ? `${models.length} installed` : "No models installed yet."}</span>
+                  <span className="flex-1 text-[13px] text-mu">{models.filter((m) => !m.cloud).length ? `${models.filter((m) => !m.cloud).length} installed` : "No models installed yet."}</span>
                   <Button variant="secondary" icon={<Download size={15} />} onClick={onOpenModels}>
                     Get models
                   </Button>
                 </div>
-                {models.length > 0 && (
+                {models.some((m) => !m.cloud) && (
                   <div className="overflow-hidden rounded-card border border-line bg-el">
-                    {models.map((m) => (
+                    {models.filter((m) => !m.cloud).map((m) => (
                       <div key={m.name} className="flex h-11 items-center gap-3 border-b border-line px-4 text-[13.5px] last:border-b-0">
                         <Cpu size={15} className="shrink-0 text-fa" />
                         <span className="min-w-0 flex-1 truncate font-semibold">{m.name}</span>
@@ -431,7 +435,7 @@ export function SettingsPage({
                     </select>
                   </div>
                 </Row>
-                <p className="mt-4 text-[13px] leading-relaxed text-mu">Web search is not built yet. Until then every answer comes only from the model on your computer.</p>
+                <p className="mt-4 text-[13px] leading-relaxed text-mu">Web search is not built yet. Until then every answer comes only from the model you picked.</p>
               </>
             )}
 
@@ -439,14 +443,21 @@ export function SettingsPage({
               <>
                 <Heading title="Data and privacy" desc="Everything stays on your computer by default." />
                 <Row title="Where answers come from" desc="The address of the model server Prometheus talks to">
-                  <PrivacyBadge ollamaUrl={s.ollamaUrl} />
+                  <PrivacyBadge privacy={privacyOf(null, s.ollamaUrl)} />
+                </Row>
+                <Row title="Cloud providers" desc="Chats with a cloud model are sent to that provider. Chats with Ollama models never leave this PC.">
+                  {s.providers.length === 0 ? (
+                    <Badge tone="ok">None connected</Badge>
+                  ) : (
+                    <span className="text-[13px] text-mu" data-testid="cloud-summary">{s.providers.map((p) => p.name).join(", ")}</span>
+                  )}
                 </Row>
                 <Row title="Stored on this computer" desc="Chats, notes, projects and settings live in a local database file">
                   <span className="text-[13px] tabular-nums text-mu">
                     {counts.chats} chats · {counts.notes} notes · {counts.projects} projects
                   </span>
                 </Row>
-                <Row title="Telemetry" desc="Prometheus sends no usage data. It only contacts GitHub to check for updates.">
+                <Row title="Telemetry" desc="Prometheus sends no usage data. It only contacts GitHub to check for updates, and any provider you connect.">
                   <Badge tone="ok">None</Badge>
                 </Row>
                 <Row title="Export and delete my data" desc="Save everything to a file or erase it all">
@@ -491,7 +502,7 @@ export function SettingsPage({
                 <Row title="Check for updates at start" desc="Looks for a new version each time Prometheus opens">
                   <Switch label="Check for updates at start" on={s.autoUpdate} onChange={(v) => onChange({ autoUpdate: v })} />
                 </Row>
-                <p className="mt-4 text-[13px] text-mu">Prometheus runs AI models on your computer through Ollama. Private by default.</p>
+                <p className="mt-4 text-[13px] text-mu">Prometheus runs AI models on your computer through Ollama. Private by default. Cloud providers are optional and only used when you pick one of their models.</p>
               </>
             )}
           </div>

@@ -1,3 +1,5 @@
+import type { Provider } from "./providers";
+
 export interface Project {
   id: string;
   name: string;
@@ -96,6 +98,8 @@ export interface Settings {
   sounds: boolean;
   /** page, menu and message animations (also off when Windows asks for reduced motion) */
   animations: boolean;
+  /** connected model providers (their API keys are NOT here; they live in the Windows credential store) */
+  providers: Provider[];
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -122,6 +126,7 @@ export const DEFAULT_SETTINGS: Settings = {
   embedModel: "",
   sounds: true,
   animations: true,
+  providers: [],
 };
 
 export interface ModelInfo {
@@ -132,6 +137,8 @@ export interface ModelInfo {
   quantization: string | null;
   capabilities: string[];
   context_length: number | null;
+  /** set for models that come from a provider (OpenAI, OpenRouter, a custom address...) instead of Ollama */
+  cloud?: { providerId: string; providerName: string; kind: string; local: boolean; modelId: string; label: string };
 }
 
 export interface Collection {

@@ -1,6 +1,6 @@
 [package]
 name = "prometheus"
-version = "0.5.10"
+version = "0.5.11"
 description = "Prometheus: chat with your local AI models"
 authors = ["Lino"]
 edition = "2021"
@@ -23,6 +23,10 @@ serde_json = "1"
 reqwest = { version = "0.12", default-features = false, features = ["json", "stream", "rustls-tls"] }
 futures-util = "0.3"
 tokio = { version = "1", features = ["sync", "time"] }
+keyring = { version = "3", features = ["windows-native", "apple-native", "linux-native"] }
+
+[dev-dependencies]
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "io-util", "time"] }
 
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 tauri-plugin-updater = "2"

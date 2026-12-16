@@ -18,7 +18,9 @@ import {
   ChevronRight as LChevronRight,
   ClipboardList as LClipboardList,
   Copy as LCopy,
+  Cloud as LCloud,
   Cpu as LCpu,
+  KeyRound as LKeyRound,
   Download as LDownload,
   Eye as LEye,
   FileDown as LFileDown,
@@ -123,6 +125,8 @@ export const ChevronRight = make(LChevronRight, "chevron");
 export const ClipboardList = LClipboardList;
 export const Copy = make(LCopy, "copy");
 export const Cpu = LCpu;
+export const Cloud = LCloud;
+export const KeyRound = LKeyRound;
 export const Download = LDownload;
 export const Eye = LEye;
 export const FileDown = LFileDown;

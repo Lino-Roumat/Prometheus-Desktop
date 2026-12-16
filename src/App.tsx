@@ -29,6 +29,7 @@ import { CreationsPage } from "./components/CreationsPage";
 import * as cr from "./lib/creations";
 import * as db from "./lib/db";
 import { play, setSoundsEnabled } from "./lib/sound";
+import { setKnownProviders, providerModelInfos, privacyOf, displayModel } from "./lib/providers";
 import { ollamaCancel, ollamaChat, ollamaGenerate, ollamaModels, ollamaPull, ollamaStatus, type ChatMsg } from "./lib/ollama";
 import { parseAttachments, toPayload, type Attachment } from "./lib/attachments";
 import { ModelsDialog, type InstallState } from "./components/ModelsDialog";
@@ -153,10 +154,14 @@ export default function App() {
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
   const [loaded, setLoaded] = useState(false);
   const [version, setVersion] = useState("");
-  const [allModels, setModels] = useState<ModelInfo[]>([]);
+  const [ollamaList, setModels] = useState<ModelInfo[]>([]);
+  // Cloud models come from the providers the person connected in Settings. They are added to Ollama's models.
+  setKnownProviders(settings.providers);
+  const allModels = useMemo(() => [...ollamaList, ...providerModelInfos(settings.providers)], [ollamaList, settings.providers]);
   // Search models (embeddings) are used by the knowledge base and never offered for chatting.
   const models = useMemo(() => allModels.filter((m) => !kb.isEmbedModel(m)), [allModels]);
-  const embedModel = useMemo(() => kb.pickEmbedModel(allModels, settings.embedModel), [allModels, settings.embedModel]);
+  // Searching documents by meaning always happens on this computer (Ollama), never in the cloud.
+  const embedModel = useMemo(() => kb.pickEmbedModel(ollamaList, settings.embedModel), [ollamaList, settings.embedModel]);
   const [collections, setCollections] = useState<Collection[]>([]);
   const [projectLinks, setProjectLinks] = useState<Record<string, string[]>>({});
   const [pendingCollections, setPendingCollections] = useState<string[]>([]);
@@ -755,7 +760,7 @@ export default function App() {
     if (!activeChat) return;
     const lines = [`# ${activeChat.title}`, "", `_Exported from Prometheus on ${new Date().toLocaleString()}_`, ""];
     for (const m of historyFrom(items)) {
-      lines.push(m.role === "user" ? "## You" : `## Prometheus${m.model ? ` (${m.model})` : ""}`, "", m.content, "");
+      lines.push(m.role === "user" ? "## You" : `## Prometheus${m.model ? ` (${displayModel(m.model)})` : ""}`, "", m.content, "");
     }
     const safe = activeChat.title.replace(/[\\/:*?"<>|]/g, "").slice(0, 80) || "chat";
     const path = await saveDialog({
@@ -773,7 +778,9 @@ export default function App() {
   };
 
   // ---------- context gauge ----------
-  const contextMax = Math.min(settings.numCtx, currentModelInfo?.context_length ?? settings.numCtx);
+  const contextMax = currentModelInfo?.cloud
+    ? currentModelInfo.context_length ?? 128000
+    : Math.min(settings.numCtx, currentModelInfo?.context_length ?? settings.numCtx);
   const contextUsed = useMemo(() => {
     const answers = items.filter((i): i is AnswerItem => i.kind === "answer");
     const last = answers[answers.length - 1]?.active;
@@ -1176,7 +1183,7 @@ export default function App() {
               <button onClick={() => setView("knowledge")} className="press -ml-2 rounded-pill px-2 py-1 text-[15px] font-semibold text-mu hover:bg-hover hover:text-tx">Knowledge</button>
               <ChevronRight size={15} className="text-fa" />
               <h1 className="flex-1 px-1 text-[15px] font-semibold">Notes</h1>
-              <PrivacyBadge ollamaUrl={settings.ollamaUrl} />
+              <PrivacyBadge privacy={privacyOf(currentModel, settings.ollamaUrl)} />
             </header>
             <NotesView
               notes={notes}
@@ -1218,7 +1225,7 @@ export default function App() {
               )}
               <h1 className="min-w-0 truncate text-[14.5px] font-semibold text-tx">{activeChat?.title ?? "New chat"}</h1>
               <div className="flex-1" />
-              <PrivacyBadge ollamaUrl={settings.ollamaUrl} />
+              <PrivacyBadge privacy={privacyOf(currentModel, settings.ollamaUrl)} />
             </TopBar>
 
             <div
@@ -1229,8 +1236,8 @@ export default function App() {
                 stickToBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
               }}
             >
-              {ollamaOk === false && <OllamaHelp reason="offline" onRetry={() => refreshModels(settings.ollamaUrl)} />}
-              {ollamaOk && models.length === 0 && <OllamaHelp reason="no-models" onRetry={() => refreshModels(settings.ollamaUrl)} onGetModels={() => setShowModels(true)} />}
+              {ollamaOk === false && models.length === 0 && <OllamaHelp reason="offline" onRetry={() => refreshModels(settings.ollamaUrl)} />}
+              {ollamaOk && models.length === 0 && settings.providers.length === 0 && <OllamaHelp reason="no-models" onRetry={() => refreshModels(settings.ollamaUrl)} onGetModels={() => setShowModels(true)} />}
 
               {activeChat?.summary && (
                 <div className="mx-auto mt-4 px-4" style={{ maxWidth: "var(--chat-w, 48rem)" }}>
@@ -1320,7 +1327,7 @@ export default function App() {
                   {draft && !draftShown && renderDraft(draft)}
                 </div>
               ) : (
-                ollamaOk !== false &&
+                (ollamaOk !== false || models.length > 0) &&
                 !activeChat?.summary && (
                   <div className="mx-auto flex min-h-full max-w-2xl flex-col items-center justify-center px-6 pb-12 pt-6 text-center">
                     <button
@@ -1342,7 +1349,7 @@ export default function App() {
                     </h1>
                     <FlameBanner />
                     <p className="mb-7 mt-3 text-[14px] text-mu">
-                      {activeProject ? "New chats here follow this project's instructions." : "Everything runs on your computer. Private by default."}
+                      {activeProject ? "New chats here follow this project's instructions." : (privacyOf(currentModel, settings.ollamaUrl).mode === "cloud" ? "This chat uses a cloud model, so your messages are sent to its provider." : "Everything runs on your computer. Private by default.")}
                     </p>
                     <div className="stagger flex w-full flex-wrap justify-center gap-2">
                       {SUGGESTIONS.map(([Icon, label, prompt]) => (
@@ -1369,10 +1376,11 @@ export default function App() {
               onStop={stop}
               streaming={busy}
               disabled={!currentModel}
-              modelName={currentModel}
+              modelName={displayModel(currentModel)}
+              privacy={privacyOf(currentModel, settings.ollamaUrl)}
               prompts={prompts}
               onManagePrompts={() => setPromptsDialog({ initial: null })}
-              placeholder={currentModel ? `Message ${currentModel}…` : "Install a model in Ollama to start chatting"}
+              placeholder={currentModel ? `Message ${displayModel(currentModel)}…` : "Install a model in Ollama to start chatting"}
               chats={chats.filter((c) => c.id !== activeChatId)}
               linkedChats={chats.filter((c) => linkedChatIds.includes(c.id))}
               onLinkChat={(c) => setLinkedChatIds((l) => (l.includes(c.id) ? l : [...l, c.id]))}
@@ -1389,6 +1397,10 @@ export default function App() {
                   defaultModel={settings.defaultModel}
                   onSetDefault={(m) => updateSettings({ defaultModel: m })}
                   onGetModels={() => setShowModels(true)}
+                  onAddCloud={() => {
+                    setSettingsSection("models");
+                    setView("settings");
+                  }}
                   onChange={async (m) => {
                     if (activeChat) {
                       await db.updateChat({ id: activeChat.id, model: m });
