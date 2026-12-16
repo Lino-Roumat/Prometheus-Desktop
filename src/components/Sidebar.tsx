@@ -90,7 +90,7 @@ export function Sidebar(props: {
   onOpenSettings: () => void;
   onHideSidebar: () => void;
   version: string;
-  view: "chat" | "notes" | "knowledge" | "projects" | "settings";
+  view: "chat" | "notes" | "knowledge" | "projects" | "project" | "settings";
   onOpenKnowledge: () => void;
   nav: NavProps;
   ollamaOk: boolean | null;
@@ -302,7 +302,7 @@ export function Sidebar(props: {
         />
         <NavItem icon={<MessageSquare size={16} />} label="Chats" active={props.view === "chat" && !props.activeProjectId} onClick={props.onShowChats} />
         <NavItem icon={<Library size={16} />} label="Knowledge" active={props.view === "notes" || props.view === "knowledge"} onClick={props.onOpenKnowledge} />
-        <NavItem icon={<Briefcase size={16} />} label="Projects" active={props.view === "projects" || (props.view === "chat" && !!props.activeProjectId)} onClick={props.onOpenProjects} />
+        <NavItem icon={<Briefcase size={16} />} label="Projects" active={props.view === "projects" || props.view === "project" || (props.view === "chat" && !!props.activeProjectId)} onClick={props.onOpenProjects} />
       </div>
 
       <div className="mt-3 flex-1 space-y-0.5 overflow-y-auto px-3 pb-3">

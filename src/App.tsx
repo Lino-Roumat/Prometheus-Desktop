@@ -15,6 +15,7 @@ import { SettingsPage, type SettingsSection } from "./components/SettingsPage";
 import { SearchModal } from "./components/SearchModal";
 import { KnowledgePage, type KnowledgeFocus } from "./components/KnowledgePage";
 import * as kb from "./lib/knowledge";
+import { ProjectPage } from "./components/ProjectPage";
 import { ProjectsPage } from "./components/ProjectsPage";
 import { ProjectDialog } from "./components/ProjectDialog";
 import { PromptsDialog } from "./components/PromptsDialog";
@@ -140,7 +141,7 @@ function useDelayedUnmount(show: boolean, ms: number) {
   return { mounted, visible };
 }
 
-type View = "chat" | "notes" | "knowledge" | "projects" | "settings";
+type View = "chat" | "notes" | "knowledge" | "projects" | "project" | "settings";
 type NavEntry = { view: View; chatId: string | null; projectId: string | null };
 
 export default function App() {
@@ -152,6 +153,7 @@ export default function App() {
   const models = useMemo(() => allModels.filter((m) => !kb.isEmbedModel(m)), [allModels]);
   const embedModel = useMemo(() => kb.pickEmbedModel(allModels, settings.embedModel), [allModels, settings.embedModel]);
   const [collections, setCollections] = useState<Collection[]>([]);
+  const [projectLinks, setProjectLinks] = useState<Record<string, string[]>>({});
   const [pendingCollections, setPendingCollections] = useState<string[]>([]);
   const [knowledgeFocus, setKnowledgeFocus] = useState<KnowledgeFocus>(null);
   const [ollamaOk, setOllamaOk] = useState<boolean | null>(null);
@@ -268,6 +270,7 @@ export default function App() {
       setNotes(await db.listNotes());
       setPrompts(await db.listPrompts());
       setCollections(await kb.listCollections());
+      setProjectLinks(await kb.listProjectLinks());
       setVersion(await appVersion().catch(() => ""));
       setLoaded(true);
       refreshModels(s.ollamaUrl);
@@ -275,7 +278,10 @@ export default function App() {
     })();
   }, [refreshModels, doCheckUpdate]);
 
-  useEffect(() => kb.onKnowledgeChange(async () => setCollections(await kb.listCollections())), []);
+  useEffect(() => kb.onKnowledgeChange(async () => {
+    setCollections(await kb.listCollections());
+    setProjectLinks(await kb.listProjectLinks());
+  }), []);
 
   useEffect(() => {
     if (ollamaOk !== false) return;
@@ -449,7 +455,7 @@ export default function App() {
     }
     let sources: Source[] = [];
     const lastQuestion = [...history].reverse().find((m) => m.role === "user")?.content ?? "";
-    const scope = kb.parseIds(chat.collections);
+    const scope = [...new Set([...kb.parseIds(chat.collections), ...(chat.project_id ? projectLinks[chat.project_id] ?? [] : [])])];
     if (scope.length) {
       try {
         sources = await kb.retrieve(scope, lastQuestion, { ollamaUrl: settings.ollamaUrl, embedModel });
@@ -1024,10 +1030,28 @@ export default function App() {
             onNew={() => setProjectDialog({ project: null })}
             onEdit={(p) => setProjectDialog({ project: p })}
             onOpen={(p) => {
-              setView("chat");
+              setView("project");
               setActiveProjectId(p.id);
               setActiveChatId(null);
             }}
+          />
+        ) : view === "project" && activeProject ? (
+          <ProjectPage
+            project={activeProject}
+            chats={chats}
+            collections={collections}
+            linked={projectLinks[activeProject.id] ?? []}
+            models={models}
+            onBack={() => { setView("projects"); setActiveProjectId(null); }}
+            onOpenChat={(c) => { setView("chat"); setActiveChatId(c.id); }}
+            onNewChat={() => { setView("chat"); setActiveChatId(null); setPendingModel(""); setTimeout(() => composerRef.current?.focus(), 0); }}
+            onLink={(cid, on) => kb.setProjectLink(activeProject.id, cid, on)}
+            onOpenCollection={(cid) => { setKnowledgeFocus({ collectionId: cid }); setView("knowledge"); }}
+            onSave={async (v) => {
+              await db.updateProject({ ...activeProject, ...v });
+              setProjects(await db.listProjects());
+            }}
+            onEdit={() => setProjectDialog({ project: activeProject })}
           />
         ) : view === "notes" ? (
           <>
@@ -1209,6 +1233,7 @@ export default function App() {
               onUnlinkChat={(id) => setLinkedChatIds((l) => l.filter((x) => x !== id))}
               collections={collections}
               knowledgeIds={knowledgeIds}
+              projectKnowledgeIds={activeProject ? projectLinks[activeProject.id] ?? [] : []}
               onToggleCollection={toggleCollection}
               modelPicker={
                 <ModelDropdown
@@ -1255,7 +1280,7 @@ export default function App() {
           }}
           onOpenNote={() => setView("notes")}
           onOpenProject={(p) => {
-            setView("chat");
+            setView("project");
             setActiveProjectId(p.id);
             setActiveChatId(null);
           }}
@@ -1282,6 +1307,8 @@ export default function App() {
           onDelete={async () => {
             if (!projectDialog.project) return;
             await db.deleteProject(projectDialog.project.id);
+            await kb.clearProjectLinks(projectDialog.project.id);
+            if (view === "project") setView("projects");
             if (activeProjectId === projectDialog.project.id) setActiveProjectId(null);
             setProjects(await db.listProjects());
             reloadChats();
