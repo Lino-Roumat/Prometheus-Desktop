@@ -1,5 +1,15 @@
 import { useEffect, useRef } from "react";
 
+const rgb = (c: string) => {
+  const h = c.replace("#", "");
+  const f = h.length === 3 ? h.split("").map((x) => x + x).join("") : h;
+  return [0, 2, 4].map((i) => parseInt(f.slice(i, i + 2), 16));
+};
+const mix = (a: string, b: string, t: number) => {
+  const x = rgb(a), y = rgb(b);
+  return "#" + x.map((v, i) => Math.round(v + (y[i] - v) * t).toString(16).padStart(2, "0")).join("");
+};
+
 const COLS = 26;
 const ROWS = 5;
 const CELL = 10;
@@ -12,11 +22,12 @@ export function FlameBanner() {
     if (!cv) return;
     const ctx = cv.getContext("2d");
     if (!ctx) return;
-    const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches || document.documentElement.dataset.motion === "off";
     const heights = Array.from({ length: COLS }, (_, i) => 2 + Math.round(2 * Math.abs(Math.sin(i * 1.3))));
     const draw = () => {
-      const dark = document.documentElement.classList.contains("dark");
-      const cols = dark ? ["#f4a77d", "#e0805a", "#c9633d", "#8f3f26"] : ["#f2a572", "#e0805a", "#c6613f", "#8f3f26"];
+      // the four flame shades follow the accent colour (Clay terracotta by default)
+      const ac = getComputedStyle(document.documentElement).getPropertyValue("--pm-ac").trim() || "#c6613f";
+      const cols = [mix(ac, "#ffe2c4", 0.38), mix(ac, "#ffd2ad", 0.18), ac, mix(ac, "#000000", 0.3)];
       ctx.clearRect(0, 0, cv.width, cv.height);
       heights.forEach((h, i) => {
         for (let r = 0; r < h; r++) {

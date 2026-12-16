@@ -1,5 +1,5 @@
-import { AlertTriangle, FileImage, FileText, Globe, Loader2, RotateCcw, Sparkles } from "./icons";
-import { IconTile } from "./PageHeader";
+import { AlertTriangle, ChevronRight, FileImage, FileText, Globe, Loader2, RotateCcw, Sparkles } from "./icons";
+import { Button, IconTile } from "./ui";
 import { blockProblem, type BlockRef, type CreationType, type ParsedBlock } from "../lib/creations";
 
 export const TYPE_LABEL: Record<CreationType, string> = { html: "Web page", svg: "Picture", markdown: "Document" };
@@ -22,42 +22,63 @@ export function CreationCard({ block, idx, streaming, ui }: { block: ParsedBlock
   const writing = !!streaming && !block.closed;
   const problem = writing ? null : blockProblem(block);
   const lines = block.content ? block.content.split("\n").length : 0;
+  const open = ref ? () => ui!.onOpen(ref.creation_id, ref.n) : undefined;
   return (
     <div
       data-testid="creation-card"
-      className="not-prose my-3 rounded-2xl border border-zinc-200 bg-white p-3 dark:border-zinc-700 dark:bg-zinc-800/60"
+      className={`not-prose group/cc my-4 max-w-[30rem] animate-fade-in overflow-hidden rounded-card border bg-el transition-[border-color,box-shadow] duration-200 ${
+        problem ? "border-err/35" : "border-line hover:border-line2 hover:shadow-card"
+      }`}
     >
-      <div className="flex items-center gap-3">
+      <div
+        className={`flex items-center gap-3 p-3 ${open ? "cursor-pointer" : ""}`}
+        onClick={open}
+        role={open ? "button" : undefined}
+        tabIndex={open ? -1 : undefined}
+      >
         <IconTile>{writing ? <Loader2 size={18} className="animate-spin" /> : <TypeIcon type={block.type} />}</IconTile>
         <div className="min-w-0 flex-1">
-          <div className="truncate text-[14px] font-semibold" data-testid="creation-card-title">{block.title}</div>
-          <div className="text-xs text-zinc-500">
-            {writing ? `Writing… ${lines} ${lines === 1 ? "line" : "lines"}` : `${TYPE_LABEL[block.type]}${ref ? ` · version ${ref.n}` : ""}`}
+          <div className="truncate text-[14px] font-semibold leading-5 text-tx" data-testid="creation-card-title">
+            {block.title}
+          </div>
+          <div className="truncate text-[12.5px] leading-5 text-mu">
+            {writing ? (
+              <span className="shimmer-text">{`Writing… ${lines} ${lines === 1 ? "line" : "lines"}`}</span>
+            ) : (
+              `${TYPE_LABEL[block.type]}${ref ? ` · version ${ref.n}` : ""}`
+            )}
           </div>
         </div>
         {ref && (
-          <button
+          <Button
             data-testid="creation-open"
-            onClick={() => ui!.onOpen(ref.creation_id, ref.n)}
-            className="rounded-full border border-zinc-300 px-3.5 py-1 text-[13px] font-medium hover:bg-zinc-100 dark:border-zinc-600 dark:hover:bg-zinc-700"
+            size="sm"
+            variant="secondary"
+            onClick={(e) => {
+              e.stopPropagation();
+              open!();
+            }}
+            className="pr-2"
           >
-            Open
-          </button>
+            Open <ChevronRight size={14} className="-ml-0.5 transition-transform duration-150 group-hover/cc:translate-x-0.5" />
+          </Button>
         )}
       </div>
       {problem && (
-        <div className="mt-2 flex flex-wrap items-center gap-2 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-[13px] text-red-500" data-testid="creation-problem">
-          <AlertTriangle size={15} className="shrink-0" />
-          <span className="flex-1">{problem}</span>
+        <div className="border-t border-err/20 bg-errs px-3 py-2.5 text-[13px] text-err" data-testid="creation-problem">
+          <div className="flex items-start gap-2">
+            <AlertTriangle size={15} className="mt-[2px] shrink-0" />
+            <span className="min-w-0 flex-1 leading-snug">{problem}</span>
+          </div>
           {ui && (
-            <>
-              <button data-testid="creation-fix" onClick={() => ui.onFix(block.title, problem)} className="flex items-center gap-1 rounded-full bg-red-500 px-3 py-0.5 text-xs font-semibold text-white hover:bg-red-600">
-                <Sparkles size={12} /> Fix it
-              </button>
-              <button data-testid="creation-retry" onClick={ui.onRetry} className="flex items-center gap-1 rounded-full border border-red-500/50 px-3 py-0.5 text-xs font-semibold hover:bg-red-500/10">
-                <RotateCcw size={12} /> Retry
-              </button>
-            </>
+            <div className="mt-2 flex items-center gap-1.5 pl-[23px]">
+              <Button data-testid="creation-fix" size="sm" variant="danger" icon={<Sparkles size={13} />} onClick={() => ui.onFix(block.title, problem)}>
+                Fix it
+              </Button>
+              <Button data-testid="creation-retry" size="sm" variant="ghost" icon={<RotateCcw size={13} />} onClick={ui.onRetry} className="!text-err hover:!bg-err/10">
+                Retry
+              </Button>
+            </div>
           )}
         </div>
       )}

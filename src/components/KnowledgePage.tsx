@@ -1,26 +1,75 @@
 import { useEffect, useRef, useState } from "react";
-import { ArrowLeft, Check, Download, FileText, Library, MessageSquare, MoreHorizontal, Pencil, Plus, Search, Trash2 } from "./icons";
+import { Check, FileText, Library, MessageSquare, MoreHorizontal, NotebookPen, Pencil, Plus, Trash2, Upload, Sparkles } from "./icons";
 import type { Collection, KDocument, Note } from "../lib/types";
 import * as kb from "../lib/knowledge";
-import { IconTile, PageHeader, pillPrimary, pillPrimaryStyle } from "./PageHeader";
-import { Modal, Field, inputCls, btnGhost, btnPrimary } from "./Modal";
+import { PageHeader, pageBody } from "./PageHeader";
+import { Modal, Field } from "./Modal";
+import { Badge, Button, IconBtn, IconTile, MenuItem, Popover, Progress, SearchField, SectionLabel, Segmented, Divider } from "./ui";
 
 export const formatBytes = (b: number) => (b < 1024 ? `${b} B` : b < 1048576 ? `${Math.round(b / 1024)} KB` : `${(b / 1048576).toFixed(1)} MB`);
 
-const pillGhost = "flex items-center gap-1.5 rounded-full border border-zinc-300 px-4 py-1.5 text-[13px] font-semibold transition hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-800";
-
 export type KnowledgeFocus = { collectionId: string; docId?: string; passage?: string } | null;
 
-function Chip({ children, tone = "plain" }: { children: React.ReactNode; tone?: "plain" | "ok" | "warn" | "err" | "accent" }) {
-  const cls = {
-    plain: "bg-zinc-200/70 text-zinc-600",
-    ok: "bg-emerald-500/15 text-emerald-600",
-    warn: "bg-amber-500/15 text-amber-600",
-    err: "bg-red-500/15 text-red-500",
-    accent: "bg-ember-500/12 text-ember-600",
-  }[tone];
-  return <span className={`flex w-fit items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${cls}`}>{children}</span>;
+/** One card on the Knowledge and Projects pages: icon tile, title, meta line, then a footer (status). */
+export function LibraryCard({
+  icon,
+  title,
+  meta,
+  footer,
+  onClick,
+  testId,
+  corner,
+}: {
+  icon: React.ReactNode;
+  title: string;
+  meta: React.ReactNode;
+  footer?: React.ReactNode;
+  onClick: () => void;
+  testId?: string;
+  corner?: React.ReactNode;
+}) {
+  return (
+    <div
+      role="button"
+      tabIndex={0}
+      data-testid={testId}
+      onClick={onClick}
+      onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), onClick())}
+      className="lift group relative flex min-h-[8.5rem] cursor-pointer flex-col justify-between gap-4 rounded-card border border-line bg-el p-4 text-left hover:border-line2"
+    >
+      <div className="flex items-center gap-3 pr-8">
+        <IconTile>{icon}</IconTile>
+        <div className="min-w-0 flex-1">
+          <div className="truncate text-[14px] font-semibold leading-5 text-tx">{title}</div>
+          <div className="truncate text-[12.5px] leading-5 text-mu">{meta}</div>
+        </div>
+      </div>
+      {footer && <div className="flex items-center gap-2">{footer}</div>}
+      {corner && <div className="absolute right-2.5 top-2.5">{corner}</div>}
+    </div>
+  );
 }
+
+/** The dashed "New …" card that ends a card grid. */
+export function NewCard({ label, onClick }: { label: string; onClick: () => void }) {
+  return (
+    <button
+      onClick={onClick}
+      className="press group flex min-h-[8.5rem] items-center justify-center gap-2 rounded-card border border-dashed border-line2 text-[13.5px] font-semibold text-mu hover:border-ac hover:bg-acs hover:text-ac"
+    >
+      <Plus size={16} className="transition-transform duration-200 group-hover:rotate-90" /> {label}
+    </button>
+  );
+}
+
+const statusBadge = (indexing: number, progress: number) =>
+  indexing > 0 ? (
+    <Badge tone="warn">Indexing {Math.round(progress)}%</Badge>
+  ) : (
+    <Badge tone="ok" icon={<Check size={12} />}>
+      Ready
+    </Badge>
+  );
 
 /** Knowledge: collections of your documents, a file list for each, and a reader for every document. */
 export function KnowledgePage({
@@ -91,77 +140,44 @@ export function KnowledgePage({
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <PageHeader title="Knowledge">
-        <button className={pillPrimary} style={pillPrimaryStyle} onClick={() => setCreating(true)}>
-          <Plus size={14} /> New collection
-        </button>
+        <Button variant="primary" icon={<Plus size={15} />} onClick={() => setCreating(true)}>
+          New collection
+        </Button>
       </PageHeader>
-      <div className="min-h-0 flex-1 overflow-y-auto px-7 pb-8 pt-2">
-        <div className="flex max-w-[420px] items-center gap-2.5 rounded-full border border-zinc-300 px-4 py-2.5">
-          <Search size={15} className="text-zinc-500" />
-          <input
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            placeholder="Search collections"
-            className="min-w-0 flex-1 !rounded-none bg-transparent text-sm outline-none placeholder:text-zinc-500"
-          />
-        </div>
-        <SearchModelBanner cfg={cfg} installing={embedInstalling} onInstall={onInstallEmbed} needsEmbeds={needsEmbeds} />
-        <div className="mt-5 grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-4">
-          {showNotes && (
-            <button onClick={onOpenNotes} className="flex flex-col gap-4 rounded-2xl border border-zinc-200 bg-white p-4 text-left transition hover:border-zinc-300 hover:shadow-sm">
-              <div className="flex items-start gap-3">
-                <IconTile>
-                  <Library size={18} />
-                </IconTile>
-                <div className="min-w-0 flex-1">
-                  <div className="truncate text-[14px] font-semibold">Notes</div>
-                  <div className="text-xs text-zinc-500">
-                    {notes.length} {notes.length === 1 ? "note" : "notes"} · {formatBytes(bytes)}
-                  </div>
-                </div>
-              </div>
-              <Chip tone="ok">
-                <Check size={11} /> Ready
-              </Chip>
-            </button>
+      <div className="min-h-0 flex-1 overflow-y-auto pb-10 pt-1">
+        <div className={pageBody}>
+          <SearchField value={q} onChange={(e) => setQ(e.target.value)} onClear={() => setQ("")} placeholder="Search collections" className="max-w-[26rem]" />
+          <SearchModelBanner cfg={cfg} installing={embedInstalling} onInstall={onInstallEmbed} needsEmbeds={needsEmbeds} />
+          <div className="stagger mt-5 grid grid-cols-[repeat(auto-fill,minmax(16.5rem,1fr))] gap-4">
+            {showNotes && (
+              <LibraryCard
+                icon={<NotebookPen size={18} />}
+                title="Notes"
+                meta={`${notes.length} ${notes.length === 1 ? "note" : "notes"} · ${formatBytes(bytes)}`}
+                footer={statusBadge(0, 100)}
+                onClick={onOpenNotes}
+              />
+            )}
+            {shown.map((c) => (
+              <LibraryCard
+                key={c.id}
+                testId="collection-card"
+                icon={c.icon ? <span className="leading-none">{c.icon}</span> : <Library size={18} />}
+                title={c.name}
+                meta={`${c.doc_count} ${c.doc_count === 1 ? "document" : "documents"} · ${formatBytes(c.bytes)}`}
+                footer={statusBadge(c.indexing, c.progress)}
+                onClick={() => setOpenId(c.id)}
+              />
+            ))}
+            {!term && <NewCard label="New collection" onClick={() => setCreating(true)} />}
+          </div>
+          {term && !showNotes && shown.length === 0 && <p className="mt-8 text-center text-[13px] text-mu">No collection matches “{q.trim()}”.</p>}
+          {collections.length === 0 && !term && (
+            <p className="mt-6 max-w-[35rem] text-[13px] leading-relaxed text-mu">
+              A collection is a folder of your own documents (PDF, Word, text). Prometheus reads them on your computer, and chats can quote them with the source shown.
+            </p>
           )}
-          {shown.map((c) => (
-            <button
-              key={c.id}
-              data-testid="collection-card"
-              onClick={() => setOpenId(c.id)}
-              className="flex flex-col gap-4 rounded-2xl border border-zinc-200 bg-white p-4 text-left transition hover:border-zinc-300 hover:shadow-sm"
-            >
-              <div className="flex items-start gap-3">
-                <IconTile>
-                  <Library size={18} />
-                </IconTile>
-                <div className="min-w-0 flex-1">
-                  <div className="truncate text-[14px] font-semibold">{c.name}</div>
-                  <div className="text-xs text-zinc-500">
-                    {c.doc_count} {c.doc_count === 1 ? "document" : "documents"} · {formatBytes(c.bytes)}
-                  </div>
-                </div>
-              </div>
-              {c.indexing > 0 ? <Chip tone="warn">Indexing {Math.round(c.progress)}%</Chip> : (
-                <Chip tone="ok">
-                  <Check size={11} /> Ready
-                </Chip>
-              )}
-            </button>
-          ))}
-          <button
-            onClick={() => setCreating(true)}
-            className="flex min-h-[110px] items-center justify-center gap-2 rounded-2xl border border-dashed border-zinc-300 text-sm text-zinc-500 transition hover:border-zinc-400 hover:text-zinc-700"
-          >
-            <Plus size={16} /> New collection
-          </button>
         </div>
-        {collections.length === 0 && !term && (
-          <p className="mt-6 max-w-[560px] text-sm text-zinc-500">
-            A collection is a folder of your own documents (PDF, Word, text). Prometheus reads them on your computer, and chats can quote them with the source shown.
-          </p>
-        )}
       </div>
       {creating && (
         <NameDialog
@@ -183,52 +199,62 @@ export function KnowledgePage({
 function NameDialog({ title, initial = "", confirm, placeholder, onSave, onClose }: { title: string; initial?: string; confirm: string; placeholder?: string; onSave: (name: string) => void; onClose: () => void }) {
   const [name, setName] = useState(initial);
   return (
-    <Modal title={title} onClose={onClose}>
+    <Modal
+      title={title}
+      onClose={onClose}
+      footer={
+        <>
+          <Button variant="ghost" size="lg" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button variant="primary" size="lg" disabled={!name.trim()} onClick={() => onSave(name.trim())}>
+            {confirm}
+          </Button>
+        </>
+      }
+    >
       <Field label="Name">
         <input
           autoFocus
-          className={inputCls}
+          className="field"
           value={name}
           placeholder={placeholder}
           onChange={(e) => setName(e.target.value)}
           onKeyDown={(e) => e.key === "Enter" && name.trim() && onSave(name.trim())}
         />
       </Field>
-      <div className="flex justify-end gap-2">
-        <button className={btnGhost} onClick={onClose}>
-          Cancel
-        </button>
-        <button className={btnPrimary} disabled={!name.trim()} onClick={() => onSave(name.trim())}>
-          {confirm}
-        </button>
-      </div>
     </Modal>
   );
 }
 
 function SearchModelBanner({ cfg, installing, onInstall, needsEmbeds }: { cfg: kb.KnowledgeConfig; installing: boolean; onInstall: () => void; needsEmbeds: string[] }) {
+  const box = (text: React.ReactNode, action: React.ReactNode) => (
+    <div className="mt-4 flex max-w-[44rem] animate-fade-in items-center gap-3.5 rounded-card border border-ac/20 bg-acs py-3 pl-3 pr-3.5 text-[13px] leading-relaxed text-tx">
+      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-ctl bg-el text-ac">
+        <Sparkles size={17} />
+      </span>
+      <span className="min-w-0 flex-1">{text}</span>
+      {action}
+    </div>
+  );
   if (!cfg.embedModel) {
-    return (
-      <div className="mt-4 flex max-w-[680px] flex-wrap items-center gap-3 rounded-2xl bg-ember-500/10 px-4 py-3 text-sm">
-        <span className="min-w-[240px] flex-1">
-          Prometheus finds passages by matching words. Install the small search model <b>{kb.EMBED_RECOMMENDED}</b> (about 270 MB) to find them by meaning instead.
-        </span>
-        <button className={pillGhost} disabled={installing} onClick={onInstall}>
-          {installing ? "Installing…" : "Install"}
-        </button>
-      </div>
+    return box(
+      <>
+        Prometheus finds passages by matching words. Install the small search model <b className="font-semibold">{kb.EMBED_RECOMMENDED}</b> (about 270 MB) to find them by meaning instead.
+      </>,
+      <Button variant="secondary" loading={installing} disabled={installing} onClick={onInstall}>
+        {installing ? "Installing…" : "Install"}
+      </Button>,
     );
   }
   if (needsEmbeds.length) {
-    return (
-      <div className="mt-4 flex max-w-[680px] flex-wrap items-center gap-3 rounded-2xl bg-ember-500/10 px-4 py-3 text-sm">
-        <span className="min-w-[240px] flex-1">
-          {needsEmbeds.length} {needsEmbeds.length === 1 ? "document was" : "documents were"} indexed by words only. Index {needsEmbeds.length === 1 ? "it" : "them"} again with {cfg.embedModel} for smarter search.
-        </span>
-        <button className={pillGhost} onClick={() => kb.reindex(needsEmbeds, cfg)}>
-          Re-index
-        </button>
-      </div>
+    return box(
+      <>
+        {needsEmbeds.length} {needsEmbeds.length === 1 ? "document was" : "documents were"} indexed by words only. Index {needsEmbeds.length === 1 ? "it" : "them"} again with {cfg.embedModel} for smarter search.
+      </>,
+      <Button variant="secondary" onClick={() => kb.reindex(needsEmbeds, cfg)}>
+        Re-index
+      </Button>,
     );
   }
   return null;
@@ -268,109 +294,134 @@ function CollectionPage({
     if (list.length) kb.addFiles(collection.id, list, cfg);
   };
 
+  const failed = docs.filter((d) => d.status === "failed");
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <header data-tauri-drag-region className="flex h-14 shrink-0 items-center gap-3 px-7">
-        <button onClick={onBack} title="Back to Knowledge" aria-label="Back to Knowledge" className="rounded-full p-1.5 text-zinc-500 hover:bg-zinc-200">
-          <ArrowLeft size={18} />
-        </button>
-        <h1 data-tauri-drag-region className="min-w-0 flex-1 truncate text-[15px] font-semibold">
-          {collection.name}
-        </h1>
-        <div className="relative">
-          <button onClick={() => setMenu((m) => !m)} aria-label="Collection options" className="rounded-full p-1.5 text-zinc-500 hover:bg-zinc-200">
-            <MoreHorizontal size={18} />
-          </button>
-          {menu && (
-            <div className="absolute right-0 top-9 z-20 w-44 rounded-xl border border-zinc-200 bg-white p-1 text-sm shadow-xl dark:border-zinc-700 dark:bg-zinc-800" onMouseLeave={() => setMenu(false)}>
-              <button className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 hover:bg-zinc-100 dark:hover:bg-zinc-700" onClick={() => { setMenu(false); setDialog("rename"); }}>
-                <Pencil size={14} /> Rename
-              </button>
-              <button className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-red-500 hover:bg-zinc-100 dark:hover:bg-zinc-700" onClick={() => { setMenu(false); setDialog("delete"); }}>
-                <Trash2 size={14} /> Delete collection
-              </button>
+      <PageHeader title={collection.name} onBack={onBack} backLabel="Back to Knowledge">
+        <Popover
+          align="right"
+          className="w-52"
+          open={menu}
+          onOpenChange={setMenu}
+          trigger={(toggle, isOpen) => (
+            <IconBtn label="Collection options" tip="bottom" active={isOpen} onClick={toggle}>
+              <MoreHorizontal size={17} />
+            </IconBtn>
+          )}
+        >
+          <MenuItem icon={<Pencil size={15} />} label="Rename" onClick={() => { setMenu(false); setDialog("rename"); }} />
+          <Divider />
+          <MenuItem danger icon={<Trash2 size={15} />} label="Delete collection" onClick={() => { setMenu(false); setDialog("delete"); }} />
+        </Popover>
+        <Button variant="secondary" icon={<MessageSquare size={15} />} onClick={onAsk} disabled={!docs.some((d) => d.status === "ready")}>
+          Ask this collection
+        </Button>
+        <Button variant="primary" icon={<Plus size={15} />} onClick={() => input.current?.click()}>
+          Add files
+        </Button>
+        <input ref={input} type="file" multiple hidden data-testid="kb-file-input" onChange={(e) => { if (e.target.files) add(e.target.files); e.target.value = ""; }} />
+      </PageHeader>
+      <div className="min-h-0 flex-1 overflow-y-auto pb-10 pt-1">
+        <div className={pageBody}>
+          <div className="mb-4 flex flex-wrap gap-2">
+            <Badge tone="accent">
+              {collection.doc_count} {collection.doc_count === 1 ? "document" : "documents"}
+            </Badge>
+            <Badge>{formatBytes(collection.bytes)}</Badge>
+            {collection.indexing > 0 && <Badge tone="warn">Indexing {Math.round(collection.progress)}%</Badge>}
+          </div>
+          <div
+            data-testid="kb-dropzone"
+            role="button"
+            tabIndex={0}
+            onKeyDown={(e) => e.key === "Enter" && input.current?.click()}
+            onDragOver={(e) => { if (e.dataTransfer.types.includes("Files")) { e.preventDefault(); setOver(true); } }}
+            onDragLeave={() => setOver(false)}
+            onDrop={(e) => { if (e.dataTransfer.files.length) { e.preventDefault(); setOver(false); add(e.dataTransfer.files); } }}
+            onClick={() => input.current?.click()}
+            className={`group flex cursor-pointer flex-col items-center rounded-card border-[1.5px] border-dashed px-6 py-8 text-center transition-colors duration-200 ${over ? "border-ac bg-acs" : "border-line2 hover:border-ac/60 hover:bg-side"}`}
+          >
+            <span className={`mb-3 flex h-11 w-11 items-center justify-center rounded-ctl bg-acs text-ac transition-transform duration-200 ${over ? "-translate-y-1 scale-110" : "group-hover:-translate-y-0.5"}`}>
+              <Upload size={20} />
+            </span>
+            <div className="text-[14px] font-semibold text-tx">{over ? "Drop to add them" : "Drop files here"}</div>
+            <div className="mt-1 text-[12.5px] text-mu">PDF, Word, Markdown and text files. Everything stays on your computer.</div>
+          </div>
+          <SectionLabel className="mb-2 mt-8">Files</SectionLabel>
+          {docs.length > 0 ? (
+            <div className="overflow-hidden rounded-card border border-line bg-el">
+              {docs.map((d, i) => (
+                <div key={d.id} data-testid="doc-row" className={`group flex h-14 items-center gap-3 pl-3 pr-2.5 text-[13.5px] transition-colors duration-100 hover:bg-hover ${i ? "border-t border-line" : ""}`}>
+                  <IconTile size="sm">
+                    <FileText size={15} />
+                  </IconTile>
+                  <button
+                    disabled={d.status !== "ready"}
+                    onClick={() => onOpenDoc(d.id)}
+                    className="min-w-0 flex-1 truncate text-left font-medium text-tx enabled:hover:text-ac disabled:cursor-default"
+                  >
+                    {d.name}
+                  </button>
+                  <span className="w-20 shrink-0 text-right text-[12.5px] tabular-nums text-mu">{formatBytes(d.size)}</span>
+                  <span className="flex w-40 shrink-0 justify-end">
+                    {d.status === "ready" ? (
+                      <Badge tone="ok" icon={<Check size={12} />}>
+                        Ready{d.embedded ? "" : " · words"}
+                      </Badge>
+                    ) : d.status === "indexing" ? (
+                      <span className="flex w-full items-center gap-2" title={`Indexing ${d.progress}%`}>
+                        <Progress value={d.progress} className="flex-1" />
+                        <span className="w-8 text-right text-[11.5px] tabular-nums text-mu">{d.progress}%</span>
+                      </span>
+                    ) : (
+                      <span title={d.error ?? ""}>
+                        <Badge tone="err">Failed</Badge>
+                      </span>
+                    )}
+                  </span>
+                  <span className="opacity-60 transition-opacity group-hover:opacity-100">
+                    <IconBtn size="sm" label={`Remove ${d.name}`} onClick={() => kb.deleteDocument(d.id)}>
+                      <Trash2 size={15} />
+                    </IconBtn>
+                  </span>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="rounded-card border border-line bg-el px-5 py-8 text-center text-[13px] text-mu">No files yet. Drop some above to get started.</div>
+          )}
+          {failed.length > 0 && (
+            <div className="mt-3 rounded-ctl bg-errs px-3.5 py-2.5 text-[12.5px] leading-relaxed text-err">
+              {failed.map((d) => (
+                <div key={d.id}>
+                  <b className="font-semibold">{d.name}</b>: {d.error}
+                </div>
+              ))}
             </div>
           )}
         </div>
-        <button className={pillGhost} onClick={onAsk} disabled={!docs.some((d) => d.status === "ready")}>
-          <MessageSquare size={14} /> Ask this collection
-        </button>
-        <button className={pillPrimary} style={pillPrimaryStyle} onClick={() => input.current?.click()}>
-          <Plus size={14} /> Add files
-        </button>
-        <input ref={input} type="file" multiple hidden data-testid="kb-file-input" onChange={(e) => { if (e.target.files) add(e.target.files); e.target.value = ""; }} />
-      </header>
-      <div className="min-h-0 flex-1 overflow-y-auto px-7 pb-8 pt-1">
-        <div className="mb-4 flex flex-wrap gap-2">
-          <Chip tone="accent">
-            {collection.doc_count} {collection.doc_count === 1 ? "document" : "documents"}
-          </Chip>
-          <Chip>{formatBytes(collection.bytes)}</Chip>
-          {collection.indexing > 0 && <Chip tone="warn">Indexing {Math.round(collection.progress)}%</Chip>}
-        </div>
-        <div
-          data-testid="kb-dropzone"
-          onDragOver={(e) => { if (e.dataTransfer.types.includes("Files")) { e.preventDefault(); setOver(true); } }}
-          onDragLeave={() => setOver(false)}
-          onDrop={(e) => { if (e.dataTransfer.files.length) { e.preventDefault(); setOver(false); add(e.dataTransfer.files); } }}
-          onClick={() => input.current?.click()}
-          className={`flex cursor-pointer flex-col items-center gap-1 rounded-2xl border-2 border-dashed px-6 py-9 text-center transition ${over ? "border-ember-400 bg-ember-500/5" : "border-zinc-300 hover:border-zinc-400"}`}
-        >
-          <Download size={22} className="mb-1 rotate-180 text-ember-500" />
-          <div className="text-[14px] font-semibold">Drop files here</div>
-          <div className="text-xs text-zinc-500">PDF, Word, Markdown and text files. Everything stays on your computer.</div>
-        </div>
-        <div className="mb-2 mt-7 text-[11px] font-semibold uppercase tracking-wider text-zinc-500">Files</div>
-        <div className="border-t border-zinc-200">
-          {docs.map((d) => (
-            <div key={d.id} data-testid="doc-row" className="flex items-center gap-4 border-b border-zinc-200 py-3.5 text-sm">
-              <FileText size={16} className="shrink-0 text-ember-500" />
-              <button disabled={d.status !== "ready"} onClick={() => onOpenDoc(d.id)} className="min-w-0 flex-1 truncate text-left font-medium hover:underline disabled:no-underline">
-                {d.name}
-              </button>
-              <span className="w-20 shrink-0 text-zinc-500">{formatBytes(d.size)}</span>
-              <span className="w-44 shrink-0">
-                {d.status === "ready" ? (
-                  <Chip tone="ok">
-                    <Check size={11} /> Ready{d.embedded ? "" : " · words"}
-                  </Chip>
-                ) : d.status === "indexing" ? (
-                  <div className="h-1.5 w-28 overflow-hidden rounded-full bg-zinc-200" title={`Indexing ${d.progress}%`}>
-                    <div className="h-full rounded-full bg-ember-500 transition-all" style={{ width: `${Math.max(6, d.progress)}%` }} />
-                  </div>
-                ) : (
-                  <span title={d.error ?? ""}>
-                    <Chip tone="err">Failed</Chip>
-                  </span>
-                )}
-              </span>
-              <button onClick={() => kb.deleteDocument(d.id)} title="Remove" aria-label={`Remove ${d.name}`} className="rounded-full p-1.5 text-zinc-500 hover:bg-zinc-200">
-                <Trash2 size={14} />
-              </button>
-            </div>
-          ))}
-          {docs.length === 0 && <div className="py-6 text-sm text-zinc-500">No files yet. Drop some above to get started.</div>}
-        </div>
-        {docs.some((d) => d.status === "failed") && (
-          <div className="mt-3 text-xs text-zinc-500">{docs.filter((d) => d.status === "failed").map((d) => `${d.name}: ${d.error}`).join("  ")}</div>
-        )}
       </div>
       {dialog === "rename" && (
         <NameDialog title="Rename collection" initial={collection.name} confirm="Save" onClose={() => setDialog(null)} onSave={async (n) => { await kb.renameCollection(collection.id, n); setDialog(null); }} />
       )}
       {dialog === "delete" && (
-        <Modal title="Delete this collection?" onClose={() => setDialog(null)}>
-          <p className="mb-4 text-sm text-zinc-600">
+        <Modal
+          title="Delete this collection?"
+          onClose={() => setDialog(null)}
+          footer={
+            <>
+              <Button variant="ghost" size="lg" onClick={() => setDialog(null)}>
+                Cancel
+              </Button>
+              <Button variant="danger" size="lg" icon={<Trash2 size={15} />} onClick={async () => { await kb.deleteCollection(collection.id); setDialog(null); onDeleted(); }}>
+                Delete
+              </Button>
+            </>
+          }
+        >
+          <p className="text-[13.5px] leading-relaxed text-mu">
             “{collection.name}” and the {collection.doc_count} {collection.doc_count === 1 ? "document" : "documents"} inside it will be removed from Prometheus. Your original files are not touched.
           </p>
-          <div className="flex justify-end gap-2">
-            <button className={btnGhost} onClick={() => setDialog(null)}>
-              Cancel
-            </button>
-            <button className="rounded-lg bg-red-600 px-4 py-2 text-sm text-white hover:bg-red-500" onClick={async () => { await kb.deleteCollection(collection.id); setDialog(null); onDeleted(); }}>
-              Delete
-            </button>
-          </div>
         </Modal>
       )}
     </div>
@@ -400,72 +451,72 @@ function DocumentViewer({ docId, passage, collection, onBack, onOpenChat }: { do
   const MAX_SHOWN = 200_000;
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <header data-tauri-drag-region className="flex h-14 shrink-0 items-center gap-3 px-7">
-        <button onClick={onBack} aria-label={`Back to ${collection.name}`} title={`Back to ${collection.name}`} className="rounded-full p-1.5 text-zinc-500 hover:bg-zinc-200">
-          <ArrowLeft size={18} />
-        </button>
-        <h1 data-tauri-drag-region className="min-w-0 flex-1 truncate text-[15px] font-semibold">
-          {doc?.name ?? "…"}
-        </h1>
-      </header>
+      <PageHeader title={doc?.name ?? "…"} onBack={onBack} backLabel={`Back to ${collection.name}`} />
       {doc && (
-        <div className="min-h-0 flex-1 overflow-y-auto px-7 pb-8">
-          <div className="mb-4 flex flex-wrap gap-2">
-            <Chip tone="accent">{collection.name}</Chip>
-            <Chip>{formatBytes(doc.size)}</Chip>
-            <Chip>
-              {doc.chunk_count} {doc.chunk_count === 1 ? "passage" : "passages"}
-            </Chip>
-            <Chip tone={doc.embedded ? "ok" : "plain"}>{doc.embedded ? "Searched by meaning" : "Searched by words"}</Chip>
-          </div>
-          <div className="mb-5 text-sm text-zinc-600" data-testid="quoted-in">
-            {quoted.length === 0 ? (
-              "No chat has quoted this document yet."
+        <div className="min-h-0 flex-1 animate-fade-in overflow-y-auto pb-12 pt-1">
+          <div className={pageBody}>
+          <div className="max-w-[48rem]">
+            <div className="mb-3 flex flex-wrap gap-2">
+              <Badge tone="accent">{collection.name}</Badge>
+              <Badge>{formatBytes(doc.size)}</Badge>
+              <Badge>
+                {doc.chunk_count} {doc.chunk_count === 1 ? "passage" : "passages"}
+              </Badge>
+              <Badge tone={doc.embedded ? "ok" : "neutral"}>{doc.embedded ? "Searched by meaning" : "Searched by words"}</Badge>
+            </div>
+            <div className="mb-5 text-[13px] text-mu" data-testid="quoted-in">
+              {quoted.length === 0 ? (
+                "No chat has quoted this document yet."
+              ) : (
+                <>
+                  Quoted in:{" "}
+                  {quoted.map((c, i) => (
+                    <span key={c.id}>
+                      {i > 0 && ", "}
+                      <button className="font-semibold text-lk underline decoration-1 underline-offset-[3px] hover:decoration-2" onClick={() => onOpenChat(c.id)}>
+                        {c.title}
+                      </button>
+                    </span>
+                  ))}
+                </>
+              )}
+            </div>
+            <div className="mb-4">
+              <Segmented
+                value={tab}
+                onChange={setTab}
+                options={[
+                  { value: "text", label: "Text" },
+                  { value: "passages", label: "Passages" },
+                ]}
+              />
+            </div>
+            {tab === "text" ? (
+              <div data-testid="doc-text" className="animate-fade-in whitespace-pre-wrap rounded-card border border-line bg-el px-6 py-5 text-[14.5px] leading-[1.7] text-tx">
+                {doc.text.slice(0, MAX_SHOWN)}
+                {doc.text.length > MAX_SHOWN && <div className="mt-3 text-xs text-mu">Showing the first {MAX_SHOWN.toLocaleString()} characters.</div>}
+              </div>
             ) : (
-              <>
-                Quoted in:{" "}
-                {quoted.map((c, i) => (
-                  <span key={c.id}>
-                    {i > 0 && ", "}
-                    <button className="font-medium underline" onClick={() => onOpenChat(c.id)}>
-                      {c.title}
-                    </button>
-                  </span>
-                ))}
-              </>
+              <div className="flex animate-fade-in flex-col gap-3">
+                <p className="text-[12.5px] text-mu">This is how Prometheus split the document. Each passage is searched on its own.</p>
+                {chunks.map((c) => {
+                  const isHit = !!passage && c.text === passage;
+                  return (
+                    <div
+                      key={c.id}
+                      ref={isHit ? hit : undefined}
+                      data-testid={isHit ? "passage-hit" : "passage"}
+                      className={`whitespace-pre-wrap rounded-card border px-5 py-4 text-[13.5px] leading-relaxed text-tx ${isHit ? "border-ac bg-acs shadow-ring" : "border-line bg-el"}`}
+                    >
+                      <SectionLabel className={`mb-1.5 ${isHit ? "!text-ac" : ""}`}>Passage {c.idx + 1}{isHit ? " · quoted" : ""}</SectionLabel>
+                      {c.text}
+                    </div>
+                  );
+                })}
+              </div>
             )}
           </div>
-          <div className="mb-4 inline-flex rounded-full bg-zinc-200/70 p-1 text-[13px] font-semibold">
-            {(["text", "passages"] as const).map((t) => (
-              <button key={t} onClick={() => setTab(t)} className={`rounded-full px-4 py-1.5 ${tab === t ? "bg-white shadow-sm" : "text-zinc-500"}`}>
-                {t === "text" ? "Text" : "Passages"}
-              </button>
-            ))}
           </div>
-          {tab === "text" ? (
-            <div data-testid="doc-text" className="max-w-[820px] whitespace-pre-wrap rounded-2xl border border-zinc-200 bg-white p-5 text-[14px] leading-relaxed">
-              {doc.text.slice(0, MAX_SHOWN)}
-              {doc.text.length > MAX_SHOWN && <div className="mt-3 text-xs text-zinc-500">Showing the first {MAX_SHOWN.toLocaleString()} characters.</div>}
-            </div>
-          ) : (
-            <div className="flex max-w-[820px] flex-col gap-3">
-              <p className="text-xs text-zinc-500">This is how Prometheus split the document. Each passage is searched on its own.</p>
-              {chunks.map((c) => {
-                const isHit = !!passage && c.text === passage;
-                return (
-                  <div
-                    key={c.id}
-                    ref={isHit ? hit : undefined}
-                    data-testid={isHit ? "passage-hit" : "passage"}
-                    className={`whitespace-pre-wrap rounded-xl border p-4 text-[13.5px] leading-relaxed ${isHit ? "border-ember-400 bg-ember-500/10" : "border-zinc-200 bg-white"}`}
-                  >
-                    <div className="mb-1 text-[11px] font-semibold uppercase tracking-wider text-zinc-500">Passage {c.idx + 1}</div>
-                    {c.text}
-                  </div>
-                );
-              })}
-            </div>
-          )}
         </div>
       )}
     </div>

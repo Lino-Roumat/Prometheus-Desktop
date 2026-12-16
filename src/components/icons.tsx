@@ -33,7 +33,18 @@ import {
   FolderInput as LFolderInput,
   FolderPlus as LFolderPlus,
   Languages as LLanguages,
-  Library as LLibrary,
+  Book as LBook,
+  BookOpen as LBookOpen,
+  Clock as LClock,
+  ExternalLink as LExternalLink,
+  Upload as LUpload,
+  Keyboard as LKeyboard,
+  SlidersHorizontal as LSliders,
+  Code2 as LCode2,
+  Image as LImage,
+  Wand2 as LWand2,
+  CircleAlert as LCircleAlert,
+  Bell as LBell,
   Lightbulb as LLightbulb,
   Sparkles as LSparkles,
   Loader2 as LLoader2,
@@ -120,7 +131,18 @@ export const Folder = make(LFolder, "folder");
 export const FolderInput = LFolderInput;
 export const FolderPlus = LFolderPlus;
 export const Languages = LLanguages;
-export const Library = make(LLibrary, "book");
+export const Library = make(LBook, "book");
+export const BookOpen = LBookOpen;
+export const Clock = LClock;
+export const ExternalLink = LExternalLink;
+export const Upload = LUpload;
+export const Keyboard = LKeyboard;
+export const Sliders = LSliders;
+export const Code2 = LCode2;
+export const ImageIcon = LImage;
+export const Wand2 = LWand2;
+export const CircleAlert = LCircleAlert;
+export const Bell = LBell;
 export const Loader2 = LLoader2;
 export const Menu = LMenu;
 export const MessageSquare = make(LMessageSquare, "chat");

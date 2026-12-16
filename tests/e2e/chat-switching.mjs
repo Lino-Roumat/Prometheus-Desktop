@@ -20,7 +20,7 @@ page.on("console", (m) => { if (m.type() === "error") reactErrors.push(m.text().
 await page.goto(URL);
 await page.waitForSelector("textarea");
 
-const userBubbles = async () => page.$$eval("div.rounded-br-md", (els) => els.map((e) => e.textContent.trim()));
+const userBubbles = async () => page.$$eval("[data-testid=\"user-bubble\"]", (els) => els.map((e) => e.textContent.trim()));
 const send = async (t) => { await page.fill("textarea", t); await page.keyboard.press("Enter"); };
 const newChat = async () => page.click("text=New chat");
 const openChat = async (title) => page.click(`aside >> text=${title}`, { timeout: 3000 }).catch(() => page.click(`text=${title}`));

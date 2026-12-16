@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Check, ChevronDown, ChevronRight } from "./icons";
+import { Check, ChevronRight } from "./icons";
 
 export type CtxItem =
   | "divider"
@@ -46,7 +46,7 @@ export function ContextMenu({ x, y, items, onClose }: { x: number; y: number; it
   const render = (list: CtxItem[], depth: number, base: number) =>
     list.map((it, i) => {
       const k = base * 100 + i;
-      if (it === "divider") return <div key={k} className="my-1 h-px bg-zinc-200 dark:bg-zinc-700/70" />;
+      if (it === "divider") return <div key={k} className="-mx-1.5 my-1.5 h-px bg-line" />;
       return (
         <div key={k}>
           <button
@@ -57,17 +57,17 @@ export function ContextMenu({ x, y, items, onClose }: { x: number; y: number; it
                 it.onClick?.();
               }
             }}
-            className={`flex w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 text-left text-sm ${
-              it.danger ? "text-red-500 hover:bg-red-500/10" : "hover:bg-zinc-100 dark:hover:bg-zinc-800"
+            className={`flex h-8 w-full items-center gap-2.5 rounded-item pr-2 text-left text-[13.5px] transition-colors duration-100 ${
+              it.danger ? "text-err hover:bg-errs" : "text-tx hover:bg-hover"
             }`}
-            style={{ paddingLeft: 10 + depth * 12 }}
+            style={{ paddingLeft: 10 + depth * 14 }}
           >
-            <span className="flex w-4 justify-center text-zinc-500">{it.icon}</span>
+            <span className={`flex h-4 w-4 shrink-0 items-center justify-center ${it.danger ? "text-err" : "text-mu"}`}>{it.icon}</span>
             <span className="min-w-0 flex-1 truncate">{it.label}</span>
-            {it.checked && <Check size={14} className="text-ember-400" />}
-            {it.sub && (open[k] ? <ChevronDown size={13} className="text-zinc-500" /> : <ChevronRight size={13} className="text-zinc-500" />)}
+            {it.checked && <Check size={15} className="shrink-0 text-ac" />}
+            {it.sub && <ChevronRight size={14} className={`shrink-0 text-fa transition-transform duration-200 ${open[k] ? "rotate-90" : ""}`} />}
           </button>
-          {it.sub && open[k] && <div>{render(it.sub, depth + 1, k + 1)}</div>}
+          {it.sub && open[k] && <div className="animate-fade-in">{render(it.sub, depth + 1, k + 1)}</div>}
         </div>
       );
     });
@@ -77,7 +77,8 @@ export function ContextMenu({ x, y, items, onClose }: { x: number; y: number; it
       ref={ref}
       onContextMenu={(e) => e.preventDefault()}
       style={{ left: pos.x, top: pos.y }}
-      className="fixed z-[60] max-h-[80vh] w-56 overflow-y-auto rounded-xl border border-zinc-200 bg-white p-1 shadow-2xl dark:border-zinc-700 dark:bg-zinc-900"
+      role="menu"
+      className="fixed z-[60] max-h-[80vh] w-60 origin-top-left animate-pop-in overflow-y-auto rounded-menu border border-line bg-el p-1.5 shadow-pop"
     >
       {render(items, 0, 0)}
     </div>

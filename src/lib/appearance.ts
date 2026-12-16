@@ -49,12 +49,13 @@ export function resolveTheme(id: string, mode: ColorMode = "dark"): ThemeDef {
   return dark ? fam.dark : fam.light;
 }
 
-export const ACCENTS: Record<Exclude<Settings["accent"], "theme">, Record<number, string>> = {
-  ember: { 50: "#fff6ed", 100: "#ffe9d4", 200: "#ffcfa8", 300: "#ffad70", 400: "#fb8a3c", 500: "#ea6a1f", 600: "#c25118", 700: "#9a3e17" },
-  sky: { 50: "#f0f9ff", 100: "#e0f2fe", 200: "#bae6fd", 300: "#7dd3fc", 400: "#38bdf8", 500: "#0ea5e9", 600: "#0284c7", 700: "#0369a1" },
-  emerald: { 50: "#ecfdf5", 100: "#d1fae5", 200: "#a7f3d0", 300: "#6ee7b7", 400: "#34d399", 500: "#10b981", 600: "#059669", 700: "#047857" },
-  violet: { 50: "#f5f3ff", 100: "#ede9fe", 200: "#ddd6fe", 300: "#c4b5fd", 400: "#a78bfa", 500: "#8b5cf6", 600: "#7c3aed", 700: "#6d28d9" },
-  rose: { 50: "#fff1f2", 100: "#ffe4e6", 200: "#fecdd3", 300: "#fda4af", 400: "#fb7185", 500: "#f43f5e", 600: "#e11d48", 700: "#be123c" },
+/** Accent colours (Clay kit). "theme" uses the theme's own accent; Clay's is the terracotta. */
+export const ACCENTS: Record<Exclude<Settings["accent"], "theme">, { label: string; light: string; dark: string }> = {
+  clay: { label: "Clay", light: "#c6613f", dark: "#e0805a" },
+  ember: { label: "Ember", light: "#d9480f", dark: "#ff7a1a" },
+  teal: { label: "Teal", light: "#0b7d96", dark: "#22d3ee" },
+  violet: { label: "Violet", light: "#5b4fe0", dark: "#8b7cf6" },
+  moss: { label: "Moss", light: "#3f7d12", dark: "#a3e635" },
 };
 
 export const FONTS: Record<string, { label: string; css: string; pixel?: boolean }> = {
@@ -114,17 +115,65 @@ function greys(t: ThemeDef): Record<string, string> {
   };
 }
 
-function accentRamp(t: ThemeDef): Record<number, string> {
-  const a = t.colors.accent;
-  const h = t.colors["accent-hover"];
+const lum = (c: string) => {
+  const [r, g, b] = hex(c).map((v) => {
+    const x = v / 255;
+    return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+};
+
+function accentRamp(a: string): Record<number, string> {
   return {
     50: mix(a, "#ffffff", 0.9), 100: mix(a, "#ffffff", 0.8), 200: mix(a, "#ffffff", 0.6), 300: mix(a, "#ffffff", 0.35),
-    400: h, 500: a, 600: mix(a, "#000000", 0.2), 700: mix(a, "#000000", 0.4),
+    400: mix(a, "#ffffff", 0.15), 500: a, 600: mix(a, "#000000", 0.2), 700: mix(a, "#000000", 0.4),
   };
 }
 
+/** The semantic colour set every component uses (see index.css). */
+export function themeVars(t: ThemeDef, accent: Settings["accent"] = "theme"): Record<string, string> {
+  const c = t.colors;
+  const dark = t.mode === "dark";
+  const own = accent === "theme" || !ACCENTS[accent as keyof typeof ACCENTS];
+  const ac = own ? c.accent : ACCENTS[accent as keyof typeof ACCENTS][dark ? "dark" : "light"];
+  const ac2 = own ? c["accent-hover"] : mix(ac, dark ? "#ffffff" : "#000000", 0.15);
+  const act = own ? c["accent-text"] : lum(ac) > 0.36 ? mix(c.bg, "#000000", 0.4) : "#ffffff";
+  const soft = (col: string, t2 = dark ? 0.8 : 0.87) => mix(col, c.bg, t2);
+  return {
+    bg: c.bg,
+    side: c["bg-sidebar"],
+    el: c["bg-elevated"],
+    hover: c["bg-hover"],
+    active: c["bg-active"],
+    line: c.border,
+    line2: c.line2 ?? mix(c.border, c.text, dark ? 0.12 : 0.1),
+    tx: c.text,
+    mu: c["text-muted"],
+    fa: c["text-faint"],
+    ac,
+    ac2,
+    act,
+    acs: own && c["accent-soft"] ? c["accent-soft"] : soft(ac, dark ? 0.82 : 0.88),
+    bub: own ? c["user-bubble"] : soft(ac, dark ? 0.72 : 0.82),
+    bubt: own ? c["user-bubble-text"] : c.text,
+    code: c["code-bg"],
+    codet: c["code-text"],
+    lk: own ? c.link : dark ? mix(ac, "#ffffff", 0.25) : ac2,
+    ok: c.success,
+    oks: soft(c.success),
+    warn: c.warning,
+    warns: soft(c.warning),
+    err: c.danger,
+    errs: soft(c.danger),
+    raise: dark ? c["bg-active"] : c["bg-elevated"],
+    track: dark ? mix(c.bg, c["bg-elevated"], 0.5) : c["bg-hover"],
+    inv: c.text,
+    invt: c.bg,
+    ring: own ? c["focus-ring"] : ac,
+  };
+}
 /** Applies theme, accent, font, zoom and width to the page. Returns the theme in use. */
-export function applyAppearance(s: Pick<Settings, "themeId" | "colorMode" | "headingFont" | "codeFont" | "accent" | "font" | "zoom" | "chatWidth"> & { iconStyle?: Settings["iconStyle"] }): ThemeDef {
+export function applyAppearance(s: Pick<Settings, "themeId" | "colorMode" | "headingFont" | "codeFont" | "accent" | "font" | "zoom" | "chatWidth"> & { iconStyle?: Settings["iconStyle"]; animations?: boolean }): ThemeDef {
   const t = resolveTheme(s.themeId, s.colorMode);
   const root = document.documentElement;
   const set = (k: string, v: string) => root.style.setProperty(k, v);
@@ -134,37 +183,37 @@ export function applyAppearance(s: Pick<Settings, "themeId" | "colorMode" | "hea
   root.dataset.icons = s.iconStyle === "pixel" ? "pixel" : "line";
 
   for (const [shade, col] of Object.entries(greys(t))) set(`--color-zinc-${shade}`, col);
-  set("--color-white", t.colors.bg);
-  set("--color-black", t.mode === "dark" ? "#000000" : t.colors.text);
 
-  const ramp = s.accent === "theme" || !ACCENTS[s.accent] ? accentRamp(t) : ACCENTS[s.accent];
-  for (const [shade, col] of Object.entries(ramp)) set(`--color-ember-${shade}`, col);
-  set("--pm-accent", s.accent === "theme" ? t.colors.accent : (ramp[500] as string));
+  const v = themeVars(t, s.accent);
+  for (const [k, col] of Object.entries(v)) set(`--pm-${k}`, col);
+  for (const [shade, col] of Object.entries(accentRamp(v.ac))) set(`--color-ember-${shade}`, col);
+  set("--pm-accent", v.ac);
+  root.dataset.motion = s.animations === false ? "off" : "on";
 
-  set("--font-sans", fontCss(s.font, t.fonts.ui));
+  set("--pm-font-ui", fontCss(s.font, t.fonts.ui));
   set("--font-heading", fontCss(s.headingFont, t.fonts.heading));
+  set("--pm-font-mono", fontCss(s.codeFont, t.fonts.mono));
   set("--font-mono", fontCss(s.codeFont, t.fonts.mono));
   // Big headings (home, empty states). Clay shows them in the pixel font unless the user picks another.
   set("--font-display", fontCss(s.headingFont, t.fonts.display ?? t.fonts.heading));
-  set("--pm-act", t.colors["accent-text"] ?? "#ffffff");
-  set("--pm-line2", t.colors.line2 ?? t.colors.border);
-  set("--pm-acs", t.colors["accent-soft"] ?? mix(t.colors.accent, t.colors.bg, 0.88));
-  set("--pm-bub", t.colors["user-bubble"]);
-  set("--pm-bubt", t.colors["user-bubble-text"]);
   // Pixel fonts look much bigger than normal ones, so small text in them is scaled down a little.
   root.dataset.pixelBody = FONTS[s.font]?.pixel ? "1" : "";
 
   const r = parseFloat(t.shape.radius) || 0;
   const rs = parseFloat(t.shape["radius-sm"]) || 0;
+  const square = r === 0;
   set("--radius-sm", `${rs * 0.6}px`);
   set("--radius-md", `${rs * 0.8}px`);
   set("--radius-lg", `${rs}px`);
   set("--radius-xl", `${r}px`);
   set("--radius-2xl", `${r * 1.3}px`);
   set("--radius-3xl", `${r * 1.6}px`);
-  set("--shadow-lg", t.shape.shadow);
-  set("--shadow-xl", t.shape.shadow);
-  set("--shadow-2xl", t.shape.shadow);
+  set("--pm-r-ctl", `${rs}px`);
+  set("--pm-r-card", `${r}px`);
+  set("--pm-r-menu", `${Math.round(r * 0.875)}px`);
+  set("--pm-r-dialog", `${Math.round(r * 1.25)}px`);
+  set("--pm-r-item", `${Math.round(rs * 0.9)}px`);
+  set("--pm-r-pill", square ? "0px" : "999px");
   set("--pm-border-width", t.shape["border-width"] ?? "1px");
 
   const scale = parseFloat(t.shape["font-scale"]) || 1;

@@ -81,7 +81,7 @@ export interface Settings {
   appIcon: string;
   autoUpdate: boolean;
   translateLang: string;
-  accent: "theme" | "ember" | "sky" | "emerald" | "violet" | "rose";
+  accent: "theme" | "clay" | "ember" | "teal" | "violet" | "moss";
   font: string;
   headingFont: string;
   codeFont: string;
@@ -92,6 +92,10 @@ export interface Settings {
   sidebarWidth: number;
   thoughtsOpen: boolean;
   embedModel: string;
+  /** soft UI sounds (send, answer done, errors, toggles) */
+  sounds: boolean;
+  /** page, menu and message animations (also off when Windows asks for reduced motion) */
+  animations: boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -116,6 +120,8 @@ export const DEFAULT_SETTINGS: Settings = {
   sidebarWidth: 288,
   thoughtsOpen: false,
   embedModel: "",
+  sounds: true,
+  animations: true,
 };
 
 export interface ModelInfo {
