@@ -58,8 +58,28 @@ export async function deleteCollection(id: string) {
   const d = await db();
   await d.execute("DELETE FROM chunks WHERE collection_id = $1", [id]);
   await d.execute("DELETE FROM documents WHERE collection_id = $1", [id]);
+  await d.execute("DELETE FROM project_collections WHERE collection_id = $1", [id]);
   await d.execute("DELETE FROM collections WHERE id = $1", [id]);
   notify();
+}
+
+// ---------- projects use collections as their files ----------
+export async function listProjectLinks(): Promise<Record<string, string[]>> {
+  const rows = await (await db()).select<{ project_id: string; collection_id: string }[]>("SELECT project_id, collection_id FROM project_collections");
+  const out: Record<string, string[]> = {};
+  for (const r of rows) (out[r.project_id] ??= []).push(r.collection_id);
+  return out;
+}
+
+export async function setProjectLink(projectId: string, collectionId: string, linked: boolean) {
+  const d = await db();
+  if (linked) await d.execute("INSERT OR IGNORE INTO project_collections (project_id, collection_id) VALUES ($1,$2)", [projectId, collectionId]);
+  else await d.execute("DELETE FROM project_collections WHERE project_id = $1 AND collection_id = $2", [projectId, collectionId]);
+  notify();
+}
+
+export async function clearProjectLinks(projectId: string) {
+  await (await db()).execute("DELETE FROM project_collections WHERE project_id = $1", [projectId]);
 }
 
 // ---------- documents ----------
