@@ -89,6 +89,8 @@ export const initScript = (port) => `
           return v.map((x) => x / n);
         });
       }
+      if (cmd === "plugin:dialog|save") return "/tmp/prometheus-test/" + String(a.options?.defaultPath ?? "file").split(/[\\/]/).pop();
+      if (cmd === "write_text_file" || cmd === "write_binary_file") { (window.__writes = window.__writes || []).push({ cmd, ...a }); return null; }
       if (cmd === "ollama_cancel") { cancelled.add(a.requestId); return null; }
       if (cmd === "ollama_generate") return "Chat " + (a.messages.filter((m) => m.role === "user").pop()?.content ?? "").split(" ")[0];
       if (cmd === "ollama_chat") {
@@ -97,6 +99,13 @@ export const initScript = (port) => `
         const last = a.req.messages.filter((m) => m.role === "user").pop()?.content ?? "";
         const slow = /slow/.test(last) ? 700 : 40;
         let idx = 0; const send = (m) => window["_" + id]({ index: idx++, message: m });
+        if (window.__replies && window.__replies.length) {
+          // a scripted answer (tests queue these), streamed in small pieces so newlines survive
+          const text = window.__replies.shift();
+          for (let i = 0; i < text.length; i += 24) { await sleep(5); send({ type: "token", text: text.slice(i, i + 24) }); }
+          send({ type: "done", promptTokens: 5, outputTokens: 5, evalDurationNs: 1e9, promptEvalDurationNs: 1, loadDurationNs: 1, totalDurationNs: 1e9 });
+          return null;
+        }
         for (const w of ("Mock answer to: " + last).split(" ")) {
           if (cancelled.has(rid)) { send({ type: "cancelled" }); return null; }
           await sleep(slow); send({ type: "token", text: w + " " });
