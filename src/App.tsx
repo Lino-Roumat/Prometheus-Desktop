@@ -428,7 +428,14 @@ export default function App() {
   };
 
   const items = useMemo(() => buildItems(messages), [messages]);
+  const [chatWidth, setChatWidthState] = useState(() => Number(localStorage.getItem("pm.chatWidth")) || 400);
+  const setChatWidth = (w: number) => {
+    const v = Math.round(Math.min(720, Math.max(320, w)));
+    setChatWidthState(v);
+    localStorage.setItem("pm.chatWidth", String(v));
+  };
   const openCreationData = openCreation ? creations.find((c) => c.id === openCreation.id) ?? null : null;
+  const viewerOpen = !!openCreationData && (view === "chat" || view === "creations");
   const draft = activeChatId ? drafts[activeChatId] : undefined;
   const busy = !!draft;
 
@@ -1010,7 +1017,27 @@ export default function App() {
         </div>
       )}
 
-      <main className="flex min-w-0 flex-1 flex-col">
+      {openCreationData && (view === "chat" || view === "creations") && (
+        <CreationPanel
+          onResize={setChatWidth}
+          creation={openCreationData}
+          focusN={openCreation?.n ?? null}
+          canFix={view === "chat" && activeChatId === openCreationData.chat_id && !busy}
+          onFix={fixCreation}
+          onClose={() => setOpenCreation(null)}
+          onChanged={() => {
+            setOpenCreation((o) => (o ? { ...o, n: null } : o));
+            reloadCreations();
+          }}
+          onOpenChat={() => {
+            if (openCreationData.chat_id) {
+              setView("chat");
+              setActiveChatId(openCreationData.chat_id);
+            }
+          }}
+        />
+      )}
+      <main data-testid="main-col" className={"flex min-w-0 flex-col " + (viewerOpen ? "shrink-0" : "flex-1")} style={viewerOpen ? { width: chatWidth } : undefined}>
         {update.kind === "available" && !bannerDismissed && (
           <div className="flex h-11 shrink-0 animate-fade-in items-center gap-3 border-b border-line bg-acs pl-5 pr-2 text-[13px] text-tx" data-testid="update-banner">
             <Mascot state="celebrate" size={24} />
@@ -1363,25 +1390,6 @@ export default function App() {
         )}
         </div>
       </main>
-      {openCreationData && (view === "chat" || view === "creations") && (
-        <CreationPanel
-          creation={openCreationData}
-          focusN={openCreation?.n ?? null}
-          canFix={view === "chat" && activeChatId === openCreationData.chat_id && !busy}
-          onFix={fixCreation}
-          onClose={() => setOpenCreation(null)}
-          onChanged={() => {
-            setOpenCreation((o) => (o ? { ...o, n: null } : o));
-            reloadCreations();
-          }}
-          onOpenChat={() => {
-            if (openCreationData.chat_id) {
-              setView("chat");
-              setActiveChatId(openCreationData.chat_id);
-            }
-          }}
-        />
-      )}
       </div>
 
       {showSearch && (
