@@ -1,3 +1,4 @@
+import { modelLabel } from "../lib/providers";
 import { useEffect, useState } from "react";
 import { Check, ChevronRight, Library, MessageSquare, MoreHorizontal, Plus, Trash2 } from "./icons";
 import type { Chat, Collection, ModelInfo, Project } from "../lib/types";
@@ -184,7 +185,7 @@ export function ProjectPage({
                   <option value="">Use the app's default</option>
                   {models.map((m) => (
                     <option key={m.name} value={m.name}>
-                      {m.name}
+                      {modelLabel(m)}
                     </option>
                   ))}
                 </select>

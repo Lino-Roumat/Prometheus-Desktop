@@ -1,4 +1,6 @@
 mod ollama;
+mod provider_core;
+mod providers;
 mod shortcut_icon;
 
 use tauri::Manager;
@@ -114,6 +116,12 @@ pub fn run() {
             ollama::ollama_pull,
             ollama::ollama_delete,
             ollama::system_ram_gb,
+            providers::provider_key_set,
+            providers::provider_key_status,
+            providers::provider_key_clear,
+            providers::provider_models,
+            providers::provider_chat,
+            providers::provider_generate,
             shortcut_icon::apply_shortcut_icon,
         ])
         .run(tauri::generate_context!())

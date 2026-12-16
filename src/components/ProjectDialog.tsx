@@ -1,3 +1,4 @@
+import { modelLabel } from "../lib/providers";
 import { useState } from "react";
 import { Modal, Field } from "./Modal";
 import { Button } from "./ui";
@@ -66,7 +67,7 @@ export function ProjectDialog({
           <option value="">Use the app's default</option>
           {models.map((m) => (
             <option key={m.name} value={m.name}>
-              {m.name}
+              {modelLabel(m)}
             </option>
           ))}
         </select>

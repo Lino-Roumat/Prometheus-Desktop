@@ -345,7 +345,7 @@ function CollectionPage({
               <Upload size={20} />
             </span>
             <div className="text-[14px] font-semibold text-tx">{over ? "Drop to add them" : "Drop files here"}</div>
-            <div className="mt-1 text-[12.5px] text-mu">PDF, Word, Markdown and text files. Everything stays on your computer.</div>
+            <div className="mt-1 text-[12.5px] text-mu">PDF, Word, Markdown and text files. Everything stays on your computer, unless a chat uses a cloud model: then the passages it quotes are sent to that provider.</div>
           </div>
           <SectionLabel className="mb-2 mt-8">Files</SectionLabel>
           {docs.length > 0 ? (

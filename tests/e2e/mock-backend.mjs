@@ -91,7 +91,7 @@ export const initScript = (port) => `
       }
       if (cmd === "plugin:dialog|save") return "/tmp/prometheus-test/" + String(a.options?.defaultPath ?? "file").split(/[\\/]/).pop();
       if (cmd === "write_text_file" || cmd === "write_binary_file") { (window.__writes = window.__writes || []).push({ cmd, ...a }); return null; }
-      if (cmd === "ollama_cancel") { cancelled.add(a.requestId); return null; }
+      if (cmd === "ollama_cancel") { cancelled.add(a.requestId); (window.__aborts || {})[a.requestId]?.abort(); return null; }
       if (cmd === "ollama_generate") return "Chat " + (a.messages.filter((m) => m.role === "user").pop()?.content ?? "").split(" ")[0];
       if (cmd === "ollama_chat") {
         window.__chatReqs.push(a.req);
@@ -113,6 +113,48 @@ export const initScript = (port) => `
         send({ type: "done", promptTokens: 5, outputTokens: 5, evalDurationNs: 1e9, promptEvalDurationNs: 1, loadDurationNs: 1, totalDurationNs: 1e9 });
         return null;
       }
+      // ---- stand-ins for the Rust provider commands (src-tauri/src/providers.rs); Rust itself is covered by cargo tests ----
+      if (cmd === "provider_key_set") { (window.__keys = window.__keys || {})[a.providerId] = a.key; return null; }
+      if (cmd === "provider_key_status") return !!(window.__keys || {})[a.providerId];
+      if (cmd === "provider_key_clear") { delete (window.__keys || {})[a.providerId]; return null; }
+      if (cmd === "provider_models") {
+        const key = a.apiKey || (window.__keys || {})[a.providerId];
+        let r; try { r = await fetch(a.baseUrl.replace(/[/]+$/, "") + "/models", { headers: key ? { Authorization: "Bearer " + key } : {} }); } catch (e) { throw "Could not reach " + a.baseUrl + ". Check the address and your internet connection."; }
+        if (r.status === 401) throw "The provider did not accept the API key (401). Check the key in Settings > Models. Incorrect API key provided";
+        if (!r.ok) throw "The provider returned an error (" + r.status + ").";
+        const j = await r.json();
+        return j.data.filter((m) => !/embed|whisper/.test(m.id)).map((m) => ({ id: m.id, name: m.name || m.id, vision: /4o|vision|gemini/.test(m.id), thinking: /think|o3|r1/.test(m.id), context_length: m.context_length || null }));
+      }
+      if (cmd === "provider_chat") {
+        const q = a.req, id = a.onEvent.id, rid = q.request_id;
+        let idx = 0; const send = (m) => window["_" + id]({ index: idx++, message: m });
+        (window.__providerReqs = window.__providerReqs || []).push(q);
+        const key = (window.__keys || {})[q.provider_id];
+        const msgs = q.messages.map((m) => m.images && m.images.length ? { role: m.role, content: [{ type: "text", text: m.content }, ...m.images.map((i) => ({ type: "image_url", image_url: { url: "data:image/png;base64," + i } }))] } : { role: m.role, content: m.content });
+        const ctl = new AbortController(); window.__aborts = window.__aborts || {}; window.__aborts[rid] = ctl;
+        let r;
+        try { r = await fetch(q.base_url + "/chat/completions", { method: "POST", signal: ctl.signal, headers: { "Content-Type": "application/json", ...(key ? { Authorization: "Bearer " + key } : {}) }, body: JSON.stringify({ model: q.model, messages: msgs, stream: true, stream_options: { include_usage: true }, temperature: q.temperature }) }); }
+        catch (e) { send(ctl.signal.aborted ? { type: "cancelled" } : { type: "error", message: "Could not reach the provider." }); return null; }
+        if (!r.ok) { const t = await r.text(); let m = t; try { m = JSON.parse(t).error.message; } catch {} send({ type: "error", message: (r.status === 401 ? "The provider did not accept the API key (401). " : "The provider returned an error (" + r.status + "). ") + m }); return null; }
+        const reader = r.body.getReader(), dec = new TextDecoder(); let buf = "", usage = {};
+        try {
+          for (;;) {
+            const { done, value } = await reader.read(); if (done) break;
+            buf += dec.decode(value, { stream: true });
+            let nl; while ((nl = buf.indexOf("\\n")) >= 0) {
+              const line = buf.slice(0, nl).trim(); buf = buf.slice(nl + 1);
+              if (!line.startsWith("data:")) continue; const d = line.slice(5).trim(); if (d === "[DONE]") continue;
+              const j = JSON.parse(d); if (j.usage) usage = j.usage;
+              const dl = j.choices && j.choices[0] && j.choices[0].delta; if (!dl) continue;
+              const th = dl.reasoning_content || dl.reasoning; if (th) send({ type: "thinking", text: th });
+              if (dl.content) send({ type: "token", text: dl.content });
+            }
+          }
+        } catch (e) { send({ type: "cancelled" }); return null; }
+        send({ type: "done", promptTokens: usage.prompt_tokens ?? null, outputTokens: usage.completion_tokens ?? null, evalDurationNs: 1e9, promptEvalDurationNs: null, loadDurationNs: null, totalDurationNs: 1e9 });
+        return null;
+      }
+      if (cmd === "provider_generate") return "Cloud title";
       return null;
     },
   };
