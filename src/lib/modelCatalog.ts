@@ -5,24 +5,37 @@ export interface CatalogModel {
   gb: number;
   blurb: string;
   caps: ("vision" | "thinking" | "tools")[];
+  /** used for the filter chips in the Get models window */
+  family: "llama" | "other";
 }
 
+const L = (name: string, label: string, gb: number, blurb: string, caps: CatalogModel["caps"]): CatalogModel => ({ name, label, gb, blurb, caps, family: "llama" });
+const O = (name: string, label: string, gb: number, blurb: string, caps: CatalogModel["caps"]): CatalogModel => ({ name, label, gb, blurb, caps, family: "other" });
+
 export const CATALOG: CatalogModel[] = [
-  { name: "llama3.2:3b", label: "Llama 3.2 (3B)", gb: 2.0, blurb: "Small and quick. Good everyday helper on any PC.", caps: ["tools"] },
-  { name: "gemma3:4b", label: "Gemma 3 (4B)", gb: 3.3, blurb: "Friendly, well-rounded, and it can look at pictures.", caps: ["vision"] },
-  { name: "qwen3:4b", label: "Qwen 3 (4B)", gb: 2.6, blurb: "Compact thinker: reasons step by step before answering.", caps: ["thinking", "tools"] },
-  { name: "phi4-mini", label: "Phi 4 mini (3.8B)", gb: 2.5, blurb: "Strong at logic and maths for its size.", caps: ["tools"] },
-  { name: "llama3.1:8b", label: "Llama 3.1 (8B)", gb: 4.9, blurb: "Reliable all-rounder with long memory.", caps: ["tools"] },
-  { name: "qwen3:8b", label: "Qwen 3 (8B)", gb: 5.2, blurb: "Smart reasoning and good in many languages.", caps: ["thinking", "tools"] },
-  { name: "deepseek-r1:8b", label: "DeepSeek R1 (8B)", gb: 5.2, blurb: "Shows its reasoning; good for puzzles and maths.", caps: ["thinking"] },
-  { name: "qwen2.5vl:7b", label: "Qwen 2.5 VL (7B)", gb: 6.0, blurb: "Reads screenshots, documents and photos well.", caps: ["vision"] },
-  { name: "llava:7b", label: "LLaVA (7B)", gb: 4.7, blurb: "Classic model for describing pictures.", caps: ["vision"] },
-  { name: "qwen2.5-coder:7b", label: "Qwen 2.5 Coder (7B)", gb: 4.7, blurb: "Writes and explains code.", caps: ["tools"] },
-  { name: "gemma3:12b", label: "Gemma 3 (12B)", gb: 8.1, blurb: "Noticeably smarter than the 4B, still sees pictures.", caps: ["vision"] },
-  { name: "qwen3:14b", label: "Qwen 3 (14B)", gb: 9.3, blurb: "Strong reasoning for a mid-range gaming PC.", caps: ["thinking", "tools"] },
-  { name: "gpt-oss:20b", label: "gpt-oss (20B)", gb: 14, blurb: "Open model from OpenAI; needs a lot of memory.", caps: ["thinking", "tools"] },
-  { name: "gemma3:27b", label: "Gemma 3 (27B)", gb: 17, blurb: "Top quality here; only for powerful PCs.", caps: ["vision"] },
+  // Meta Llama first: this is the family the app recommends.
+  L("llama3.2:1b", "Llama 3.2 (1B)", 1.3, "Tiny and instant. Runs on almost any PC.", ["tools"]),
+  L("llama3.2:3b", "Llama 3.2 (3B)", 2.0, "Small and quick. Good everyday helper on any PC.", ["tools"]),
+  L("llama3.1:8b", "Llama 3.1 (8B)", 4.9, "Reliable all-rounder with long memory. The best place to start.", ["tools"]),
+  L("llama3.2-vision:11b", "Llama 3.2 Vision (11B)", 7.8, "Llama that can look at pictures, screenshots and charts.", ["vision"]),
+  L("llama3.3:70b", "Llama 3.3 (70B)", 43, "Near top quality, but needs a very powerful PC (48 GB of memory or more).", ["tools"]),
+  L("llama4:scout", "Llama 4 Scout (17B x 16)", 67, "Newest Llama with pictures and a huge memory. Workstation class only.", ["vision", "tools"]),
+  O("gemma3:4b", "Gemma 3 (4B)", 3.3, "Friendly, well-rounded, and it can look at pictures.", ["vision"]),
+  O("qwen3:4b", "Qwen 3 (4B)", 2.6, "Compact thinker: reasons step by step before answering.", ["thinking", "tools"]),
+  O("phi4-mini", "Phi 4 mini (3.8B)", 2.5, "Strong at logic and maths for its size.", ["tools"]),
+  O("qwen3:8b", "Qwen 3 (8B)", 5.2, "Smart reasoning and good in many languages.", ["thinking", "tools"]),
+  O("deepseek-r1:8b", "DeepSeek R1 (8B)", 5.2, "Shows its reasoning; good for puzzles and maths.", ["thinking"]),
+  O("qwen2.5vl:7b", "Qwen 2.5 VL (7B)", 6.0, "Reads screenshots, documents and photos well.", ["vision"]),
+  O("llava:7b", "LLaVA (7B)", 4.7, "Classic model for describing pictures.", ["vision"]),
+  O("qwen2.5-coder:7b", "Qwen 2.5 Coder (7B)", 4.7, "Writes and explains code.", ["tools"]),
+  O("gemma3:12b", "Gemma 3 (12B)", 8.1, "Noticeably smarter than the 4B, still sees pictures.", ["vision"]),
+  O("qwen3:14b", "Qwen 3 (14B)", 9.3, "Strong reasoning for a mid-range gaming PC.", ["thinking", "tools"]),
+  O("gpt-oss:20b", "gpt-oss (20B)", 14, "Open model from OpenAI; needs a lot of memory.", ["thinking", "tools"]),
+  O("gemma3:27b", "Gemma 3 (27B)", 17, "Top quality here; only for powerful PCs.", ["vision"]),
 ];
+
+/** True for Meta Llama models, whatever server or provider they come from. */
+export const isLlama = (name: string) => /(^|[^a-z])llama|codellama/i.test(name.replace(/^cloud::[^:]+::/, ""));
 
 export type Fit = "good" | "slow" | "toobig" | "unknown";
 

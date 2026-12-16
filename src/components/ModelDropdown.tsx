@@ -1,11 +1,20 @@
-import { useMemo, useState } from "react";
-import { Brain, Check, ChevronDown, Cloud, Cpu, Download, Eye, Search, Star, Wrench } from "./icons";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Brain, Check, ChevronDown, Cloud, Cpu, Download, Eye, Plus, RefreshCw, Search, Settings2, Star, Wrench, X } from "./icons";
 import type { ModelInfo } from "../lib/types";
 import { formatSize, formatTokens } from "../lib/ollama";
 import { Popover } from "./ui";
-import { displayModel } from "../lib/providers";
+import { displayModel, getFavs, getRecent, prettyModelId, pushRecent, toggleFav } from "../lib/providers";
+import { isLlama } from "../lib/modelCatalog";
 
-export function CapabilityBadges({ caps }: { caps: string[] }) {
+export function CapabilityBadges({ caps, compact }: { caps: string[]; compact?: boolean }) {
+  if (compact)
+    return (
+      <span className="flex shrink-0 items-center gap-1">
+        {caps.includes("vision") && <CapIcon icon={<Eye size={12} />} label="Can see pictures" />}
+        {caps.includes("thinking") && <CapIcon icon={<Brain size={12} />} label="Thinks before answering" />}
+        {caps.includes("tools") && <CapIcon icon={<Wrench size={12} />} label="Can use tools" />}
+      </span>
+    );
   return (
     <>
       {caps.includes("vision") && <CapBadge icon={<Eye size={11} />} label="Vision" />}
@@ -25,6 +34,14 @@ export function CloudTag({ name }: { name: string }) {
   );
 }
 
+function CapIcon({ icon, label }: { icon: React.ReactNode; label: string }) {
+  return (
+    <span title={label} aria-label={label} role="img" className="flex h-5 w-5 items-center justify-center rounded-pill bg-hover text-mu">
+      {icon}
+    </span>
+  );
+}
+
 function CapBadge({ icon, label }: { icon: React.ReactNode; label: string }) {
   return (
     <span className="inline-flex h-5 shrink-0 items-center gap-1 rounded-pill bg-hover px-2 text-[10.5px] font-semibold leading-none text-mu">
@@ -40,147 +57,365 @@ export function modelMeta(m: ModelInfo) {
     .join(" · ");
 }
 
-/** ChatGPT/Claude-style model menu shown in the message box. */
+export type ModelStatus = "loading" | "ok" | "offline";
+
+interface Row {
+  m: ModelInfo;
+  sec: string;
+}
+interface Section {
+  key: string;
+  title: string | null;
+  kind: "fav" | "recent" | "local" | "server" | "cloud";
+  items: ModelInfo[];
+}
+
+const rowTitle = (m: ModelInfo) => (m.cloud ? prettyModelId(m.cloud.label || m.cloud.modelId) : m.name);
+const rowSub = (m: ModelInfo) => {
+  if (!m.cloud) return modelMeta(m);
+  const id = prettyModelId(m.cloud.modelId);
+  return [id !== rowTitle(m) ? id : null, m.context_length ? `${formatTokens(m.context_length)} context` : null].filter(Boolean).join(" · ") || (m.cloud.local ? "Runs on your server" : `Runs at ${m.cloud.providerName}`);
+};
+
+/** The model menu shown in the message box: search, favourites, recent, one group per place the models run. */
 export function ModelDropdown({
   models,
   value,
   defaultModel,
+  status = "ok",
   onChange,
   onSetDefault,
   onGetModels,
-  onAddCloud,
+  onAddProvider,
+  onManage,
+  onRetry,
   compact,
 }: {
   models: ModelInfo[];
   value: string;
   defaultModel: string;
+  status?: ModelStatus;
   onChange: (m: string) => void;
   onSetDefault: (m: string) => void;
   onGetModels?: () => void;
-  /** opens Settings > Models where cloud providers are added */
-  onAddCloud?: () => void;
+  /** opens Settings > Models > Providers; with a kind it starts the Add a provider steps on that preset */
+  onAddProvider?: (kind?: string) => void;
+  /** opens Settings > Models */
+  onManage?: () => void;
+  onRetry?: () => void;
   compact?: boolean;
 }) {
   const [q, setQ] = useState("");
-  const list = useMemo(() => models.filter((m) => `${m.name} ${m.cloud?.label ?? ""} ${m.cloud?.providerName ?? ""}`.toLowerCase().includes(q.toLowerCase())), [models, q]);
-  // Models are grouped: the ones on this computer first, then one group for each cloud provider.
+  const [filter, setFilter] = useState("all");
+  const [active, setActive] = useState(0);
+  const [favs, setFavs] = useState<string[]>(getFavs);
+  const [recent, setRecent] = useState<string[]>(getRecent);
+  const listRef = useRef<HTMLDivElement>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
+
+  // Models are grouped: the ones on this computer first, then one group for each provider.
   const groups = useMemo(() => {
-    const g: { key: string; title: string | null; cloud: boolean; items: ModelInfo[] }[] = [];
-    const local = list.filter((m) => !m.cloud);
-    if (local.length) g.push({ key: "ollama", title: models.some((m) => m.cloud) ? "On this computer" : null, cloud: false, items: local });
-    for (const m of list) {
+    const g: Section[] = [];
+    const local = models.filter((m) => !m.cloud);
+    if (local.length) g.push({ key: "ollama", title: "On this computer", kind: "local", items: local });
+    for (const m of models) {
       if (!m.cloud) continue;
       let x = g.find((y) => y.key === m.cloud!.providerId);
-      if (!x) g.push((x = { key: m.cloud.providerId, title: m.cloud.providerName, cloud: !m.cloud.local, items: [] }));
+      if (!x) g.push((x = { key: m.cloud.providerId, title: m.cloud.providerName, kind: m.cloud.local ? "server" : "cloud", items: [] }));
       x.items.push(m);
     }
     return g;
-  }, [list, models]);
+  }, [models]);
+
+  const needle = q.trim().toLowerCase();
+  const match = (m: ModelInfo) => !needle || `${m.name} ${m.cloud?.label ?? ""} ${m.cloud?.providerName ?? ""} ${isLlama(m.name) ? "llama meta" : ""}`.toLowerCase().includes(needle);
+
+  const sections = useMemo(() => {
+    const out: Section[] = [];
+    const browsing = !needle && filter === "all";
+    if (browsing && models.length >= 4) {
+      const fm = favs.map((n) => models.find((m) => m.name === n)).filter(Boolean) as ModelInfo[];
+      if (fm.length) out.push({ key: "fav", title: "Favourites", kind: "fav", items: fm });
+    }
+    if (browsing && models.length > 6) {
+      const rm = recent.filter((n) => !favs.includes(n)).map((n) => models.find((m) => m.name === n)).filter(Boolean).slice(0, 3) as ModelInfo[];
+      if (rm.length) out.push({ key: "recent", title: "Recent", kind: "recent", items: rm });
+    }
+    for (const g of groups) {
+      if (filter !== "all" && filter !== g.key) continue;
+      const items = g.items.filter(match);
+      if (items.length) out.push({ ...g, items });
+    }
+    return out;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [groups, needle, filter, favs, recent, models]);
+
+  const rows: Row[] = useMemo(() => sections.flatMap((s) => s.items.map((m) => ({ m, sec: s.key }))), [sections]);
+  useEffect(() => {
+    const i = rows.findIndex((r) => r.m.name === value);
+    setActive(i >= 0 ? i : 0);
+    // only when the filter results change
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [needle, filter]);
+  useEffect(() => {
+    listRef.current?.querySelector('[data-active="true"]')?.scrollIntoView({ block: "nearest" });
+  }, [active, rows.length]);
+
   const selected = models.find((m) => m.name === value);
+  const showFilters = groups.length > 1;
+  const noLocal = !models.some((m) => !m.cloud);
+
+  const pick = (name: string, close: () => void) => {
+    setRecent(pushRecent(name));
+    onChange(name);
+    close();
+  };
 
   return (
     <Popover
-      className="w-[380px] overflow-hidden !p-0"
+      className="w-[420px] overflow-hidden !p-0"
       side={compact ? "top" : "bottom"}
       align={compact ? "right" : "left"}
       trigger={(toggle, open) => (
         <button
-          onClick={toggle}
+          onClick={() => {
+            if (!open) {
+              setQ("");
+              setFilter("all");
+              setFavs(getFavs());
+              setRecent(getRecent());
+            }
+            toggle();
+          }}
           aria-expanded={open}
+          aria-haspopup="listbox"
           data-testid="model-menu"
           aria-label="Choose model"
           className={`press flex h-8 items-center gap-1.5 rounded-pill pl-2.5 pr-2 text-[13px] font-semibold text-tx hover:bg-hover ${open ? "bg-active" : ""}`}
         >
           {selected?.cloud && !selected.cloud.local ? <Cloud size={15} className="shrink-0 text-warn" /> : <Cpu size={15} className="shrink-0 text-mu" />}
-          <span className="max-w-[180px] truncate">{value ? selected?.cloud?.label || displayModel(value) : "Choose a model"}</span>
+          <span className="max-w-[180px] truncate">{value ? (selected ? rowTitle(selected) : displayModel(value)) : "Choose a model"}</span>
           <ChevronDown size={14} className={`shrink-0 text-mu transition-transform duration-200 ${open ? "rotate-180" : ""}`} />
         </button>
       )}
     >
       {(close) => (
-        <div>
+        <div
+          onKeyDown={(e) => {
+            if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+              e.preventDefault();
+              if (!rows.length) return;
+              setActive((a) => (e.key === "ArrowDown" ? (a + 1) % rows.length : (a - 1 + rows.length) % rows.length));
+            } else if (e.key === "Home" || e.key === "End") {
+              if ((e.target as HTMLElement).tagName === "INPUT" && q) return;
+              e.preventDefault();
+              setActive(e.key === "Home" ? 0 : Math.max(0, rows.length - 1));
+            } else if (e.key === "Enter" && (e.target as HTMLElement).tagName !== "BUTTON") {
+              e.preventDefault();
+              const r = rows[active];
+              if (r) pick(r.m.name, close);
+            }
+          }}
+        >
           <div className="flex h-11 items-center gap-2.5 border-b border-line px-4">
             <Search size={15} className="shrink-0 text-fa" />
             <input
+              ref={searchRef}
               autoFocus
+              role="combobox"
+              aria-expanded="true"
+              aria-controls="model-listbox"
+              aria-activedescendant={rows[active] ? `mo-${rows[active].sec}-${rows[active].m.name}` : undefined}
               value={q}
               onChange={(e) => setQ(e.target.value)}
-              placeholder="Search models"
+              placeholder="Search models, or type llama"
               className="h-full flex-1 bg-transparent text-[13.5px] outline-none placeholder:text-fa"
             />
+            {q && (
+              <button onClick={() => { setQ(""); searchRef.current?.focus(); }} aria-label="Clear search" className="flex h-6 w-6 items-center justify-center rounded-pill text-fa hover:bg-hover hover:text-tx">
+                <X size={13} />
+              </button>
+            )}
           </div>
-          <div className="max-h-[420px] overflow-y-auto p-1.5">
-            {list.length === 0 && <div className="px-3 py-3 text-[13px] text-mu">{models.length ? "No models match." : "No models yet. Install one with Ollama or connect a cloud provider."}</div>}
-            {groups.map((g) => (
-              <div key={g.key} data-testid={`model-group-${g.key}`}>
-                {g.title && (
-                  <div className="flex items-center gap-1.5 px-3 pb-1 pt-2.5 text-[11px] font-semibold uppercase tracking-wide text-fa">
-                    {g.cloud ? <Cloud size={12} className="text-warn" /> : <Cpu size={12} />}
-                    {g.title}
-                    {g.cloud && <span className="rounded-pill bg-warns px-1.5 py-0.5 text-[9.5px] normal-case tracking-normal text-warn">Cloud</span>}
+          {showFilters && (
+            <div className="flex gap-1.5 overflow-x-auto border-b border-line px-3 py-2" role="group" aria-label="Show models from">
+              {[{ key: "all", label: "All" }, ...groups.map((g) => ({ key: g.key, label: g.key === "ollama" ? "This PC" : g.title! }))].map((f) => (
+                <button
+                  key={f.key}
+                  data-testid={`model-filter-${f.key}`}
+                  aria-pressed={filter === f.key}
+                  onClick={() => {
+                    setFilter(f.key);
+                    searchRef.current?.focus();
+                  }}
+                  className={`press h-6 shrink-0 whitespace-nowrap rounded-pill px-2.5 text-[12px] font-semibold transition-colors ${filter === f.key ? "bg-acs text-ac" : "text-mu hover:bg-hover hover:text-tx"}`}
+                >
+                  {f.label}
+                </button>
+              ))}
+            </div>
+          )}
+          <div ref={listRef} id="model-listbox" role="listbox" aria-label="Models" className="max-h-[min(400px,calc(100vh-320px))] min-h-[120px] overflow-y-auto p-1.5">
+            {status === "loading" && models.length === 0 && (
+              <div className="space-y-2 p-2" data-testid="model-loading" aria-busy="true">
+                {[0, 1, 2].map((i) => (
+                  <div key={i} className="flex animate-pulse items-center gap-3 rounded-item px-1 py-1.5">
+                    <div className="h-8 w-8 rounded-ctl bg-hover" />
+                    <div className="flex-1 space-y-1.5">
+                      <div className="h-3 w-1/2 rounded bg-hover" />
+                      <div className="h-2.5 w-3/4 rounded bg-hover" />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+            {status === "offline" && noLocal && (
+              <div data-testid="model-offline" className="m-1 flex items-start gap-2.5 rounded-card bg-errs p-3 text-[12.5px] leading-relaxed text-tx">
+                <X size={15} className="mt-0.5 shrink-0 text-err" />
+                <div className="flex-1">
+                  <div className="font-semibold">Can't reach Ollama</div>
+                  <div className="text-mu">Models on this PC are unavailable until Ollama is running. Cloud and server models still work.</div>
+                </div>
+                {onRetry && (
+                  <button onClick={onRetry} className="press flex h-7 items-center gap-1.5 rounded-pill bg-el px-2.5 text-[12px] font-semibold text-tx shadow-card hover:bg-hover">
+                    <RefreshCw size={12} /> Retry
+                  </button>
+                )}
+              </div>
+            )}
+            {models.length === 0 && status !== "loading" && (
+              <div data-testid="model-empty" className="space-y-2 p-2">
+                <div className="px-1 pb-1 text-[13px] text-mu">No models yet. Pick how you want to run Llama:</div>
+                <button
+                  onClick={() => {
+                    onGetModels?.();
+                    close();
+                  }}
+                  className="lift flex w-full items-start gap-3 rounded-card border border-line bg-el p-3 text-left hover:border-line2"
+                >
+                  <Download size={17} className="mt-0.5 shrink-0 text-ac" />
+                  <span>
+                    <span className="block text-[13.5px] font-semibold">Llama with Ollama</span>
+                    <span className="block text-[12.5px] text-mu">Easiest. Prometheus downloads Llama for you.</span>
+                  </span>
+                </button>
+                <button
+                  onClick={() => {
+                    onAddProvider?.("llamacpp");
+                    close();
+                  }}
+                  className="lift flex w-full items-start gap-3 rounded-card border border-line bg-el p-3 text-left hover:border-line2"
+                >
+                  <Cpu size={17} className="mt-0.5 shrink-0 text-ac" />
+                  <span>
+                    <span className="block text-[13.5px] font-semibold">Llama local server</span>
+                    <span className="block text-[12.5px] text-mu">Already run llama.cpp or LM Studio? Connect to it.</span>
+                  </span>
+                </button>
+              </div>
+            )}
+            {models.length > 0 && rows.length === 0 && (
+              <div className="px-3 py-6 text-center text-[13px] text-mu" data-testid="model-nomatch">
+                No models match "{q}".
+                {onGetModels && (
+                  <div className="mt-1">
+                    <button
+                      className="font-semibold text-ac hover:underline"
+                      onClick={() => {
+                        onGetModels();
+                        close();
+                      }}
+                    >
+                      Look in the model library
+                    </button>
                   </div>
                 )}
-                {g.items.map((m) => (
-                  <button
-                    key={m.name}
-                    data-testid="model-option"
-                    onClick={() => {
-                      onChange(m.name);
-                      close();
-                    }}
-                    className={`flex w-full items-center gap-3 rounded-item px-3 py-2 text-left transition-colors duration-100 hover:bg-hover ${m.name === value ? "bg-active" : ""}`}
-                  >
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="text-[13.5px] font-semibold text-tx">{m.cloud ? m.cloud.label || m.cloud.modelId : m.name}</span>
-                        {m.name === defaultModel && <Star size={12} className="fill-ac text-ac" aria-label="Default model" />}
-                        <CapabilityBadges caps={m.capabilities} />
+              </div>
+            )}
+            {sections.map((sec) => (
+              <div key={sec.key} data-testid={`model-group-${sec.key}`} role="group" aria-label={sec.title ?? undefined}>
+                <div className="flex items-center gap-1.5 px-3 pb-1 pt-2.5 text-[11px] font-semibold uppercase tracking-wide text-fa">
+                  {sec.kind === "cloud" ? <Cloud size={12} className="text-warn" /> : sec.kind === "fav" ? <Star size={12} /> : <Cpu size={12} />}
+                  <span className="truncate">{sec.title}</span>
+                  {sec.kind === "cloud" && <span className="rounded-pill bg-warns px-1.5 py-0.5 text-[9.5px] normal-case tracking-normal text-warn">Cloud</span>}
+                  {sec.kind === "server" && <span className="rounded-pill bg-oks px-1.5 py-0.5 text-[9.5px] normal-case tracking-normal text-ok">Local server</span>}
+                </div>
+                {sec.items.map((m) => {
+                  const idx = rows.findIndex((r) => r.sec === sec.key && r.m.name === m.name);
+                  const on = idx === active;
+                  const fav = favs.includes(m.name);
+                  return (
+                    <div
+                      key={m.name}
+                      id={`mo-${sec.key}-${m.name}`}
+                      role="option"
+                      aria-selected={m.name === value}
+                      data-testid="model-option"
+                      data-active={on}
+                      onMouseMove={() => idx !== active && setActive(idx)}
+                      onClick={() => pick(m.name, close)}
+                      className={`group/row flex w-full cursor-pointer items-center gap-3 rounded-item px-3 py-2 text-left transition-colors duration-100 ${on ? "bg-hover" : ""} ${m.name === value ? "!bg-active" : ""}`}
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="flex min-w-0 items-center gap-1.5">
+                          <span className="truncate text-[13.5px] font-semibold text-tx">{rowTitle(m)}</span>
+                          {m.name === defaultModel && <span className="shrink-0 text-[10.5px] font-semibold uppercase tracking-wide text-ac">Default</span>}
+                        </div>
+                        <div className="mt-0.5 truncate text-[12px] text-mu">{rowSub(m)}</div>
                       </div>
-                      <div className="mt-0.5 truncate text-[12px] text-mu">{m.cloud ? [m.cloud.modelId !== (m.cloud.label || m.cloud.modelId) ? m.cloud.modelId : null, m.context_length ? `${formatTokens(m.context_length)} context` : null].filter(Boolean).join(" · ") || m.cloud.providerName : modelMeta(m)}</div>
+                      <CapabilityBadges caps={m.capabilities} compact />
+                      <button
+                        tabIndex={-1}
+                        aria-label={fav ? `Remove ${rowTitle(m)} from favourites` : `Add ${rowTitle(m)} to favourites`}
+                        title={fav ? "Remove from favourites" : "Add to favourites"}
+                        data-testid="model-fav"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setFavs(toggleFav(m.name));
+                          searchRef.current?.focus();
+                        }}
+                        className={`press flex h-7 w-7 shrink-0 items-center justify-center rounded-pill transition-opacity hover:bg-active ${fav ? "opacity-100" : "opacity-0 group-hover/row:opacity-100"} ${on ? "opacity-100" : ""}`}
+                      >
+                        <Star size={14} className={fav ? "fill-ac text-ac" : "text-fa"} />
+                      </button>
+                      <span className="flex h-4 w-4 shrink-0 items-center justify-center">{m.name === value && <Check size={16} className="text-ac" />}</span>
                     </div>
-                    <span className="flex h-4 w-4 shrink-0 items-center justify-center">{m.name === value && <Check size={16} className="text-ac" />}</span>
-                  </button>
-                ))}
+                  );
+                })}
               </div>
             ))}
           </div>
-          {(onGetModels || onAddCloud || (value && value !== defaultModel)) && (
-            <div className="border-t border-line p-1.5">
+          <div className="border-t border-line p-1.5">
+            <div className="flex items-center gap-1">
               {onGetModels && (
-                <button
-                  onClick={() => {
-                    onGetModels();
-                    close();
-                  }}
-                  className="flex h-8 w-full items-center gap-2.5 rounded-item px-3 text-left text-[13px] font-semibold text-ac transition-colors hover:bg-acs"
-                >
-                  <Download size={15} className="shrink-0" /> Get more models…
+                <button onClick={() => { onGetModels(); close(); }} data-testid="menu-get-models" className="press flex h-8 min-w-0 flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-item px-2 text-[12.5px] font-semibold text-ac transition-colors hover:bg-acs">
+                  <Download size={14} className="shrink-0" /> Get models
                 </button>
               )}
-              {onAddCloud && (
-                <button
-                  onClick={() => {
-                    onAddCloud();
-                    close();
-                  }}
-                  className="flex h-8 w-full items-center gap-2.5 rounded-item px-3 text-left text-[13px] font-semibold text-ac transition-colors hover:bg-acs"
-                >
-                  <Cloud size={15} className="shrink-0" /> Connect cloud models…
+              {onAddProvider && (
+                <button onClick={() => { onAddProvider(); close(); }} data-testid="menu-add-provider" className="press flex h-8 min-w-0 flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-item px-2 text-[12.5px] font-semibold text-ac transition-colors hover:bg-acs">
+                  <Plus size={14} className="shrink-0" /> Add provider
                 </button>
               )}
-              {value && value !== defaultModel && (
-                <button
-                  onClick={() => {
-                    onSetDefault(value);
-                    close();
-                  }}
-                  className="flex h-8 w-full items-center gap-2.5 rounded-item px-3 text-left text-[13px] text-mu transition-colors hover:bg-hover hover:text-tx"
-                >
-                  <Star size={15} className="shrink-0" /> <span className="truncate">Use {displayModel(value)} for new chats by default</span>
+              {onManage && (
+                <button onClick={() => { onManage(); close(); }} data-testid="menu-manage-models" className="press flex h-8 min-w-0 flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-item px-2 text-[12.5px] font-semibold text-mu transition-colors hover:bg-hover hover:text-tx">
+                  <Settings2 size={14} className="shrink-0" /> Manage
                 </button>
               )}
             </div>
-          )}
+            {value && value !== defaultModel && (
+              <button
+                onClick={() => {
+                  onSetDefault(value);
+                  close();
+                }}
+                data-testid="menu-set-default"
+                className="mt-0.5 flex h-8 w-full items-center gap-2.5 rounded-item px-3 text-left text-[12.5px] text-mu transition-colors hover:bg-hover hover:text-tx"
+              >
+                <Star size={14} className="shrink-0" /> <span className="truncate">Use {displayModel(value)} for new chats by default</span>
+              </button>
+            )}
+          </div>
         </div>
       )}
     </Popover>

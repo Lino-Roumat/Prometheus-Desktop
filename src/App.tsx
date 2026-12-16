@@ -29,10 +29,11 @@ import { CreationsPage } from "./components/CreationsPage";
 import * as cr from "./lib/creations";
 import * as db from "./lib/db";
 import { play, setSoundsEnabled } from "./lib/sound";
-import { setKnownProviders, providerModelInfos, privacyOf, displayModel } from "./lib/providers";
+import { setKnownProviders, providerModelInfos, privacyOf, displayModel, type ProviderKind } from "./lib/providers";
 import { ollamaCancel, ollamaChat, ollamaGenerate, ollamaModels, ollamaPull, ollamaStatus, type ChatMsg } from "./lib/ollama";
 import { parseAttachments, toPayload, type Attachment } from "./lib/attachments";
 import { ModelsDialog, type InstallState } from "./components/ModelsDialog";
+import type { ModelsIntent, ModelsTab } from "./components/ModelsSettings";
 import { appVersion, checkForUpdate, installUpdate, type UpdateState } from "./lib/updater";
 import {
   DEFAULT_SETTINGS,
@@ -148,7 +149,7 @@ function useDelayedUnmount(show: boolean, ms: number) {
 }
 
 type View = "chat" | "notes" | "knowledge" | "projects" | "project" | "creations" | "settings";
-type NavEntry = { view: View; chatId: string | null; projectId: string | null };
+type NavEntry = { view: View; chatId: string | null; projectId: string | null; section?: SettingsSection };
 
 export default function App() {
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
@@ -199,6 +200,13 @@ export default function App() {
   const [translations, setTranslations] = useState<Record<string, TranslationDraft>>({});
   const [pendingModel, setPendingModel] = useState<string>("");
   const [showModels, setShowModels] = useState(false);
+  const [modelsIntent, setModelsIntent] = useState<ModelsIntent | null>(null);
+  /** Deep link into Settings > Models (from the model menu, empty states...). Back returns to where you were. */
+  const openModelSettings = (tab: ModelsTab, add?: { kind?: ProviderKind }) => {
+    setModelsIntent((cur) => ({ n: (cur?.n ?? 0) + 1, tab, add: !!add, kind: add?.kind }));
+    setSettingsSection("models");
+    setView("settings");
+  };
   const [installs, setInstalls] = useState<Record<string, InstallState>>({});
   const installIds = useRef<Record<string, string>>({});
   const [summarizing, setSummarizing] = useState(false);
@@ -399,13 +407,13 @@ export default function App() {
       navSkip.current = false;
       return;
     }
-    const e: NavEntry = { view, chatId: activeChatId, projectId: activeProjectId };
+    const e: NavEntry = { view, chatId: activeChatId, projectId: activeProjectId, section: view === "settings" ? settingsSection : undefined };
     const cur = navStack.current[navIndex.current];
-    if (cur && cur.view === e.view && cur.chatId === e.chatId && cur.projectId === e.projectId) return;
+    if (cur && cur.view === e.view && cur.chatId === e.chatId && cur.projectId === e.projectId && cur.section === e.section) return;
     navStack.current = [...navStack.current.slice(0, navIndex.current + 1), e].slice(-50);
     navIndex.current = navStack.current.length - 1;
     setNavTick((n) => n + 1);
-  }, [loaded, view, activeChatId, activeProjectId]);
+  }, [loaded, view, activeChatId, activeProjectId, settingsSection]);
 
   const goNav = (dir: -1 | 1) => {
     let i = navIndex.current + dir;
@@ -420,6 +428,7 @@ export default function App() {
       setView(e.view);
       setActiveChatId(e.chatId);
       setActiveProjectId(e.projectId);
+      if (e.section) setSettingsSection(e.section);
       setNavTick((n) => n + 1);
       return;
     }
@@ -1105,6 +1114,8 @@ export default function App() {
             onCheckUpdate={() => doCheckUpdate(false)}
             onInstallUpdate={installNow}
             onOpenModels={() => setShowModels(true)}
+            modelsIntent={modelsIntent}
+            onRecheck={() => refreshModels(settings.ollamaUrl)}
             onChange={(patch) => {
               updateSettings(patch);
               if (patch.ollamaUrl && patch.ollamaUrl !== settings.ollamaUrl) refreshModels(patch.ollamaUrl);
@@ -1236,8 +1247,8 @@ export default function App() {
                 stickToBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
               }}
             >
-              {ollamaOk === false && models.length === 0 && <OllamaHelp reason="offline" onRetry={() => refreshModels(settings.ollamaUrl)} />}
-              {ollamaOk && models.length === 0 && settings.providers.length === 0 && <OllamaHelp reason="no-models" onRetry={() => refreshModels(settings.ollamaUrl)} onGetModels={() => setShowModels(true)} />}
+              {ollamaOk === false && models.length === 0 && <OllamaHelp reason="offline" onRetry={() => refreshModels(settings.ollamaUrl)} onAddServer={() => openModelSettings("providers", { kind: "llamacpp" })} />}
+              {ollamaOk && models.length === 0 && settings.providers.length === 0 && <OllamaHelp reason="no-models" onRetry={() => refreshModels(settings.ollamaUrl)} onGetModels={() => setShowModels(true)} onAddServer={() => openModelSettings("providers", { kind: "llamacpp" })} />}
 
               {activeChat?.summary && (
                 <div className="mx-auto mt-4 px-4" style={{ maxWidth: "var(--chat-w, 48rem)" }}>
@@ -1396,11 +1407,11 @@ export default function App() {
                   value={currentModel}
                   defaultModel={settings.defaultModel}
                   onSetDefault={(m) => updateSettings({ defaultModel: m })}
+                  status={ollamaOk === null ? "loading" : ollamaOk ? "ok" : "offline"}
                   onGetModels={() => setShowModels(true)}
-                  onAddCloud={() => {
-                    setSettingsSection("models");
-                    setView("settings");
-                  }}
+                  onAddProvider={(kind) => openModelSettings("providers", { kind: kind as ProviderKind | undefined })}
+                  onManage={() => openModelSettings("pc")}
+                  onRetry={() => refreshModels(settings.ollamaUrl)}
                   onChange={async (m) => {
                     if (activeChat) {
                       await db.updateChat({ id: activeChat.id, model: m });
@@ -1456,6 +1467,10 @@ export default function App() {
           onCancel={cancelInstall}
           onChanged={() => refreshModels(settings.ollamaUrl)}
           onClose={() => setShowModels(false)}
+          onAddServer={() => {
+            setShowModels(false);
+            openModelSettings("providers", { kind: "llamacpp" });
+          }}
         />
       )}
 

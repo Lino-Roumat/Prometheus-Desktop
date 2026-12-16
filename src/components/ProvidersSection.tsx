@@ -1,18 +1,26 @@
-import { useEffect, useMemo, useState } from "react";
-import { openUrl } from "@tauri-apps/plugin-opener";
-import { Cloud, Check, CheckCircle2, ChevronDown, Cpu, ExternalLink, KeyRound, Plus, RefreshCw, Trash2, XCircle } from "./icons";
-import { Badge, Button, SearchField, Spinner, Switch } from "./ui";
-import { Field, Modal } from "./Modal";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Cloud, CheckCircle2, ChevronDown, Cpu, KeyRound, Plus, RefreshCw, Trash2, XCircle, X } from "./icons";
+import { Badge, Button, SearchField, Switch } from "./ui";
+import { AddProvider, errText } from "./AddProvider";
 import { CapabilityBadges } from "./ModelDropdown";
-import { PRESETS, fetchModels, isLocalUrl, keyClear, keySet, keyStatus, presetOf, suggestEnabled, type Provider, type ProviderKind } from "../lib/providers";
+import { fetchModels, isLocalUrl, keyClear, keySet, keyStatus, presetOf, prettyModelId, type Provider, type ProviderKind } from "../lib/providers";
+import { isLlama } from "../lib/modelCatalog";
 
-const errText = (e: unknown) => String(e instanceof Error ? e.message : e).replace(/^Error:\s*/, "");
-
-/** Settings > Models > Providers: connect cloud services (OpenAI, OpenRouter...) or your own OpenAI-compatible server. */
-export function ProvidersSection({ providers, onChange }: { providers: Provider[]; onChange: (p: Provider[]) => void }) {
-  const [adding, setAdding] = useState(false);
+/** Settings > Models > Providers: connect Llama servers, cloud services (OpenAI, OpenRouter...) or your own OpenAI-compatible server. */
+export function ProvidersSection({ providers, onChange, addRequest }: { providers: Provider[]; onChange: (p: Provider[]) => void; addRequest?: { kind?: ProviderKind; n: number } | null }) {
+  const [adding, setAdding] = useState<{ kind?: ProviderKind } | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
+  const [freshId, setFreshId] = useState<string | null>(null);
   const [hasKey, setHasKey] = useState<Record<string, boolean>>({});
+  const handled = useRef(0);
+
+  // Deep link: another screen asked for the Add a provider steps (for example from the model menu).
+  useEffect(() => {
+    if (addRequest && addRequest.n !== handled.current) {
+      handled.current = addRequest.n;
+      setAdding({ kind: addRequest.kind });
+    }
+  }, [addRequest]);
 
   useEffect(() => {
     let live = true;
@@ -36,41 +44,59 @@ export function ProvidersSection({ providers, onChange }: { providers: Provider[
 
   return (
     <div data-testid="providers">
-      <div className="mb-3 flex items-start gap-3 rounded-card border border-line bg-warns p-4 text-[13px] leading-relaxed text-tx">
-        <Cloud size={18} className="mt-0.5 shrink-0 text-warn" />
+      {providers.length === 0 ? (
+        <div className="mb-4 rounded-card border border-dashed border-line2 bg-el px-6 py-8 text-center" data-testid="providers-empty">
+          <div className="text-[14px] font-semibold text-tx">No providers connected yet</div>
+          <p className="mx-auto mt-1 max-w-md text-[13px] leading-relaxed text-mu">Already run Llama with llama.cpp or LM Studio? Connect it in a minute. You can also add OpenRouter or Groq for hosted Llama, or any other cloud service.</p>
+          <div className="mt-4 flex flex-wrap justify-center gap-2">
+            <Button variant="primary" icon={<Cpu size={15} />} onClick={() => setAdding({ kind: "llamacpp" })} data-testid="add-llama-server">
+              Connect Llama server
+            </Button>
+            <Button variant="secondary" icon={<Plus size={15} />} onClick={() => setAdding({})} data-testid="add-provider">
+              Add a provider
+            </Button>
+          </div>
+        </div>
+      ) : (
+        <>
+          <div className="space-y-3">
+            {providers.map((p) => (
+              <ProviderCard
+                key={p.id}
+                p={p}
+                fresh={freshId === p.id}
+                hasKey={hasKey[p.id]}
+                open={openId === p.id}
+                onToggle={() => setOpenId(openId === p.id ? null : p.id)}
+                onUpdate={(patch) => update(p.id, patch)}
+                onKeySaved={() => setHasKey((h) => ({ ...h, [p.id]: true }))}
+                onRemove={() => remove(p)}
+              />
+            ))}
+          </div>
+          <div className="mt-4">
+            <Button variant="secondary" icon={<Plus size={15} />} onClick={() => setAdding({})} data-testid="add-provider">
+              Add a provider
+            </Button>
+          </div>
+        </>
+      )}
+      <div className="mt-6 flex items-start gap-2.5 border-t border-line pt-4 text-[12.5px] leading-relaxed text-mu" data-testid="cloud-note">
+        <Cloud size={15} className="mt-0.5 shrink-0 text-warn" />
         <p>
-          <span className="font-semibold">Cloud models send your chat to the provider.</span> Your messages, pictures, files and any knowledge passages used in a chat go over the internet to the company that runs the model. Models on your computer (Ollama) never do. API keys are kept in the Windows credential store, never in the chat database.
+          <span className="font-semibold text-tx">Cloud models send your chat to the provider.</span> Your messages, pictures, files and any knowledge passages used in a chat go over the internet to the company that runs the model. Models on this PC (Ollama, or a Llama server here) never do. API keys are kept in the Windows credential store, never in the chat database.
         </p>
-      </div>
-
-      {providers.length === 0 && <p className="mb-3 text-[13px] text-mu">No providers connected yet.</p>}
-      <div className="space-y-3">
-        {providers.map((p) => (
-          <ProviderCard
-            key={p.id}
-            p={p}
-            hasKey={hasKey[p.id]}
-            open={openId === p.id}
-            onToggle={() => setOpenId(openId === p.id ? null : p.id)}
-            onUpdate={(patch) => update(p.id, patch)}
-            onKeySaved={() => setHasKey((h) => ({ ...h, [p.id]: true }))}
-            onRemove={() => remove(p)}
-          />
-        ))}
-      </div>
-      <div className="mt-3">
-        <Button variant="secondary" icon={<Plus size={15} />} onClick={() => setAdding(true)} data-testid="add-provider">
-          Add a provider
-        </Button>
       </div>
       {adding && (
         <AddProvider
-          onClose={() => setAdding(false)}
-          onAdded={(p) => {
+          initialKind={adding.kind}
+          onClose={() => setAdding(null)}
+          onAdded={(p, keySaved) => {
             onChange([...providers, p]);
-            setHasKey((h) => ({ ...h, [p.id]: true }));
-            setOpenId(p.id);
-            setAdding(false);
+            setHasKey((h) => ({ ...h, [p.id]: keySaved }));
+            setOpenId(null);
+            setFreshId(p.id);
+            setAdding(null);
           }}
         />
       )}
@@ -80,6 +106,7 @@ export function ProvidersSection({ providers, onChange }: { providers: Provider[
 
 function ProviderCard({
   p,
+  fresh,
   hasKey,
   open,
   onToggle,
@@ -88,6 +115,7 @@ function ProviderCard({
   onRemove,
 }: {
   p: Provider;
+  fresh: boolean;
   hasKey: boolean | undefined;
   open: boolean;
   onToggle: () => void;
@@ -101,6 +129,8 @@ function ProviderCard({
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [newKey, setNewKey] = useState("");
   const [confirmRemove, setConfirmRemove] = useState(false);
+  const [showFresh, setShowFresh] = useState(fresh);
+  const llamas = p.models.filter((m) => isLlama(m.id)).length;
   const shown = useMemo(() => p.models.filter((m) => `${m.id} ${m.name}`.toLowerCase().includes(q.toLowerCase())), [p.models, q]);
 
   const refresh = async () => {
@@ -142,6 +172,7 @@ function ProviderCard({
           <div className="flex items-center gap-2">
             <span className="truncate text-[14px] font-semibold text-tx">{p.name}</span>
             <Badge tone={local ? "ok" : "warn"}>{local ? "On this PC" : "Cloud"}</Badge>
+            {llamas > 0 && <Badge tone="accent">Llama</Badge>}
           </div>
           <div className="mt-0.5 truncate text-[12.5px] text-mu">
             {p.enabled.length} of {p.models.length} models on · {hasKey === undefined ? "…" : hasKey ? "key saved securely" : presetOf(p.kind).needsKey ? "no key yet" : "no key needed"} · {p.baseUrl}
@@ -151,6 +182,17 @@ function ProviderCard({
           {open ? "Close" : "Models"}
         </Button>
       </div>
+      {showFresh && !open && (
+        <div data-testid="provider-success" className="flex animate-fade-in items-center gap-2 border-t border-line bg-oks px-4 py-2.5 text-[13px] text-tx">
+          <CheckCircle2 size={15} className="shrink-0 text-ok" />
+          <span className="flex-1">
+            Connected. {p.enabled.length} model{p.enabled.length === 1 ? " is" : "s are"} now in the model menu in the message box.
+          </span>
+          <button onClick={() => setShowFresh(false)} aria-label="Dismiss" className="flex h-6 w-6 items-center justify-center rounded-pill text-mu hover:bg-hover hover:text-tx">
+            <X size={13} />
+          </button>
+        </div>
+      )}
       {open && (
         <div className="space-y-3 border-t border-line bg-bg/40 px-4 py-4">
           <div className="flex flex-wrap items-center gap-2">
@@ -180,12 +222,12 @@ function ProviderCard({
               <span>{msg.text}</span>
             </div>
           )}
-          <div className="flex items-center gap-2">
+          {(presetOf(p.kind).needsKey || p.kind === "custom" || hasKey) && <div className="flex items-center gap-2">
             <input className="field flex-1" type="password" autoComplete="off" spellCheck={false} placeholder={hasKey ? "Replace the saved API key" : "Paste an API key"} value={newKey} onChange={(e) => setNewKey(e.target.value)} />
             <Button size="md" variant="secondary" icon={<KeyRound size={14} />} disabled={!newKey.trim() || busy} onClick={saveKey}>
               Save key
             </Button>
-          </div>
+          </div>}
           <div className="flex items-center gap-2">
             <SearchField fieldSize="sm" className="flex-1" placeholder="Search models" value={q} onChange={(e) => setQ(e.target.value)} onClear={() => setQ("")} />
             <Button size="sm" variant="ghost" onClick={() => onUpdate({ enabled: [...new Set([...p.enabled, ...shown.map((m) => m.id)])] })}>
@@ -201,7 +243,8 @@ function ProviderCard({
               <div key={m.id} data-testid="provider-model" className="flex items-center gap-3 border-b border-line px-4 py-2 last:border-b-0">
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="truncate text-[13.5px] font-semibold text-tx">{m.name}</span>
+                    <span className="truncate text-[13.5px] font-semibold text-tx">{prettyModelId(m.name)}</span>
+                    {isLlama(m.id) && <Badge tone="accent" className="!h-5 !px-2 !text-[10.5px]">Llama</Badge>}
                     <CapabilityBadges caps={[...(m.vision ? ["vision"] : []), ...(m.thinking ? ["thinking"] : [])]} />
                   </div>
                   <div className="truncate text-[12px] text-mu">{[m.id !== m.name ? m.id : null, m.context_length ? `${Math.round(m.context_length / 1000)}K context` : null].filter(Boolean).join(" · ")}</div>
@@ -214,121 +257,5 @@ function ProviderCard({
         </div>
       )}
     </div>
-  );
-}
-
-function AddProvider({ onClose, onAdded }: { onClose: () => void; onAdded: (p: Provider) => void }) {
-  const [kind, setKind] = useState<ProviderKind>("openrouter");
-  const preset = presetOf(kind);
-  const [name, setName] = useState(preset.label);
-  const [baseUrl, setBaseUrl] = useState(preset.baseUrl);
-  const [key, setKey] = useState("");
-  const [agree, setAgree] = useState(false);
-  const [busy, setBusy] = useState<"test" | "save" | null>(null);
-  const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null);
-  const local = isLocalUrl(baseUrl);
-
-  const pick = (k: ProviderKind) => {
-    const pr = presetOf(k);
-    setKind(k);
-    setName(pr.label);
-    setBaseUrl(pr.baseUrl);
-    setResult(null);
-  };
-  const needKey = preset.needsKey && !key.trim();
-  const ready = !!name.trim() && !!baseUrl.trim() && !needKey && (local || agree);
-
-  const run = async (mode: "test" | "save") => {
-    setBusy(mode);
-    setResult(null);
-    const id = crypto.randomUUID();
-    try {
-      const list = await fetchModels(kind, baseUrl, id, key);
-      if (mode === "test") {
-        setResult({ ok: true, text: `Connected. ${list.length} models available.` });
-        return;
-      }
-      if (key.trim()) await keySet(id, key);
-      onAdded({ id, kind, name: name.trim(), baseUrl: baseUrl.trim().replace(/\/+$/, ""), models: list, enabled: suggestEnabled(kind, list) });
-    } catch (e) {
-      setResult({ ok: false, text: errText(e) });
-    } finally {
-      setBusy(null);
-    }
-  };
-
-  return (
-    <Modal
-      title="Add a provider"
-      desc="Connect a cloud service or your own server to chat with its models."
-      onClose={onClose}
-      wide
-      footer={
-        <>
-          <Button variant="ghost" size="lg" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button variant="secondary" size="lg" loading={busy === "test"} disabled={!ready || busy !== null} onClick={() => run("test")} data-testid="test-connection">
-            Test connection
-          </Button>
-          <Button variant="primary" size="lg" loading={busy === "save"} disabled={!ready || busy !== null} onClick={() => run("save")} data-testid="connect-provider">
-            Connect
-          </Button>
-        </>
-      }
-    >
-      <div className="mb-4 grid grid-cols-2 gap-2 sm:grid-cols-3">
-        {PRESETS.map((p) => (
-          <button
-            key={p.kind}
-            onClick={() => pick(p.kind)}
-            data-testid={`preset-${p.kind}`}
-            aria-pressed={kind === p.kind}
-            className={`press flex h-11 items-center gap-2 rounded-ctl border px-3 text-left text-[13px] font-semibold transition-colors ${kind === p.kind ? "border-ac bg-acs text-ac" : "border-line2 bg-el text-tx hover:bg-hover"}`}
-          >
-            {kind === p.kind ? <Check size={14} /> : p.kind === "custom" ? <Cpu size={14} className="text-fa" /> : <Cloud size={14} className="text-fa" />}
-            <span className="truncate">{p.label}</span>
-          </button>
-        ))}
-      </div>
-      <p className="mb-4 text-[13px] leading-relaxed text-mu">{preset.blurb}</p>
-      <Field label="Name">
-        <input className="field" value={name} onChange={(e) => setName(e.target.value)} data-testid="provider-name" />
-      </Field>
-      <Field label="Address" hint={kind === "custom" ? "The part before /chat/completions, usually ending in /v1. LM Studio: http://localhost:1234/v1. llama.cpp: http://localhost:8080/v1." : "Leave this as is unless you use a proxy."}>
-        <input className="field" value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} spellCheck={false} data-testid="provider-url" />
-      </Field>
-      <Field label={preset.needsKey ? "API key" : "API key (only if the server asks for one)"} hint="Saved in the Windows credential store. Prometheus can use it but never shows it again.">
-        <div className="flex items-center gap-2">
-          <input className="field flex-1" type="password" autoComplete="off" spellCheck={false} value={key} onChange={(e) => setKey(e.target.value)} placeholder="Paste your key" data-testid="provider-key" />
-          {preset.keyUrl && (
-            <Button variant="ghost" size="md" icon={<ExternalLink size={14} />} onClick={() => openUrl(preset.keyUrl!)}>
-              Get a key
-            </Button>
-          )}
-        </div>
-      </Field>
-      {local ? (
-        <p className="text-[12.5px] leading-relaxed text-mu">This address is on your own computer, so chats with its models stay on this PC.</p>
-      ) : (
-        <label className="flex cursor-pointer items-start gap-2.5 rounded-ctl border border-line bg-warns p-3 text-[13px] leading-relaxed text-tx">
-          <input type="checkbox" className="mt-1" checked={agree} onChange={(e) => setAgree(e.target.checked)} data-testid="provider-consent" />
-          <span>
-            I understand that chats with this provider's models are sent over the internet to <b>{name || "the provider"}</b>, which handles them under its own terms.
-          </span>
-        </label>
-      )}
-      {busy && (
-        <div className="mt-3 flex items-center gap-2 text-[13px] text-mu">
-          <Spinner size={14} /> Checking…
-        </div>
-      )}
-      {result && (
-        <div className={`mt-3 flex items-start gap-2 text-[13px] ${result.ok ? "text-ok" : "text-err"}`} data-testid="add-result">
-          {result.ok ? <CheckCircle2 size={15} className="mt-0.5 shrink-0" /> : <XCircle size={15} className="mt-0.5 shrink-0" />}
-          <span>{result.text}</span>
-        </div>
-      )}
-    </Modal>
   );
 }

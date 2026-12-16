@@ -1,12 +1,12 @@
-import { useEffect, useState } from "react";
-import { Brain, Check, CheckCircle2, Cpu, Database, Download, Globe, Info, Palette, RefreshCw, Settings2, Volume2, XCircle } from "./icons";
-import { Badge, Button, Segmented, SectionLabel, Spinner, Switch } from "./ui";
+import { Brain, Check, Cpu, Database, Download, Globe, Info, Palette, RefreshCw, Settings2, Volume2 } from "./icons";
+import { Badge, Button, Segmented, Spinner, Switch } from "./ui";
 import { preview } from "../lib/sound";
 import type { ModelInfo, Settings } from "../lib/types";
 import { ACCENTS, APP_ICONS, FONTS, THEMES, resolveTheme, systemIsDark } from "../lib/appearance";
 import type { UpdateState } from "../lib/updater";
 import { PrivacyBadge } from "./PrivacyBadge";
-import { ProvidersSection } from "./ProvidersSection";
+import { ModelsSettings, type ModelsIntent } from "./ModelsSettings";
+import { Heading, Label, Row, Soon } from "./settingsParts";
 import { modelLabel, privacyOf } from "../lib/providers";
 import { Search as SearchIcon, Folder as FolderIcon, Plus as PlusIcon, Trash2 as TrashIcon, Pencil as PencilIcon } from "./icons";
 
@@ -26,33 +26,6 @@ const chip = (on: boolean) =>
   `press inline-flex h-8 items-center rounded-pill border px-4 text-[13px] font-semibold transition-colors ${on ? "border-ac bg-acs text-ac" : "border-line2 bg-el text-tx hover:bg-hover"}`;
 const card = (on: boolean) =>
   `lift overflow-hidden rounded-card border bg-el text-left ${on ? "border-ac shadow-ring" : "border-line hover:border-line2"}`;
-
-function Row({ title, desc, children, stack }: { title: string; desc?: React.ReactNode; children: React.ReactNode; stack?: boolean }) {
-  return (
-    <div className={`border-b border-line py-4 last:border-b-0 ${stack ? "" : "flex min-h-[4.5rem] items-center gap-6"}`}>
-      <div className="min-w-0 flex-1">
-        <div className="text-[14px] font-semibold text-tx">{title}</div>
-        {desc && <div className="mt-0.5 text-[13px] leading-relaxed text-mu">{desc}</div>}
-      </div>
-      <div className={stack ? "mt-3" : "flex shrink-0 items-center gap-3"}>{children}</div>
-    </div>
-  );
-}
-
-const Soon = () => <Badge>Coming soon</Badge>;
-
-function Heading({ title, desc }: { title: string; desc: string }) {
-  return (
-    <div className="mb-3">
-      <h2 className="text-[22px] font-semibold tracking-[-0.01em] text-tx">{title}</h2>
-      <p className="mt-1 text-[14px] text-mu">{desc}</p>
-    </div>
-  );
-}
-
-function Label({ children }: { children: React.ReactNode }) {
-  return <SectionLabel className="mb-3 mt-8">{children}</SectionLabel>;
-}
 
 const SHORTCUTS: [string, string][] = [
   ["New chat", "Ctrl N"],
@@ -76,6 +49,8 @@ export function SettingsPage({
   onInstallUpdate,
   onChange,
   onOpenModels,
+  modelsIntent,
+  onRecheck,
 }: {
   section: SettingsSection;
   onSection: (s: SettingsSection) => void;
@@ -89,17 +64,13 @@ export function SettingsPage({
   onInstallUpdate: () => void;
   onChange: (patch: Partial<Settings>) => void;
   onOpenModels: () => void;
+  modelsIntent: ModelsIntent | null;
+  onRecheck: () => void;
 }) {
   const s = settings;
   const dark = document.documentElement.classList.contains("dark");
-  // Text boxes are saved when you leave them, not on every key.
-  const [url, setUrl] = useState(s.ollamaUrl);
-  const [prompt, setPrompt] = useState(s.systemPrompt);
-  useEffect(() => setUrl(s.ollamaUrl), [s.ollamaUrl]);
-  useEffect(() => setPrompt(s.systemPrompt), [s.systemPrompt]);
-
   const modelSelect = (
-    <select className="field min-w-[220px]" value={s.defaultModel} onChange={(e) => onChange({ defaultModel: e.target.value })}>
+    <select className="field min-w-[220px]" value={s.defaultModel} onChange={(e) => onChange({ defaultModel: e.target.value })} aria-label="Default model">
       <option value="">First available model</option>
       {models.map((m) => (
         <option key={m.name} value={m.name}>
@@ -111,10 +82,12 @@ export function SettingsPage({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <header data-tauri-drag-region className="flex h-14 shrink-0 items-center px-7">
-        <h1 data-tauri-drag-region className="text-[15px] font-semibold text-tx">Settings</h1>
+      <header data-tauri-drag-region className="shrink-0">
+        <div data-tauri-drag-region className="mx-auto flex h-14 w-full max-w-[1120px] items-center px-7">
+          <h1 data-tauri-drag-region className="text-[15px] font-semibold text-tx">Settings</h1>
+        </div>
       </header>
-      <div className="flex min-h-0 flex-1">
+      <div className="mx-auto flex min-h-0 w-full max-w-[1120px] flex-1">
         <nav className="w-[232px] shrink-0 space-y-0.5 px-4 pt-1">
           {SECTIONS.map((x) => (
             <button
@@ -128,8 +101,8 @@ export function SettingsPage({
             </button>
           ))}
         </nav>
-        <div className="min-h-0 flex-1 overflow-y-auto px-10 pb-16 pt-1">
-          <div key={section} className="max-w-[760px] animate-page-in">
+        <div className="min-h-0 min-w-0 flex-1 overflow-y-auto px-10 pb-16 pt-1">
+          <div key={section} className="mx-auto w-full max-w-[800px]">
             {section === "general" && (
               <>
                 <Heading title="General" desc="Basic behaviour of the app." />
@@ -340,66 +313,16 @@ export function SettingsPage({
             )}
 
             {section === "models" && (
-              <>
-                <Heading title="Models" desc="Models on your computer through Ollama, and optional cloud providers." />
-                <Row title="Ollama address" desc="Leave this as is unless you changed Ollama's settings" stack>
-                  <div className="flex items-center gap-2">
-                    <input
-                      className="field flex-1"
-                      value={url}
-                      onChange={(e) => setUrl(e.target.value)}
-                      onBlur={() => url.trim() && url !== s.ollamaUrl && onChange({ ollamaUrl: url.trim() })}
-                      onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
-                    />
-                    {ollamaOk === true && <Badge tone="ok" icon={<CheckCircle2 size={13} />}>Connected</Badge>}
-                    {ollamaOk === false && <Badge tone="err" icon={<XCircle size={13} />}>Not found</Badge>}
-                  </div>
-                </Row>
-                <Row title="Default model" desc="Used for new chats outside projects that set their own">
-                  {modelSelect}
-                </Row>
-                <Row title="Creativity" desc={`Temperature ${s.temperature.toFixed(1)}. Lower is more precise, higher is more creative.`}>
-                  <input type="range" min={0} max={1.5} step={0.1} value={s.temperature} onChange={(e) => onChange({ temperature: Number(e.target.value) })} className="w-48" aria-label="Creativity" />
-                </Row>
-                <Row title="Memory length" desc="How much of the conversation the model can see. More uses more RAM.">
-                  <select className="field w-44" value={s.numCtx} onChange={(e) => onChange({ numCtx: Number(e.target.value) })}>
-                    {[2048, 4096, 8192, 16384, 32768, 65536, 131072].map((n) => (
-                      <option key={n} value={n}>
-                        {n.toLocaleString()} tokens
-                      </option>
-                    ))}
-                  </select>
-                </Row>
-                <Row title="System prompt" desc="General instructions added to every chat" stack>
-                  <textarea
-                    className="field min-h-[110px]"
-                    value={prompt}
-                    onChange={(e) => setPrompt(e.target.value)}
-                    onBlur={() => prompt !== s.systemPrompt && onChange({ systemPrompt: prompt })}
-                  />
-                </Row>
-                <Label>Cloud and other providers</Label>
-                <ProvidersSection providers={s.providers} onChange={(providers) => onChange({ providers })} />
-                <Label>Installed models</Label>
-                <div className="mb-3 flex items-center gap-3">
-                  <span className="flex-1 text-[13px] text-mu">{models.filter((m) => !m.cloud).length ? `${models.filter((m) => !m.cloud).length} installed` : "No models installed yet."}</span>
-                  <Button variant="secondary" icon={<Download size={15} />} onClick={onOpenModels}>
-                    Get models
-                  </Button>
-                </div>
-                {models.some((m) => !m.cloud) && (
-                  <div className="overflow-hidden rounded-card border border-line bg-el">
-                    {models.filter((m) => !m.cloud).map((m) => (
-                      <div key={m.name} className="flex h-11 items-center gap-3 border-b border-line px-4 text-[13.5px] last:border-b-0">
-                        <Cpu size={15} className="shrink-0 text-fa" />
-                        <span className="min-w-0 flex-1 truncate font-semibold">{m.name}</span>
-                        <span className="text-[12px] text-mu">{[m.parameter_size, m.quantization].filter(Boolean).join(" · ")}</span>
-                        <span className="w-16 text-right text-[12px] tabular-nums text-mu">{(m.size / 1e9).toFixed(1)} GB</span>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </>
+              <ModelsSettings
+                settings={s}
+                models={models}
+                ollamaOk={ollamaOk}
+                intent={modelsIntent}
+                onChange={onChange}
+                onOpenGetModels={onOpenModels}
+                onRecheck={onRecheck}
+                onRefreshModels={onRecheck}
+              />
             )}
 
             {section === "memory" && (
