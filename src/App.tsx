@@ -21,7 +21,11 @@ import { ProjectsPage } from "./components/ProjectsPage";
 import { ProjectDialog } from "./components/ProjectDialog";
 import { PromptsDialog } from "./components/PromptsDialog";
 import { NotesView } from "./components/NotesView";
-import { OllamaHelp } from "./components/OllamaHelp";
+import { EngineHelp, type EngineHelpReason } from "./components/EngineHelp";
+import { useLlamaEngine } from "./lib/useLlamaEngine";
+import { canStart } from "./lib/llamacpp";
+import type { EngineId } from "./components/EnginesSection";
+import type { EngineNote } from "./components/ModelDropdown";
 import { ContextGauge } from "./components/ContextGauge";
 import { PrivacyBadge } from "./components/PrivacyBadge";
 import { CreationPanel } from "./components/CreationPanel";
@@ -29,7 +33,7 @@ import { CreationsPage } from "./components/CreationsPage";
 import * as cr from "./lib/creations";
 import * as db from "./lib/db";
 import { play, setSoundsEnabled } from "./lib/sound";
-import { setKnownProviders, providerModelInfos, privacyOf, displayModel, type ProviderKind } from "./lib/providers";
+import { setKnownProviders, providerModelInfos, privacyOf, displayModel, parseCloud, type ProviderKind } from "./lib/providers";
 import { ollamaCancel, ollamaChat, ollamaGenerate, ollamaModels, ollamaPull, ollamaStatus, type ChatMsg } from "./lib/ollama";
 import { parseAttachments, toPayload, type Attachment } from "./lib/attachments";
 import { ModelsDialog, type InstallState } from "./components/ModelsDialog";
@@ -202,8 +206,8 @@ export default function App() {
   const [showModels, setShowModels] = useState(false);
   const [modelsIntent, setModelsIntent] = useState<ModelsIntent | null>(null);
   /** Deep link into Settings > Models (from the model menu, empty states...). Back returns to where you were. */
-  const openModelSettings = (tab: ModelsTab, add?: { kind?: ProviderKind }) => {
-    setModelsIntent((cur) => ({ n: (cur?.n ?? 0) + 1, tab, add: !!add, kind: add?.kind }));
+  const openModelSettings = (tab: ModelsTab, add?: { kind?: ProviderKind }, engine?: EngineId) => {
+    setModelsIntent((cur) => ({ n: (cur?.n ?? 0) + 1, tab, add: !!add, kind: add?.kind, engine }));
     setSettingsSection("models");
     setView("settings");
   };
@@ -219,6 +223,15 @@ export default function App() {
 
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
+  /** Saves a settings change from async code (keeps the latest settings, unlike updateSettings). */
+  const patchSettings = useCallback((patch: Partial<Settings>) => {
+    settingsRef.current = { ...settingsRef.current, ...patch };
+    setSettings((s) => ({ ...s, ...patch }));
+    db.saveSettingsPatch(patch);
+  }, []);
+  // llama.cpp: found, started and watched here; its models come in through the "llamacpp" provider record.
+  const llama = useLlamaEngine(settingsRef, patchSettings, loaded);
+  const openEngines = (engine?: EngineId) => openModelSettings("pc", undefined, engine);
   const activeChatRef = useRef<string | null>(null);
   activeChatRef.current = activeChatId;
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -379,6 +392,43 @@ export default function App() {
 
   const currentModel = activeChat?.model || pendingModel || fallbackModel;
   const currentModelInfo = models.find((m) => m.name === currentModel);
+
+  // ---------- engines (llama.cpp and Ollama) ----------
+  const checkEngines = () => {
+    refreshModels(settings.ollamaUrl);
+    llama.refresh();
+  };
+  /** The status line at the bottom of the sidebar names the engine in use, never shouting about one that isn't. */
+  const engineStatus = useMemo((): { label: string; tone: "ok" | "busy" | "idle" } => {
+    const curIsOllama = !!currentModel && !parseCloud(currentModel);
+    const loading = llama.status === "starting" || llama.status === "loading";
+    if (llama.status === "ok" && !(curIsOllama && ollamaOk)) return { label: "llama.cpp connected", tone: "ok" };
+    if (ollamaOk && (curIsOllama || !loading)) return { label: "Ollama connected", tone: "ok" };
+    if (loading) return { label: "llama.cpp is loading a model…", tone: "busy" };
+    if (llama.status === "checking" || (ollamaOk === null && llama.status === "off")) return { label: "Checking engines…", tone: "busy" };
+    if (llama.status === "down") return { label: "llama.cpp not running", tone: "idle" };
+    return { label: "No engine running", tone: "idle" };
+  }, [llama.status, ollamaOk, currentModel]);
+  const helpReason: EngineHelpReason | null =
+    models.length > 0
+      ? null
+      : llama.status === "starting" || llama.status === "loading"
+        ? "llama-loading"
+        : llama.status === "down"
+          ? "llama-down"
+          : ollamaOk && llama.status !== "ok"
+            ? "no-models"
+            : ollamaOk === false && llama.status === "off"
+              ? "none"
+              : null;
+  const menuNote: EngineNote | null =
+    models.length === 0
+      ? null
+      : llama.status === "down"
+        ? { title: "llama.cpp isn't running", text: "Its models work again once it's started.", action: canStart(settings.llamacpp) ? { label: "Start", run: llama.start } : { label: "Settings", run: () => openEngines("llamacpp") } }
+        : llama.status === "starting" || llama.status === "loading"
+          ? { title: "llama.cpp is loading a model", text: "It will be ready in a moment." }
+          : null;
 
   // ---------- messages ----------
   const messages = useMemo(() => (activeChatId ? msgStore[activeChatId] ?? [] : []), [msgStore, activeChatId]);
@@ -968,7 +1018,8 @@ export default function App() {
         onOpenSettings={() => setView("settings")}
         version={version}
         updateVersion={update.kind === "available" ? update.update.version : null}
-        ollamaOk={ollamaOk}
+        engine={engineStatus}
+        onOpenEngines={() => openEngines()}
         onUpdate={installNow}
         onShowChats={() => { setView("chat"); setActiveProjectId(null); }}
         view={view}
@@ -1108,6 +1159,7 @@ export default function App() {
             settings={settings}
             models={models}
             ollamaOk={ollamaOk}
+            llama={llama}
             version={version}
             update={update}
             counts={{ chats: chats.length, notes: notes.length, projects: projects.length }}
@@ -1247,8 +1299,15 @@ export default function App() {
                 stickToBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
               }}
             >
-              {ollamaOk === false && models.length === 0 && <OllamaHelp reason="offline" onRetry={() => refreshModels(settings.ollamaUrl)} onAddServer={() => openModelSettings("providers", { kind: "llamacpp" })} />}
-              {ollamaOk && models.length === 0 && settings.providers.length === 0 && <OllamaHelp reason="no-models" onRetry={() => refreshModels(settings.ollamaUrl)} onGetModels={() => setShowModels(true)} onAddServer={() => openModelSettings("providers", { kind: "llamacpp" })} />}
+              {helpReason && (
+                <EngineHelp
+                  reason={helpReason}
+                  onSetupLlama={() => openEngines("llamacpp")}
+                  onStartLlama={canStart(settings.llamacpp) ? llama.start : undefined}
+                  onGetModels={ollamaOk ? () => setShowModels(true) : undefined}
+                  onRetry={checkEngines}
+                />
+              )}
 
               {activeChat?.summary && (
                 <div className="mx-auto mt-4 px-4" style={{ maxWidth: "var(--chat-w, 48rem)" }}>
@@ -1338,7 +1397,7 @@ export default function App() {
                   {draft && !draftShown && renderDraft(draft)}
                 </div>
               ) : (
-                (ollamaOk !== false || models.length > 0) &&
+                !helpReason &&
                 !activeChat?.summary && (
                   <div className="mx-auto flex min-h-full max-w-2xl flex-col items-center justify-center px-6 pb-12 pt-6 text-center">
                     <button
@@ -1391,7 +1450,7 @@ export default function App() {
               privacy={privacyOf(currentModel, settings.ollamaUrl)}
               prompts={prompts}
               onManagePrompts={() => setPromptsDialog({ initial: null })}
-              placeholder={currentModel ? `Message ${displayModel(currentModel)}…` : "Install a model in Ollama to start chatting"}
+              placeholder={currentModel ? `Message ${displayModel(currentModel)}…` : "Connect an engine to start chatting"}
               chats={chats.filter((c) => c.id !== activeChatId)}
               linkedChats={chats.filter((c) => linkedChatIds.includes(c.id))}
               onLinkChat={(c) => setLinkedChatIds((l) => (l.includes(c.id) ? l : [...l, c.id]))}
@@ -1407,11 +1466,12 @@ export default function App() {
                   value={currentModel}
                   defaultModel={settings.defaultModel}
                   onSetDefault={(m) => updateSettings({ defaultModel: m })}
-                  status={ollamaOk === null ? "loading" : ollamaOk ? "ok" : "offline"}
-                  onGetModels={() => setShowModels(true)}
+                  status={ollamaOk === null && llama.status === "checking" ? "loading" : "ok"}
+                  note={menuNote}
+                  onSetupLlama={() => openEngines("llamacpp")}
+                  onGetModels={ollamaOk ? () => setShowModels(true) : undefined}
                   onAddProvider={(kind) => openModelSettings("providers", { kind: kind as ProviderKind | undefined })}
                   onManage={() => openModelSettings("pc")}
-                  onRetry={() => refreshModels(settings.ollamaUrl)}
                   onChange={async (m) => {
                     if (activeChat) {
                       await db.updateChat({ id: activeChat.id, model: m });
@@ -1469,7 +1529,7 @@ export default function App() {
           onClose={() => setShowModels(false)}
           onAddServer={() => {
             setShowModels(false);
-            openModelSettings("providers", { kind: "llamacpp" });
+            openEngines("llamacpp");
           }}
         />
       )}

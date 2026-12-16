@@ -4,6 +4,7 @@ import { preview } from "../lib/sound";
 import type { ModelInfo, Settings } from "../lib/types";
 import { ACCENTS, APP_ICONS, FONTS, THEMES, resolveTheme, systemIsDark } from "../lib/appearance";
 import type { UpdateState } from "../lib/updater";
+import type { LlamaEngine } from "../lib/useLlamaEngine";
 import { PrivacyBadge } from "./PrivacyBadge";
 import { ModelsSettings, type ModelsIntent } from "./ModelsSettings";
 import { Heading, Label, Row, Soon } from "./settingsParts";
@@ -42,6 +43,7 @@ export function SettingsPage({
   settings,
   models,
   ollamaOk,
+  llama,
   version,
   update,
   counts,
@@ -57,6 +59,7 @@ export function SettingsPage({
   settings: Settings;
   models: ModelInfo[];
   ollamaOk: boolean | null;
+  llama: LlamaEngine;
   version: string;
   update: UpdateState;
   counts: { chats: number; notes: number; projects: number };
@@ -317,6 +320,7 @@ export function SettingsPage({
                 settings={s}
                 models={models}
                 ollamaOk={ollamaOk}
+                llama={llama}
                 intent={modelsIntent}
                 onChange={onChange}
                 onOpenGetModels={onOpenModels}
@@ -368,11 +372,11 @@ export function SettingsPage({
                 <Row title="Where answers come from" desc="The address of the model server Prometheus talks to">
                   <PrivacyBadge privacy={privacyOf(null, s.ollamaUrl)} />
                 </Row>
-                <Row title="Cloud providers" desc="Chats with a cloud model are sent to that provider. Chats with Ollama models never leave this PC.">
-                  {s.providers.length === 0 ? (
+                <Row title="Cloud providers" desc="Chats with a cloud model are sent to that provider. Chats with llama.cpp or Ollama on this PC never leave it.">
+                  {s.providers.filter((p) => p.kind !== "llamacpp").length === 0 ? (
                     <Badge tone="ok">None connected</Badge>
                   ) : (
-                    <span className="text-[13px] text-mu" data-testid="cloud-summary">{s.providers.map((p) => p.name).join(", ")}</span>
+                    <span className="text-[13px] text-mu" data-testid="cloud-summary">{s.providers.filter((p) => p.kind !== "llamacpp").map((p) => p.name).join(", ")}</span>
                   )}
                 </Row>
                 <Row title="Stored on this computer" desc="Chats, notes, projects and settings live in a local database file">
@@ -425,7 +429,7 @@ export function SettingsPage({
                 <Row title="Check for updates at start" desc="Looks for a new version each time Prometheus opens">
                   <Switch label="Check for updates at start" on={s.autoUpdate} onChange={(v) => onChange({ autoUpdate: v })} />
                 </Row>
-                <p className="mt-4 text-[13px] text-mu">Prometheus runs AI models on your computer through Ollama. Private by default. Cloud providers are optional and only used when you pick one of their models.</p>
+                <p className="mt-4 text-[13px] text-mu">Prometheus runs AI models on your computer with llama.cpp or Ollama. Private by default. Cloud providers are optional and only used when you pick one of their models.</p>
               </>
             )}
           </div>

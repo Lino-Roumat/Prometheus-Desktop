@@ -95,7 +95,9 @@ export function Sidebar(props: {
   onOpenKnowledge: () => void;
   onOpenCreations: () => void;
   nav: NavProps;
-  ollamaOk: boolean | null;
+  /** which engine is in use and whether it is ready, e.g. "llama.cpp connected" */
+  engine: { label: string; tone: "ok" | "busy" | "idle" };
+  onOpenEngines: () => void;
   updateVersion: string | null;
   onUpdate: () => void;
   onShowChats: () => void;
@@ -359,13 +361,20 @@ export function Sidebar(props: {
             <Download size={15} className="shrink-0 transition-transform duration-200 group-hover:translate-y-0.5" />
           </button>
         )}
-        <div className="flex h-7 items-center gap-2.5 px-3 text-[12px] text-mu" data-testid="ollama-status">
+        <button
+          type="button"
+          onClick={props.onOpenEngines}
+          title="Engines on this PC"
+          className="flex h-7 w-full items-center gap-2.5 rounded-item px-3 text-left text-[12px] text-mu hover:bg-hover hover:text-tx"
+          data-testid="engine-status"
+          data-tone={props.engine.tone}
+        >
           <span className="relative flex h-2 w-2 items-center justify-center">
-            {props.ollamaOk && <span className="absolute h-2 w-2 animate-ping rounded-pill bg-ok opacity-40 [animation-duration:2.4s] [animation-iteration-count:2]" />}
-            <span className={`relative h-2 w-2 rounded-pill ${props.ollamaOk === false ? "bg-err" : props.ollamaOk ? "bg-ok" : "animate-pulse bg-fa"}`} />
+            {props.engine.tone === "ok" && <span className="absolute h-2 w-2 animate-ping rounded-pill bg-ok opacity-40 [animation-duration:2.4s] [animation-iteration-count:2]" />}
+            <span className={`relative h-2 w-2 rounded-pill ${props.engine.tone === "ok" ? "bg-ok" : props.engine.tone === "busy" ? "animate-pulse bg-fa" : "bg-line2"}`} />
           </span>
-          {props.ollamaOk === false ? "Ollama not running" : props.ollamaOk ? "Ollama connected" : "Checking Ollama…"}
-        </div>
+          <span className="truncate">{props.engine.label}</span>
+        </button>
         <NavItem icon={<Settings2 size={17} />} label="Settings" active={props.view === "settings"} onClick={props.onOpenSettings} />
       </div>
 

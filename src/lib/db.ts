@@ -52,6 +52,8 @@ export async function loadSettings(): Promise<Settings> {
     s.accent = map[String(s.accent)] ?? "theme";
     await saveSettings({ accent: s.accent, accentV2: true } as unknown as Settings);
   }
+  // v0.5.13: llama.cpp launch settings, filled in with defaults for anything not saved yet
+  s.llamacpp = { ...DEFAULT_SETTINGS.llamacpp, ...((s.llamacpp as object) ?? {}) };
   s.themeId = old_system(String(s.themeId)) ? "prometheus" : familyId(String(s.themeId));
   return s as unknown as Settings;
 }

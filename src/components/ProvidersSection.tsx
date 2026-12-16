@@ -4,7 +4,6 @@ import { Badge, Button, SearchField, Switch } from "./ui";
 import { AddProvider, errText } from "./AddProvider";
 import { CapabilityBadges } from "./ModelDropdown";
 import { fetchModels, isLocalUrl, keyClear, keySet, keyStatus, presetOf, prettyModelId, type Provider, type ProviderKind } from "../lib/providers";
-import { isLlama } from "../lib/modelCatalog";
 
 /** Settings > Models > Providers: connect Llama servers, cloud services (OpenAI, OpenRouter...) or your own OpenAI-compatible server. */
 export function ProvidersSection({ providers, onChange, addRequest }: { providers: Provider[]; onChange: (p: Provider[]) => void; addRequest?: { kind?: ProviderKind; n: number } | null }) {
@@ -47,12 +46,9 @@ export function ProvidersSection({ providers, onChange, addRequest }: { provider
       {providers.length === 0 ? (
         <div className="mb-4 rounded-card border border-dashed border-line2 bg-el px-6 py-8 text-center" data-testid="providers-empty">
           <div className="text-[14px] font-semibold text-tx">No providers connected yet</div>
-          <p className="mx-auto mt-1 max-w-md text-[13px] leading-relaxed text-mu">Already run Llama with llama.cpp or LM Studio? Connect it in a minute. You can also add OpenRouter or Groq for hosted Llama, or any other cloud service.</p>
+          <p className="mx-auto mt-1 max-w-md text-[13px] leading-relaxed text-mu">Providers are optional. Connect LM Studio or another server, or a cloud service such as OpenRouter or OpenAI. llama.cpp and Ollama are under On this PC.</p>
           <div className="mt-4 flex flex-wrap justify-center gap-2">
-            <Button variant="primary" icon={<Cpu size={15} />} onClick={() => setAdding({ kind: "llamacpp" })} data-testid="add-llama-server">
-              Connect Llama server
-            </Button>
-            <Button variant="secondary" icon={<Plus size={15} />} onClick={() => setAdding({})} data-testid="add-provider">
+            <Button variant="primary" icon={<Plus size={15} />} onClick={() => setAdding({})} data-testid="add-provider">
               Add a provider
             </Button>
           </div>
@@ -84,7 +80,7 @@ export function ProvidersSection({ providers, onChange, addRequest }: { provider
       <div className="mt-6 flex items-start gap-2.5 border-t border-line pt-4 text-[12.5px] leading-relaxed text-mu" data-testid="cloud-note">
         <Cloud size={15} className="mt-0.5 shrink-0 text-warn" />
         <p>
-          <span className="font-semibold text-tx">Cloud models send your chat to the provider.</span> Your messages, pictures, files and any knowledge passages used in a chat go over the internet to the company that runs the model. Models on this PC (Ollama, or a Llama server here) never do. API keys are kept in the Windows credential store, never in the chat database.
+          <span className="font-semibold text-tx">Cloud models send your chat to the provider.</span> Your messages, pictures, files and any knowledge passages used in a chat go over the internet to the company that runs the model. Models on this PC (llama.cpp, Ollama, LM Studio) never do. API keys are kept in the Windows credential store, never in the chat database.
         </p>
       </div>
       {adding && (
@@ -130,7 +126,6 @@ function ProviderCard({
   const [newKey, setNewKey] = useState("");
   const [confirmRemove, setConfirmRemove] = useState(false);
   const [showFresh, setShowFresh] = useState(fresh);
-  const llamas = p.models.filter((m) => isLlama(m.id)).length;
   const shown = useMemo(() => p.models.filter((m) => `${m.id} ${m.name}`.toLowerCase().includes(q.toLowerCase())), [p.models, q]);
 
   const refresh = async () => {
@@ -172,7 +167,6 @@ function ProviderCard({
           <div className="flex items-center gap-2">
             <span className="truncate text-[14px] font-semibold text-tx">{p.name}</span>
             <Badge tone={local ? "ok" : "warn"}>{local ? "On this PC" : "Cloud"}</Badge>
-            {llamas > 0 && <Badge tone="accent">Llama</Badge>}
           </div>
           <div className="mt-0.5 truncate text-[12.5px] text-mu">
             {p.enabled.length} of {p.models.length} models on · {hasKey === undefined ? "…" : hasKey ? "key saved securely" : presetOf(p.kind).needsKey ? "no key yet" : "no key needed"} · {p.baseUrl}
@@ -244,7 +238,6 @@ function ProviderCard({
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-1.5">
                     <span className="truncate text-[13.5px] font-semibold text-tx">{prettyModelId(m.name)}</span>
-                    {isLlama(m.id) && <Badge tone="accent" className="!h-5 !px-2 !text-[10.5px]">Llama</Badge>}
                     <CapabilityBadges caps={[...(m.vision ? ["vision"] : []), ...(m.thinking ? ["thinking"] : [])]} />
                   </div>
                   <div className="truncate text-[12px] text-mu">{[m.id !== m.name ? m.id : null, m.context_length ? `${Math.round(m.context_length / 1000)}K context` : null].filter(Boolean).join(" · ")}</div>

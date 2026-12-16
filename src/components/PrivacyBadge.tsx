@@ -17,7 +17,7 @@ export function PrivacyBadge({ privacy }: { privacy: Privacy }) {
         {mode === "device" && (
           <>
             <div className="mb-1 font-semibold text-tx">Nothing leaves this PC</div>
-            <p className="text-mu">Your chats are saved only on this computer, and the AI runs in Ollama on this computer. No account, no cloud.</p>
+            <p className="text-mu">Your chats are saved only on this computer, and the AI runs in {privacy.mode === "device" && privacy.engine ? privacy.engine : "an engine"} on this computer. No account, no cloud.</p>
           </>
         )}
         {mode === "lan" && (
@@ -36,7 +36,7 @@ export function PrivacyBadge({ privacy }: { privacy: Privacy }) {
           <>
             <div className="mb-1 font-semibold text-tx">This chat uses the cloud</div>
             <p className="text-mu">
-              Your messages, pictures, files and any knowledge passages used in this chat are sent over the internet to {privacy.provider} to get an answer. {privacy.provider} handles them under its own terms. Your chats are still saved only on this computer. Pick an Ollama model to keep everything local.
+              Your messages, pictures, files and any knowledge passages used in this chat are sent over the internet to {privacy.provider} to get an answer. {privacy.provider} handles them under its own terms. Your chats are still saved only on this computer. Pick a model on this PC (llama.cpp or Ollama) to keep everything local.
             </p>
           </>
         )}

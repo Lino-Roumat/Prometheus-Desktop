@@ -48,6 +48,18 @@ export const initScript = (port) => `
   window.__models = models; window.__chatReqs = []; try { window.__ollamaDown = localStorage.getItem("mock.ollamaDown") === "1"; } catch { window.__ollamaDown = false; }
   const post = (op, query, values) => fetch("http://localhost:${port}/", { method: "POST", body: JSON.stringify({ op, query, values }) }).then((r) => r.json());
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  let llamaSrv = { running: false, port: null, model_path: null, pid: null, exit_code: null, log: [] };
+  // mirrors llama_core::probe in Rust
+  const llamaProbe = async (url) => {
+    const root = url.trim().replace(/[/]+$/, "").replace(/[/]v1$/, ""), api = root + "/v1";
+    const base = { state: "down", base_url: api, models: [], ctx: null, vision: false, model_path: null, build: null, is_llamacpp: false, router: false, error: null };
+    let h; try { h = await fetch(root + "/health"); } catch { return { ...base, error: "Nothing answered at " + root + "." }; }
+    if (h.status === 503) return { ...base, state: "loading", is_llamacpp: true };
+    const m = await (await fetch(api + "/models")).json(); const p = await (await fetch(root + "/props")).json();
+    const thinks = /<think>|enable_thinking/.test(p.chat_template || "");
+    const models = m.data.map((x) => ({ id: x.id, name: x.id, vision: !!p.modalities?.vision, thinking: thinks, context_length: p.default_generation_settings?.n_ctx ?? null }));
+    return { ...base, state: "ok", models, ctx: p.default_generation_settings?.n_ctx ?? null, vision: !!p.modalities?.vision, model_path: p.model_path, build: p.build_info, is_llamacpp: true };
+  };
   window.__TAURI_INTERNALS__ = {
     metadata: { currentWindow: { label: "main" }, currentWebview: { label: "main", windowLabel: "main" } },
     transformCallback(f) { const id = cb++; window["_" + id] = f; return id; },
@@ -136,7 +148,7 @@ export const initScript = (port) => `
         try { r = await fetch(q.base_url + "/chat/completions", { method: "POST", signal: ctl.signal, headers: { "Content-Type": "application/json", ...(key ? { Authorization: "Bearer " + key } : {}) }, body: JSON.stringify({ model: q.model, messages: msgs, stream: true, stream_options: { include_usage: true }, temperature: q.temperature }) }); }
         catch (e) { send(ctl.signal.aborted ? { type: "cancelled" } : { type: "error", message: "Could not reach the provider." }); return null; }
         if (!r.ok) { const t = await r.text(); let m = t; try { m = JSON.parse(t).error.message; } catch {} send({ type: "error", message: (r.status === 401 ? "The provider did not accept the API key (401). " : "The provider returned an error (" + r.status + "). ") + m }); return null; }
-        const reader = r.body.getReader(), dec = new TextDecoder(); let buf = "", usage = {};
+        const reader = r.body.getReader(), dec = new TextDecoder(); let buf = "", usage = {}, timings = null;
         try {
           for (;;) {
             const { done, value } = await reader.read(); if (done) break;
@@ -144,17 +156,36 @@ export const initScript = (port) => `
             let nl; while ((nl = buf.indexOf("\\n")) >= 0) {
               const line = buf.slice(0, nl).trim(); buf = buf.slice(nl + 1);
               if (!line.startsWith("data:")) continue; const d = line.slice(5).trim(); if (d === "[DONE]") continue;
-              const j = JSON.parse(d); if (j.usage) usage = j.usage;
+              const j = JSON.parse(d); if (j.usage) usage = j.usage; if (j.timings) timings = j.timings;
               const dl = j.choices && j.choices[0] && j.choices[0].delta; if (!dl) continue;
               const th = dl.reasoning_content || dl.reasoning; if (th) send({ type: "thinking", text: th });
               if (dl.content) send({ type: "token", text: dl.content });
             }
           }
         } catch (e) { send({ type: "cancelled" }); return null; }
-        send({ type: "done", promptTokens: usage.prompt_tokens ?? null, outputTokens: usage.completion_tokens ?? null, evalDurationNs: 1e9, promptEvalDurationNs: null, loadDurationNs: null, totalDurationNs: 1e9 });
+        if (timings) send({ type: "done", promptTokens: timings.prompt_n + (timings.cache_n || 0), outputTokens: timings.predicted_n, evalDurationNs: timings.predicted_ms * 1e6, promptEvalDurationNs: timings.prompt_ms * 1e6, loadDurationNs: null, totalDurationNs: 1e9 });
+        else send({ type: "done", promptTokens: usage.prompt_tokens ?? null, outputTokens: usage.completion_tokens ?? null, evalDurationNs: 1e9, promptEvalDurationNs: null, loadDurationNs: null, totalDurationNs: 1e9 });
         return null;
       }
       if (cmd === "provider_generate") return "Cloud title";
+      // ---- stand-ins for the llama.cpp commands (src-tauri/src/llamacpp.rs; the Rust side has its own cargo tests) ----
+      if (cmd === "llamacpp_probe") return llamaProbe(a.baseUrl);
+      if (cmd === "llamacpp_detect") { const out = []; for (const p of (window.__llamaPorts || [])) { const r = await llamaProbe("http://127.0.0.1:" + p + "/v1"); if (r.state !== "down") out.push(r); } return out; }
+      if (cmd === "llamacpp_list_gguf") { if (!window.__gguf || !window.__gguf[a.dir]) throw "The folder " + a.dir + " was not found."; return window.__gguf[a.dir]; }
+      if (cmd === "llamacpp_server_state") return { ...llamaSrv, log: [...llamaSrv.log] };
+      if (cmd === "llamacpp_start") {
+        const c = a.cfg; window.__llamaStarts = (window.__llamaStarts || 0) + 1; window.__llamaCfg = c;
+        if (!/llama-server(\.exe)?$/i.test(c.server_path)) throw "Pick the file called llama-server.exe from the llama.cpp folder.";
+        const model = c.model_path.split(/[\\/]/).pop().replace(/\.gguf$/i, "");
+        const ctl = (o) => fetch("http://127.0.0.1:" + c.port + "/__control", { method: "POST", body: JSON.stringify(o) });
+        if (/broken/.test(model)) { llamaSrv = { running: false, port: null, model_path: null, pid: null, exit_code: 1, log: ["> llama-server -m " + c.model_path, "llama_model_load: error loading model: invalid magic", "main: exiting due to model loading error"] }; return 1; }
+        try { await ctl({ down: false, loading: true, model, vision: !!c.mmproj_path, ctx: c.ctx_size || 40960 }); } catch { throw "Could not start llama-server: mock not running"; }
+        llamaSrv = { running: true, port: c.port, model_path: c.model_path, pid: 4242, exit_code: null, log: ["> llama-server -m " + c.model_path + " --port " + c.port, "load_tensors: loading model", "main: server is listening on http://127.0.0.1:" + c.port] };
+        setTimeout(() => ctl({ loading: false }), 1200);
+        return 4242;
+      }
+      if (cmd === "llamacpp_stop") { if (llamaSrv.running) { await fetch("http://127.0.0.1:" + llamaSrv.port + "/__control", { method: "POST", body: JSON.stringify({ down: true }) }).catch(() => {}); } llamaSrv = { running: false, port: null, model_path: null, pid: null, exit_code: null, log: llamaSrv.log }; return null; }
+      if (cmd === "plugin:dialog|open") { const q = window.__openQueue || []; return q.length ? q.shift() : null; }
       return null;
     },
   };

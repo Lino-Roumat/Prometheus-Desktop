@@ -1,4 +1,5 @@
 import type { Provider } from "./providers";
+import { DEFAULT_LLAMACPP, type LlamaCppSettings } from "./llamacpp";
 
 export interface Project {
   id: string;
@@ -100,6 +101,8 @@ export interface Settings {
   animations: boolean;
   /** connected model providers (their API keys are NOT here; they live in the Windows credential store) */
   providers: Provider[];
+  /** llama.cpp: starting llama-server from Prometheus (the address itself is the "llamacpp" provider) */
+  llamacpp: LlamaCppSettings;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -127,6 +130,7 @@ export const DEFAULT_SETTINGS: Settings = {
   sounds: true,
   animations: true,
   providers: [],
+  llamacpp: DEFAULT_LLAMACPP,
 };
 
 export interface ModelInfo {

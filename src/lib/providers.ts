@@ -43,26 +43,26 @@ export interface Preset {
 export const PRESETS: Preset[] = [
   {
     kind: "llamacpp",
-    label: "Llama (local server)",
+    label: "llama.cpp",
     baseUrl: "http://127.0.0.1:8080/v1",
-    blurb: "Run Meta Llama yourself with llama.cpp's llama-server. Chats stay on this PC and no key is needed.",
-    tagline: "llama.cpp llama-server · private",
+    blurb: "llama.cpp's llama-server running any GGUF model. Chats stay on this PC and no key is needed.",
+    tagline: "llama-server · private",
     needsKey: false,
     where: "local",
-    help: "Start the server first, for example: llama-server -m Llama-3.1-8B-Instruct-Q4_K_M.gguf --port 8080. Then press Connect.",
+    help: "Start the server first, for example: llama-server -m your-model.gguf --port 8080. Then press Connect.",
   },
   {
     kind: "lmstudio",
     label: "LM Studio",
     baseUrl: "http://127.0.0.1:1234/v1",
-    blurb: "Use the models you downloaded in LM Studio, including Llama. Turn on its Local Server (Developer tab) first.",
+    blurb: "Use the models you downloaded in LM Studio. Turn on its Local Server (Developer tab) first.",
     tagline: "Local server on port 1234 · private",
     needsKey: false,
     where: "local",
     help: "In LM Studio open the Developer tab, load a model and switch the server on.",
   },
-  { kind: "openrouter", label: "OpenRouter", baseUrl: "https://openrouter.ai/api/v1", keyUrl: "https://openrouter.ai/keys", blurb: "One key for hundreds of models: Llama, Claude, GPT, Gemini and more.", tagline: "Hundreds of models, Llama included", needsKey: true, where: "cloud" },
-  { kind: "groq", label: "Groq", baseUrl: "https://api.groq.com/openai/v1", keyUrl: "https://console.groq.com/keys", blurb: "Very fast Llama, Qwen and other open models.", tagline: "Fast Llama in the cloud", needsKey: true, where: "cloud" },
+  { kind: "openrouter", label: "OpenRouter", baseUrl: "https://openrouter.ai/api/v1", keyUrl: "https://openrouter.ai/keys", blurb: "One key for hundreds of models: Claude, GPT, Gemini, Llama, Qwen and more.", tagline: "Hundreds of models with one key", needsKey: true, where: "cloud" },
+  { kind: "groq", label: "Groq", baseUrl: "https://api.groq.com/openai/v1", keyUrl: "https://console.groq.com/keys", blurb: "Very fast open models such as Qwen, Llama and gpt-oss.", tagline: "Fast open models in the cloud", needsKey: true, where: "cloud" },
   { kind: "openai", label: "OpenAI (ChatGPT)", baseUrl: "https://api.openai.com/v1", keyUrl: "https://platform.openai.com/api-keys", blurb: "GPT models. This needs an API key, which is separate from a ChatGPT subscription.", tagline: "GPT models", needsKey: true, where: "cloud" },
   { kind: "gemini", label: "Google Gemini", baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai", keyUrl: "https://aistudio.google.com/apikey", blurb: "Gemini models, with a free tier in Google AI Studio.", tagline: "Gemini models, free tier", needsKey: true, where: "cloud" },
   { kind: "mistral", label: "Mistral", baseUrl: "https://api.mistral.ai/v1", keyUrl: "https://console.mistral.ai/api-keys", blurb: "Mistral and Magistral models.", tagline: "Mistral and Magistral", needsKey: true, where: "cloud" },
@@ -140,12 +140,13 @@ export function providerModelInfos(providers: Provider[]): ModelInfo[] {
 }
 
 /** Where a chat's words go, for the privacy notices. */
-export type Privacy = { mode: "device" } | { mode: "lan"; address: string } | { mode: "cloud"; provider: string } | { mode: "local-server"; provider: string };
+export type Privacy = { mode: "device"; engine?: string } | { mode: "lan"; address: string } | { mode: "cloud"; provider: string } | { mode: "local-server"; provider: string };
 
 export function privacyOf(modelName: string | null | undefined, ollamaUrl: string): Privacy {
   const p = providerOf(modelName);
-  if (p) return isLocalUrl(p.baseUrl) ? { mode: "local-server", provider: p.name } : { mode: "cloud", provider: p.name };
-  return isLocalUrl(ollamaUrl) ? { mode: "device" } : { mode: "lan", address: ollamaUrl };
+  // llama.cpp, LM Studio and other servers on this PC are as private as Ollama
+  if (p) return isLocalUrl(p.baseUrl) ? { mode: "device", engine: p.name } : { mode: "cloud", provider: p.name };
+  return isLocalUrl(ollamaUrl) ? { mode: "device", engine: "Ollama" } : { mode: "lan", address: ollamaUrl };
 }
 
 /** Picks a sensible few models to switch on the first time a provider is connected. */
