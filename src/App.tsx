@@ -390,7 +390,7 @@ export default function App() {
         const png = new Uint8Array(await blob.arrayBuffer());
         if (stale) return;
         await getCurrentWindow().setIcon(png);
-        await invoke("apply_shortcut_icon", { png: Array.from(png), size: 256, name: settings.appIcon + "-v2" });
+        await invoke("apply_shortcut_icon", { png: Array.from(png), size: 256, name: settings.appIcon + "-v3" });
       } catch {
         /* the icon is a nicety; ignore failures */
       }
