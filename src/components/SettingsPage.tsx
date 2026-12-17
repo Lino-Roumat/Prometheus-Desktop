@@ -196,7 +196,7 @@ export function SettingsPage({
                 </div>
                 <p className="mt-2 text-[12.5px] text-mu">Choosing a companion also sets its accent colour.</p>
                 <Row title="Accent colour" desc="Used for selections, icons and focus. Text adjusts for contrast.">
-                  <input aria-label="Accent colour" type="color" className="h-8 w-12 cursor-pointer rounded-ctl bg-el" value={s.customAccent || companionOf(s.companion).seed} onChange={(e) => onChange({ customAccent: e.target.value })} />
+                  <input aria-label="Accent colour" type="color" className="accent-swatch h-8 w-12 cursor-pointer rounded-ctl bg-el" value={s.customAccent || companionOf(s.companion).seed} onChange={(e) => onChange({ customAccent: e.target.value })} />
                   <Button size="sm" variant="secondary" disabled={!s.customAccent} onClick={() => onChange({ customAccent: "" })}>Reset</Button>
                 </Row>
                 <Label>New chat background</Label>

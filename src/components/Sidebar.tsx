@@ -1,6 +1,5 @@
 import { useMemo, useState } from "react";
 import {
-  Briefcase,
   ChevronRight,
   Folder as FolderIcon,
   FolderInput,
@@ -195,14 +194,14 @@ export function Sidebar(props: {
     if (t.kind === "project") {
       const p = t.project;
       return [
-        { label: "Open project chats", icon: <Briefcase size={14} />, onClick: () => props.onSelectProject(p) },
+        { label: "Open project chats", icon: <ProjectsIcon size={14} />, onClick: () => props.onSelectProject(p) },
         { label: "Edit project…", icon: <Pencil size={14} />, onClick: () => props.onEditProject(p) },
         { label: "Change icon…", icon: <Smile size={14} />, onClick: () => setIconFor({ project: p }) },
       ];
     }
     return [
       { label: "New conversation", icon: <Plus size={14} />, onClick: props.onNewChat },
-      { label: "New project", icon: <Briefcase size={14} />, onClick: props.onNewProject },
+      { label: "New project", icon: <ProjectsIcon size={14} />, onClick: props.onNewProject },
       { label: "Create folder", icon: <FolderPlus size={14} />, onClick: () => startNewFolder(null) },
       { label: "Search", icon: <Search size={14} />, onClick: props.onOpenSearch },
       "divider",
@@ -303,7 +302,7 @@ export function Sidebar(props: {
         <nav className="flex flex-col items-center gap-1" aria-label="Main">
           <RailButton icon={<NavGlyph name="SquarePen" />} label={activeProject ? `New chat in ${activeProject.name}` : "New chat"} kbd="Ctrl N" onClick={props.onNewChat} />
           <RailButton icon={<NavGlyph name="Search" />} label="Search" kbd="Ctrl K" onClick={props.onOpenSearch} />
-          <RailButton icon={<NavGlyph name="ProjectsIcon" />} label="Projects" active={projectsActive} onClick={props.onOpenProjects} />
+          <RailButton icon={<ProjectsIcon size={19} />} label="Projects" active={projectsActive} onClick={props.onOpenProjects} />
           <RailButton icon={<NavGlyph name="Library" />} label="Knowledge" active={knowledgeActive} onClick={props.onOpenKnowledge} />
           <RailButton icon={<NavGlyph name="Sparkles" />} label="Creations" active={props.view === "creations"} onClick={props.onOpenCreations} />
         </nav>
@@ -330,7 +329,7 @@ export function Sidebar(props: {
       <nav className="space-y-0.5 px-3 pt-1" aria-label="Main">
         <NavItem active={props.view === "chat" && !props.activeChatId} icon={<NavGlyph name="SquarePen" />} label={activeProject ? `New chat in ${activeProject.name}` : "New chat"} onClick={props.onNewChat} testId="nav-new-chat" />
         <NavItem icon={<NavGlyph name="Search" />} label="Search" onClick={props.onOpenSearch} trailing={<kbd>Ctrl K</kbd>} />
-        <NavItem icon={<NavGlyph name="ProjectsIcon" />} label="Projects" active={projectsActive} onClick={props.onOpenProjects} />
+        <NavItem icon={<ProjectsIcon size={19} />} label="Projects" active={projectsActive} onClick={props.onOpenProjects} />
         <NavItem icon={<NavGlyph name="Library" />} label="Knowledge" active={knowledgeActive} onClick={props.onOpenKnowledge} />
         <NavItem icon={<NavGlyph name="Sparkles" />} label="Creations" active={props.view === "creations"} onClick={props.onOpenCreations} />
       </nav>
