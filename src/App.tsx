@@ -1339,8 +1339,13 @@ export default function App() {
               setActiveProjectId(null);
               setPendingModel("");
               setPendingCollections([id]);
+              // Prefill the destination draft before mounting the chat; an imperative timer
+              // can fire before the composer exists or after navigation has changed.
+              if (prompt) changeComposer("new:home", (draft) => ({
+                ...draft,
+                text: draft.text.trim() ? draft.text.replace(/\s*$/, "\n\n") + prompt : prompt,
+              }));
               setView("chat");
-              setTimeout(() => (prompt ? composerRef.current?.insert(prompt) : composerRef.current?.focus()), 0);
             }}
             projects={projects}
             onOpenProject={(pid) => { setActiveProjectId(pid); setActiveChatId(null); setView("project"); }}
