@@ -58,7 +58,8 @@ export async function loadSettings(): Promise<Settings> {
     s.themeId = "comet";
     s.accent = "theme";
     s.sidebarWidth = 256;
-    await saveSettings({ themeId: "comet", accent: "theme", sidebarWidth: 256, cometMigrated: true } as unknown as Settings);
+    s.appIcon = "orbit-charcoal";
+    await saveSettings({ themeId: "comet", accent: "theme", sidebarWidth: 256, appIcon: "orbit-charcoal", cometMigrated: true } as unknown as Settings);
   }
   // v0.5.13: llama.cpp launch settings, filled in with defaults for anything not saved yet
   s.llamacpp = { ...DEFAULT_SETTINGS.llamacpp, ...((s.llamacpp as object) ?? {}) };

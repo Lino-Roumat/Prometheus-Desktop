@@ -1,4 +1,5 @@
-import { Brain, Check, Cpu, Database, Download, Globe, Info, Palette, RefreshCw, Settings2, Volume2 } from "./icons";
+import { Brain, Check, ChevronDown, Cpu, Database, Download, FileText, Globe, Info, Library, Palette, RefreshCw, Settings2, ShieldCheck, Sparkles, UserRound, Volume2, Wrench } from "./icons";
+import { useState } from "react";
 import { Badge, Button, Segmented, Spinner, Switch } from "./ui";
 import { preview } from "../lib/sound";
 import type { ModelInfo, Settings } from "../lib/types";
@@ -10,19 +11,22 @@ import type { LlamaEngine } from "../lib/useLlamaEngine";
 import { PrivacyBadge } from "./PrivacyBadge";
 import { ModelsSettings, type ModelsIntent } from "./ModelsSettings";
 import { Heading, Label, Row, Soon } from "./settingsParts";
-import { modelLabel, privacyOf } from "../lib/providers";
+import { privacyOf } from "../lib/providers";
 import { Search as SearchIcon, Folder as FolderIcon, Plus as PlusIcon, Trash2 as TrashIcon, Pencil as PencilIcon } from "./icons";
 
-export type SettingsSection = "general" | "appearance" | "models" | "memory" | "web" | "data" | "about";
+export type SettingsSection = "general" | "appearance" | "personalization" | "memory" | "models" | "tools" | "privacy" | "data" | "about";
 
+// The nine sections of the Comet handoff, in its order.
 const SECTIONS: { id: SettingsSection; label: string; icon: React.ReactNode }[] = [
   { id: "general", label: "General", icon: <Settings2 size={17} /> },
   { id: "appearance", label: "Appearance", icon: <Palette size={17} /> },
-  { id: "models", label: "Models", icon: <Cpu size={17} /> },
+  { id: "personalization", label: "Personalization", icon: <UserRound size={17} /> },
   { id: "memory", label: "Memory", icon: <Brain size={17} /> },
-  { id: "web", label: "Web search", icon: <Globe size={17} /> },
-  { id: "data", label: "Data and privacy", icon: <Database size={17} /> },
-  { id: "about", label: "About and updates", icon: <Info size={17} /> },
+  { id: "models", label: "Models", icon: <Cpu size={17} /> },
+  { id: "tools", label: "Tools & Connectors", icon: <Wrench size={17} /> },
+  { id: "privacy", label: "Privacy & Security", icon: <ShieldCheck size={17} /> },
+  { id: "data", label: "Data & Storage", icon: <Database size={17} /> },
+  { id: "about", label: "About", icon: <Info size={17} /> },
 ];
 
 const chip = (on: boolean) =>
@@ -73,44 +77,31 @@ export function SettingsPage({
   onRecheck: () => void;
 }) {
   const s = settings;
+  const [moreLooks, setMoreLooks] = useState(s.themeId !== "comet");
   const dark = document.documentElement.classList.contains("dark");
-  const modelSelect = (
-    <select className="field min-w-[220px]" value={s.defaultModel} onChange={(e) => onChange({ defaultModel: e.target.value })} aria-label="Default model">
-      <option value="">First available model</option>
-      {models.map((m) => (
-        <option key={m.name} value={m.name}>
-          {modelLabel(m)}
-        </option>
-      ))}
-    </select>
-  );
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <header data-tauri-drag-region className="shrink-0">
-        <div data-tauri-drag-region className="mx-auto flex h-14 w-full max-w-[1120px] items-center px-7">
-          <h1 data-tauri-drag-region className="text-[15px] font-semibold text-tx">Settings</h1>
-        </div>
-      </header>
       <div className="mx-auto flex min-h-0 w-full max-w-[1120px] flex-1">
-        <nav className="w-[232px] shrink-0 space-y-0.5 px-4 pt-1">
+        <nav aria-label="Settings sections" className="w-[232px] shrink-0 space-y-0.5 overflow-y-auto px-4 pb-6 pt-4">
+          <h1 className="font-brand mb-4 px-3 text-[26px] font-bold tracking-[-0.02em] text-tx">Settings</h1>
           {SECTIONS.map((x) => (
             <button
               key={x.id}
               onClick={() => onSection(x.id)}
               aria-current={section === x.id ? "page" : undefined}
-              className={`group flex h-9 w-full items-center gap-3 whitespace-nowrap rounded-item px-3 text-left text-[14px] transition-colors duration-100 ${section === x.id ? "bg-active font-semibold text-tx" : "text-tx hover:bg-hover"}`}
+              className={`group flex h-9 w-full items-center gap-3 whitespace-nowrap rounded-ctl px-3 text-left text-[14px] transition-colors duration-100 ${section === x.id ? "bg-active font-semibold text-tx" : "text-tx hover:bg-hover"}`}
             >
-              <span className="flex h-[18px] w-[18px] items-center justify-center text-ac transition-transform duration-200 group-active:scale-90">{x.icon}</span>
+              <span className={`flex h-[18px] w-[18px] items-center justify-center ${section === x.id ? "text-tx" : "text-mu group-hover:text-tx"}`}>{x.icon}</span>
               {x.label}
             </button>
           ))}
         </nav>
-        <div className="min-h-0 min-w-0 flex-1 overflow-y-auto px-10 pb-16 pt-1">
+        <div className="min-h-0 min-w-0 flex-1 overflow-y-auto px-10 pb-16 pt-[4.25rem]">
           <div key={section} className="mx-auto w-full max-w-[800px]">
             {section === "general" && (
               <>
-                <Heading title="General" desc="Basic behaviour of the app." />
+                <Heading title="General" desc="Language, start-up, chat behaviour and shortcuts." />
                 <Row title="Language" desc="Interface and answers">
                   <div className="flex items-center gap-2">
                     <Soon />
@@ -119,9 +110,7 @@ export function SettingsPage({
                     </select>
                   </div>
                 </Row>
-                <Row title="Default model" desc="Used for new chats">
-                  {modelSelect}
-                </Row>
+                <Label>Start-up</Label>
                 <Row title="Launch at login" desc="Start Prometheus when Windows starts">
                   <div className="flex items-center gap-3">
                     <Soon />
@@ -134,7 +123,22 @@ export function SettingsPage({
                     <Switch on={false} disabled />
                   </div>
                 </Row>
-                <Row title="Sound effects" desc="Soft pixel blips when you send, when an answer is ready, and on errors">
+                <Label>Chat behaviour</Label>
+                <Row title="Send with Enter" desc="Enter sends your message. Shift+Enter starts a new line.">
+                  <Badge>Always on</Badge>
+                </Row>
+                <Row title="Thoughts" desc="How a model's thinking is shown above its answer">
+                  <Segmented
+                    size="sm"
+                    value={s.thoughtsOpen ? "open" : "collapsed"}
+                    onChange={(v) => onChange({ thoughtsOpen: v === "open" })}
+                    options={[
+                      { value: "collapsed", label: "Collapsed" },
+                      { value: "open", label: "Open" },
+                    ]}
+                  />
+                </Row>
+                <Row title="Sound effects" desc="Soft sounds when you send, when an answer is ready, and on errors">
                   <Button variant="ghost" size="sm" icon={<Volume2 size={14} />} onClick={() => preview("done")}>
                     Preview
                   </Button>
@@ -157,18 +161,24 @@ export function SettingsPage({
             {section === "appearance" && (
               <>
                 <Heading title="Appearance" desc="How Prometheus looks. Changes apply right away." />
-                <Label>Theme</Label>
-                <div className="flex flex-wrap items-center gap-3">
-                  <Segmented
-                    value={s.colorMode}
-                    onChange={(m) => onChange({ colorMode: m })}
-                    options={[
-                      { value: "system", label: "Match system" },
-                      { value: "light", label: "Light" },
-                      { value: "dark", label: "Dark" },
-                    ]}
-                  />
-                  {s.colorMode === "system" && <span className="text-[12.5px] text-mu">Follows Windows (now {systemIsDark() ? "dark" : "light"}).</span>}
+                <Label>Mode</Label>
+                <div className="grid grid-cols-3 gap-3" role="group" aria-label="Mode">
+                  {([
+                    ["system", "System", `Follows Windows (now ${systemIsDark() ? "dark" : "light"})`],
+                    ["light", "Light", "Bright and quiet"],
+                    ["dark", "Dark", "Easy on the eyes"],
+                  ] as const).map(([m, label, hint]) => {
+                    const on = s.colorMode === m;
+                    return (
+                      <button key={m} onClick={() => onChange({ colorMode: m })} aria-pressed={on} data-testid={`mode-${m}`} className={card(on)}>
+                        <ModePreview mode={m} />
+                        <div className="px-3.5 py-2.5">
+                          <div className="text-[13.5px] font-semibold text-tx">{label}</div>
+                          <div className="mt-0.5 text-[12px] text-mu">{hint}</div>
+                        </div>
+                      </button>
+                    );
+                  })}
                 </div>
                 <Label>Companion</Label>
                 <div className="grid grid-cols-5 gap-2.5" role="group" aria-label="Companion">
@@ -190,6 +200,46 @@ export function SettingsPage({
                   })}
                 </div>
                 <p className="mt-2 text-[12.5px] text-mu">Your companion greets you on Home and sits beside answers. In the Comet theme, its colour is the accent.</p>
+
+                <Label>Motion</Label>
+                <Row title="Animations" desc="Gentle movement in menus, messages and your companion. Windows' reduce-motion setting also turns it off.">
+                  <Switch label="Animations" on={s.animations !== false} onChange={(v) => onChange({ animations: v })} />
+                </Row>
+
+                <Label>Reading size</Label>
+                <Row title="Text size" desc="Makes everything bigger or smaller">
+                  <input type="range" min={80} max={150} step={5} value={s.zoom} onChange={(e) => onChange({ zoom: Number(e.target.value) })} className="w-44" aria-label="Text size" />
+                  <span className="w-11 text-right text-[13px] font-semibold tabular-nums text-tx">{s.zoom}%</span>
+                  <Button size="sm" variant="secondary" disabled={s.zoom === 100} onClick={() => onChange({ zoom: 100 })}>
+                    Reset
+                  </Button>
+                </Row>
+                <Row title="Reading width" desc="How wide the conversation column is">
+                  <Segmented
+                    size="sm"
+                    value={s.chatWidth}
+                    onChange={(v) => onChange({ chatWidth: v })}
+                    options={[
+                      { value: "narrow", label: "Narrow" },
+                      { value: "normal", label: "Normal" },
+                      { value: "wide", label: "Wide" },
+                    ]}
+                  />
+                </Row>
+
+                <button
+                  type="button"
+                  onClick={() => setMoreLooks((v) => !v)}
+                  aria-expanded={moreLooks}
+                  data-testid="more-looks"
+                  className="press mt-8 flex h-10 w-full items-center gap-2 rounded-ctl border border-line px-3.5 text-left text-[13.5px] font-semibold text-tx hover:bg-hover"
+                >
+                  <span className="flex-1">More looks</span>
+                  <span className="text-[12.5px] font-normal text-mu">Older themes, accents, fonts and app icon</span>
+                  <ChevronDown size={16} className={`text-mu transition-transform duration-200 ${moreLooks ? "rotate-180" : ""}`} />
+                </button>
+                {moreLooks && (<div className="animate-fade-in">
+                <Label>Theme</Label>
                 <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-3">
                   {THEMES.map((f) => {
                     const th = resolveTheme(f.id, s.colorMode);
@@ -300,42 +350,7 @@ export function SettingsPage({
                 </div>
                 <p className="mt-2 text-[12.5px] text-mu">Changes the icon on the window and taskbar, and your Desktop and Start menu shortcuts.</p>
 
-                <Label>Display</Label>
-                <div>
-                  <Row title="Zoom" desc="Makes everything bigger or smaller">
-                    <input type="range" min={80} max={150} step={5} value={s.zoom} onChange={(e) => onChange({ zoom: Number(e.target.value) })} className="w-44" aria-label="Zoom" />
-                    <span className="w-11 text-right text-[13px] font-semibold tabular-nums text-tx">{s.zoom}%</span>
-                    <Button size="sm" variant="secondary" disabled={s.zoom === 100} onClick={() => onChange({ zoom: 100 })}>
-                      Reset
-                    </Button>
-                  </Row>
-                  <Row title="Animations" desc="Page, menu and message motion. Windows' reduce-motion setting also turns it off.">
-                    <Switch label="Animations" on={s.animations !== false} onChange={(v) => onChange({ animations: v })} />
-                  </Row>
-                  <Row title="Thoughts" desc="How a model's thinking is shown above its answer">
-                    <Segmented
-                      size="sm"
-                      value={s.thoughtsOpen ? "open" : "collapsed"}
-                      onChange={(v) => onChange({ thoughtsOpen: v === "open" })}
-                      options={[
-                        { value: "collapsed", label: "Collapsed" },
-                        { value: "open", label: "Open" },
-                      ]}
-                    />
-                  </Row>
-                  <Row title="Chat width" desc="How wide messages are in the chat">
-                    <Segmented
-                      size="sm"
-                      value={s.chatWidth}
-                      onChange={(v) => onChange({ chatWidth: v })}
-                      options={[
-                        { value: "narrow", label: "Narrow" },
-                        { value: "normal", label: "Normal" },
-                        { value: "wide", label: "Wide" },
-                      ]}
-                    />
-                  </Row>
-                </div>
+                </div>)}
               </>
             )}
 
@@ -353,6 +368,8 @@ export function SettingsPage({
               />
             )}
 
+            {section === "personalization" && <Personalization settings={s} onChange={onChange} />}
+
             {section === "memory" && (
               <>
                 <Heading title="Memory" desc="Let Prometheus remember things about you between chats." />
@@ -369,49 +386,81 @@ export function SettingsPage({
               </>
             )}
 
-            {section === "web" && (
+            {section === "tools" && (
               <>
-                <Heading title="Web search" desc="Let a model look things up online when you ask it to." />
-                <Row title="Allow web search" desc="Adds a Web button to the message box">
-                  <div className="flex items-center gap-3">
-                    <Soon />
-                    <Switch on={false} disabled />
-                  </div>
+                <Heading title="Tools & Connectors" desc="What models can use besides their own knowledge. Everything listed as available works on this PC." />
+                <Label>Tools</Label>
+                <div className="overflow-hidden rounded-card border border-line bg-el">
+                  {([
+                    [<FileText size={17} />, "Files and pictures", "Read the PDFs, Word files, text and pictures you attach to a message", "on"],
+                    [<Library size={17} />, "Knowledge", "Quote your collections in Knowledge, with numbered sources", "on"],
+                    [<Sparkles size={17} />, "Creations", "Make websites, documents, pictures and small apps you can open and save", "on"],
+                    [<Globe size={17} />, "Web search", "Look things up online when you ask", "soon"],
+                  ] as const).map(([icon, title, desc, state]) => (
+                    <div key={title} className="flex min-h-[4.25rem] items-center gap-3.5 border-b border-line px-4 py-3 last:border-b-0" data-testid="tool-row">
+                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-ctl bg-hover text-mu">{icon}</span>
+                      <div className="min-w-0 flex-1">
+                        <div className="text-[14px] font-semibold text-tx">{title}</div>
+                        <div className="text-[13px] text-mu">{desc}</div>
+                      </div>
+                      {state === "on" ? <Badge tone="ok">Available</Badge> : <Soon />}
+                    </div>
+                  ))}
+                </div>
+                <Label>Permissions</Label>
+                <Row title="Ask before a tool sends anything off this PC" desc="Tools that would reach the internet will always ask first. None of the available tools do.">
+                  <Badge tone="ok">On</Badge>
                 </Row>
-                <Row title="Search provider" desc="Where searches are sent">
-                  <div className="flex items-center gap-2">
-                    <Soon />
-                    <select className="field w-40" disabled>
-                      <option>Not set</option>
-                    </select>
-                  </div>
+                <Label>Connectors</Label>
+                <Row title="Connect other apps" desc="Link services such as your calendar or files, so models can use them with your permission.">
+                  <Soon />
                 </Row>
-                <p className="mt-4 text-[13px] leading-relaxed text-mu">Web search is not built yet. Until then every answer comes only from the model you picked.</p>
               </>
             )}
 
-            {section === "data" && (
+            {section === "privacy" && (
               <>
-                <Heading title="Data and privacy" desc="Everything stays on your computer by default." />
-                <Row title="Where answers come from" desc="The address of the model server Prometheus talks to">
+                <Heading title="Privacy & Security" desc="Everything stays on your computer unless you pick a cloud model." />
+                <Row title="Where answers come from" desc="Models on this PC (llama.cpp or Ollama) never send your words anywhere">
                   <PrivacyBadge privacy={privacyOf(null, s.ollamaUrl)} />
                 </Row>
-                <Row title="Cloud providers" desc="Chats with a cloud model are sent to that provider. Chats with llama.cpp or Ollama on this PC never leave it.">
+                <Row title="Cloud providers" desc="Chats with a cloud model are sent to that provider. Prometheus never moves a chat to the cloud by itself.">
                   {s.providers.filter((p) => p.kind !== "llamacpp").length === 0 ? (
                     <Badge tone="ok">None connected</Badge>
                   ) : (
                     <span className="text-[13px] text-mu" data-testid="cloud-summary">{s.providers.filter((p) => p.kind !== "llamacpp").map((p) => p.name).join(", ")}</span>
                   )}
                 </Row>
-                <Row title="Stored on this computer" desc="Chats, notes, projects and settings live in a local database file">
-                  <span className="text-[13px] tabular-nums text-mu">
-                    {counts.chats} chats · {counts.notes} notes · {counts.projects} projects
-                  </span>
+                <Row title="Before anything leaves this PC" desc="A cloud chat shows a Cloud label at the top and a notice under the message box, before you send.">
+                  <Badge tone="ok">Always shown</Badge>
+                </Row>
+                <Row title="API keys" desc="Kept in the Windows Credential Manager, never in Prometheus' own files">
+                  <Badge tone="ok">Protected</Badge>
+                </Row>
+                <Row title="Creations" desc="Websites and apps made in chats run in a sealed preview with no access to your files or the internet">
+                  <Badge tone="ok">Isolated</Badge>
                 </Row>
                 <Row title="Telemetry" desc="Prometheus sends no usage data. It only contacts GitHub to check for updates, and any provider you connect.">
                   <Badge tone="ok">None</Badge>
                 </Row>
-                <Row title="Export and delete my data" desc="Save everything to a file or erase it all">
+              </>
+            )}
+
+            {section === "data" && (
+              <>
+                <Heading title="Data & Storage" desc="What Prometheus keeps on this computer." />
+                <Row title="Stored on this computer" desc="Chats, notes, projects and settings live in a local database file">
+                  <span className="text-[13px] tabular-nums text-mu" data-testid="data-counts">
+                    {counts.chats} chats · {counts.notes} notes · {counts.projects} projects
+                  </span>
+                </Row>
+                <Row title="Export one chat" desc="Open a chat, then More actions under an answer, then Export whole chat">
+                  <Badge>In each chat</Badge>
+                </Row>
+                <Row title="Export everything" desc="Save all chats, notes and projects to one file">
+                  <Soon />
+                </Row>
+                <Row title="Delete everything" desc="Erase all chats, notes, projects and settings from this computer. You will be asked to confirm.">
                   <Soon />
                 </Row>
               </>
@@ -419,7 +468,7 @@ export function SettingsPage({
 
             {section === "about" && (
               <>
-                <Heading title="About and updates" desc={`Prometheus v${version}`} />
+                <Heading title="About" desc={`Prometheus v${version}`} />
                 <Row
                   title={`Prometheus v${version}`}
                   desc={
@@ -474,5 +523,73 @@ function PreviewIcons({ pixel }: { pixel: boolean }) {
       <PencilIcon size={16} />
       <TrashIcon size={16} />
     </span>
+  );
+}
+
+/** A tiny drawing of the app in light or dark (or half and half for System). */
+function ModePreview({ mode }: { mode: "system" | "light" | "dark" }) {
+  const pane = (d: boolean) => (
+    <span className="flex h-full flex-1" style={{ background: d ? "#181818" : "#fafafa" }}>
+      <span className="h-full w-1/4" style={{ background: d ? "#222222" : "#f1f1f1" }} />
+      <span className="flex flex-1 flex-col items-center justify-end gap-1.5 p-2">
+        <span className="h-1.5 w-2/3 rounded-pill" style={{ background: d ? "#393939" : "#dedede" }} />
+        <span className="h-4 w-4/5 rounded-[4px] border" style={{ borderColor: d ? "#393939" : "#dedede", background: d ? "#282828" : "#ffffff" }} />
+      </span>
+    </span>
+  );
+  return (
+    <span className="flex h-20 overflow-hidden border-b border-line" aria-hidden>
+      {mode === "system" ? (<>{pane(false)}{pane(true)}</>) : pane(mode === "dark")}
+    </span>
+  );
+}
+
+const STYLES: { value: Settings["responseStyle"]; label: string; hint: string }[] = [
+  { value: "balanced", label: "Balanced", hint: "Clear answers of a sensible length" },
+  { value: "concise", label: "Concise", hint: "Short and to the point" },
+  { value: "detailed", label: "Detailed", hint: "Thorough, with explanations and examples" },
+];
+
+/** Personalization: what Prometheus calls you, how it answers, and instructions for every chat. */
+function Personalization({ settings: s, onChange }: { settings: Settings; onChange: (patch: Partial<Settings>) => void }) {
+  const [name, setName] = useState(s.displayName ?? "");
+  const [prompt, setPrompt] = useState(s.systemPrompt);
+  return (
+    <>
+      <Heading title="Personalization" desc="Make answers fit you. These are added to every chat, on top of project instructions." />
+      <Row title="Display name" desc="What Prometheus calls you">
+        <input
+          className="field w-60"
+          value={name}
+          placeholder="Your name"
+          aria-label="Display name"
+          data-testid="display-name"
+          onChange={(e) => setName(e.target.value)}
+          onBlur={() => name.trim() !== (s.displayName ?? "") && onChange({ displayName: name.trim() })}
+        />
+      </Row>
+      <Label>Response preferences</Label>
+      <div className="grid grid-cols-3 gap-3" role="group" aria-label="Response preferences">
+        {STYLES.map((x) => {
+          const on = (s.responseStyle ?? "balanced") === x.value;
+          return (
+            <button key={x.value} onClick={() => onChange({ responseStyle: x.value })} aria-pressed={on} data-testid={`style-${x.value}`} className={`${card(on)} px-3.5 py-3`}>
+              <div className="text-[13.5px] font-semibold text-tx">{x.label}</div>
+              <div className="mt-0.5 text-[12px] text-mu">{x.hint}</div>
+            </button>
+          );
+        })}
+      </div>
+      <Label>Custom instructions</Label>
+      <textarea
+        className="field min-h-[9rem]"
+        data-testid="custom-instructions"
+        aria-label="Custom instructions"
+        value={prompt}
+        onChange={(e) => setPrompt(e.target.value)}
+        onBlur={() => prompt !== s.systemPrompt && onChange({ systemPrompt: prompt })}
+      />
+      <p className="mt-2 text-[12.5px] text-mu">For example: the languages you speak, your job, or how you like answers laid out.</p>
+    </>
   );
 }

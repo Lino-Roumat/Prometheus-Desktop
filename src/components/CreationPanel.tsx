@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { save as saveDialog } from "@tauri-apps/plugin-dialog";
-import { AlertTriangle, Check, ChevronLeft, ChevronRight, Copy, Download, FileText, ImageIcon, RefreshCw, RotateCcw, Sparkles, X } from "./icons";
+import { AlertTriangle, Check, ChevronLeft, ChevronRight, Copy, Download, FileText, ImageIcon, RefreshCw, RotateCcw, ShieldCheck, Sparkles, X } from "./icons";
 import { Markdown } from "./Markdown";
 import { Button, IconBtn, IconTile, MenuItem, Popover, Segmented } from "./ui";
 import { play } from "../lib/sound";
@@ -18,7 +18,9 @@ export function CreationPanel({
   onChanged,
   onOpenChat,
   onResize,
+  full = false,
 }: {
+  full?: boolean;
   creation: cr.Creation;
   focusN: number | null;
   canFix: boolean;
@@ -139,8 +141,8 @@ export function CreationPanel({
   const errBtn = "!h-7 !text-err hover:!bg-err/10";
 
   return (
-    <div className="relative flex min-w-0 flex-1 py-2 pl-2 pr-2.5">
-    <aside data-testid="creation-panel" className="pm-panel-in relative flex h-full min-w-0 flex-1 flex-col overflow-hidden rounded-dialog border border-line bg-bg shadow-dialog">
+    <div className={"relative flex min-w-0 flex-1 py-2 pl-2 " + (full ? "pr-2" : "pr-2.5")}>
+    <aside data-testid="creation-panel" data-full={full || undefined} className="pm-panel-in @container relative flex h-full min-w-0 flex-1 flex-col overflow-hidden rounded-dialog border border-line bg-bg shadow-dialog">
       <style>{`@keyframes pm-panel-in{from{opacity:0;transform:scale(.985)}}.pm-panel-in{animation:pm-panel-in 200ms ease-out both}@media (prefers-reduced-motion:reduce){.pm-panel-in{animation:none}}`}</style>
       <div className="flex h-14 shrink-0 items-center gap-2.5 border-b border-line pl-4 pr-2">
         <IconTile size="sm"><TypeIcon type={creation.type} size={16} /></IconTile>
@@ -152,12 +154,12 @@ export function CreationPanel({
           </div>
         </div>
         {versions.length > 1 && (
-          <div className="flex h-8 shrink-0 items-center rounded-pill border border-line bg-el px-0.5 text-[12px] font-semibold text-mu" data-testid="version-nav">
-            <IconBtn size="xs" tip="bottom" label="Older version" disabled={idx <= 0} onClick={() => setViewN(versions[idx - 1].n)}>
+          <div className="flex h-8 shrink-0 items-center rounded-btn border border-line bg-el px-0.5 text-[12px] font-semibold text-mu" data-testid="version-nav">
+            <IconBtn size="xs" tip="bottom" label="Previous version" disabled={idx <= 0} onClick={() => setViewN(versions[idx - 1].n)}>
               <ChevronLeft size={14} />
             </IconBtn>
             <span className="min-w-[3.75rem] text-center tabular-nums" data-testid="version-label">v{shownN} of {latest}</span>
-            <IconBtn size="xs" tip="bottom" label="Newer version" disabled={idx >= versions.length - 1} onClick={() => setViewN(versions[idx + 1].n)}>
+            <IconBtn size="xs" tip="bottom" label="Next version" disabled={idx >= versions.length - 1} onClick={() => setViewN(versions[idx + 1].n)}>
               <ChevronRight size={14} />
             </IconBtn>
           </div>
@@ -200,6 +202,14 @@ export function CreationPanel({
 
       <div className="flex h-12 shrink-0 items-center gap-2 px-4">
         <Segmented size="sm" value={tab} onChange={setTab} testIdPrefix="tab" options={[{ value: "preview", label: "Preview" }, { value: "code", label: "Code" }]} />
+        <span
+          data-testid="sandbox-note"
+          title="The preview runs in a locked box: it cannot read your files, your chats or the internet."
+          className="hidden items-center gap-1.5 whitespace-nowrap text-[12px] text-fa @[34rem]:flex"
+        >
+          <ShieldCheck size={13} />
+          Isolated preview
+        </span>
         <div className="flex-1" />
         {note && (
           <span className="animate-fade-in text-[12px] font-medium text-mu" data-testid="panel-note">
@@ -282,15 +292,15 @@ export function CreationPanel({
         )}
       </div>
     </aside>
-      <div
+      {!full && <div
         data-testid="viewer-divider"
         role="separator"
         aria-orientation="vertical"
         title="Drag to resize the chat"
         onPointerDown={startDrag}
         onDoubleClick={() => onResize(400)}
-        className="absolute right-0 top-2 z-10 h-[calc(100%-1rem)] w-2.5 cursor-col-resize rounded-pill hover:bg-ac/30 active:bg-ac/40"
-      />
+        className="absolute right-0 top-2 z-10 h-[calc(100%-1rem)] w-2.5 cursor-col-resize rounded-btn hover:bg-ac/30 active:bg-ac/40"
+      />}
     </div>
   );
 }

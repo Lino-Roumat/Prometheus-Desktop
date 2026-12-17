@@ -73,7 +73,7 @@ INSERT INTO documents (id,collection_id,name,mime,size,text,status,progress,chun
   await tryDo("notes", async () => { await side.getByText("Knowledge", { exact: true }).click(); await page.locator("main").getByText("Notes", { exact: true }).first().click(); await shot("15-notes"); });
   await tryDo("notes empty", async () => { await page.getByText("Camel facts").first().click({ button: "right" }).catch(() => {}); });
   await tryDo("search", async () => { await page.keyboard.press("Control+k"); await page.waitForSelector("[role=dialog] input"); await shot("16-search-empty"); await page.fill("[role=dialog] input", "camel"); await shot("17-search-results"); await page.keyboard.press("Escape"); });
-  for (const s of ["General", "Appearance", "Models", "Memory", "Web search", "Data and privacy", "About and updates"]) {
+  for (const s of ["General", "Appearance", "Personalization", "Memory", "Models", "Tools & Connectors", "Privacy & Security", "Data & Storage", "About"]) {
     await tryDo("settings " + s, async () => { await side.getByText("Settings", { exact: true }).click(); await page.locator("nav").getByText(s, { exact: true }).click(); await shot("20-settings-" + s.toLowerCase().replace(/ /g, "-")); });
   }
   await tryDo("models window", async () => { await page.locator("nav").getByText("Models", { exact: true }).click(); await page.getByText(/Get models|Get more models|Browse models/).first().click(); await shot("30-models-window"); await page.keyboard.press("Escape"); });

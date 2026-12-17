@@ -71,15 +71,10 @@ export const FONTS: Record<string, { label: string; css: string; pixel?: boolean
 const fontCss = (choice: string | undefined, themeCss: string) =>
   !choice || choice === "theme" || !FONTS[choice] ? themeCss : FONTS[choice].css;
 
+/** Window, taskbar and shortcut icon. Comet: always the Orbit logo, never a mascot. */
 export const APP_ICONS: { id: string; label: string; dark?: boolean }[] = [
-  { id: "mascot-ember-dark", label: "Mascot, dark" },
-  { id: "mascot-clear", label: "Mascot, no background", dark: true },
-  { id: "mascot-cream", label: "Mascot, cream" },
-  { id: "mascot-midnight", label: "Mascot, midnight" },
-  { id: "mascot-teal", label: "Mascot, teal" },
-  { id: "flame-only", label: "Flame only" },
-  { id: "mono-white", label: "White silhouette", dark: true },
-  { id: "mono-ember-tile", label: "Orange tile" },
+  { id: "orbit-charcoal", label: "Orbit, charcoal" },
+  { id: "orbit-light", label: "Orbit, light" },
 ];
 
 export const CHAT_WIDTHS: Record<Settings["chatWidth"], string> = {

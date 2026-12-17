@@ -46,9 +46,7 @@ export function ModelsSettings({
   const others = s.providers.filter((p) => p !== llamaP);
   const [tab, setTab] = useState<ModelsTab>(intent?.tab ?? "pc");
   const [engine, setEngine] = useState<EngineId | undefined>(intent?.engine);
-  const [prompt, setPrompt] = useState(s.systemPrompt);
   const [lastIntent, setLastIntent] = useState(intent?.n ?? 0);
-  useEffect(() => setPrompt(s.systemPrompt), [s.systemPrompt]);
   // A deep link from another screen (for example the model menu) switches the tab.
   useEffect(() => {
     if (intent && intent.n !== lastIntent) {
@@ -120,8 +118,8 @@ export function ModelsSettings({
               ))}
             </select>
           </Row>
-          <Row title="System prompt" desc="General instructions added to every chat" stack>
-            <textarea className="field min-h-[110px]" value={prompt} onChange={(e) => setPrompt(e.target.value)} onBlur={() => prompt !== s.systemPrompt && onChange({ systemPrompt: prompt })} />
+          <Row title="Custom instructions" desc="Your instructions for every chat now live in Settings > Personalization.">
+            <span className="text-[13px] text-mu">In Personalization</span>
           </Row>
         </div>
       )}

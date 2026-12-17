@@ -9,6 +9,7 @@ import { Composer, type ComposerDraft, type ComposerHandle } from "./components/
 import { ModelDropdown } from "./components/ModelDropdown";
 import { WindowStrip } from "./components/TopBar";
 import { Modal } from "./components/Modal";
+import { PageHeader } from "./components/PageHeader";
 import { Companion, CompanionContext, ProjectsIcon } from "./components/comet";
 import { companionOf } from "./lib/companions";
 import { Mascot } from "./components/Mascot";
@@ -181,7 +182,7 @@ export default function App() {
   const [prompts, setPrompts] = useState<SavedPrompt[]>([]);
   const [creations, setCreations] = useState<cr.Creation[]>([]);
   const [blockRefs, setBlockRefs] = useState<cr.BlockRef[]>([]);
-  const [openCreation, setOpenCreation] = useState<{ id: string; n: number | null } | null>(null);
+  const [openCreation, setOpenCreation] = useState<{ id: string; n: number | null; gallery?: boolean } | null>(null);
   const [view, setView] = useState<View>("chat");
   // bumped when a sidebar item is clicked again, so a page goes back to its start (e.g. Knowledge home)
   const [navNonce, setNavNonce] = useState(0);
@@ -534,7 +535,10 @@ export default function App() {
     localStorage.setItem("pm.chatWidth", String(v));
   };
   const openCreationData = openCreation ? creations.find((c) => c.id === openCreation.id) ?? null : null;
-  const viewerOpen = !!openCreationData && (view === "chat" || view === "creations");
+  // A creation opened beside a chat does not cover the gallery; one opened from the gallery does.
+  const viewerOpen = !!openCreationData && (view === "chat" || (view === "creations" && !!openCreation?.gallery));
+  // From the gallery the viewer gets the whole page (Close returns to the gallery); from a chat it sits beside it.
+  const viewerFull = viewerOpen && view === "creations";
   const draft = activeChatId ? drafts[activeChatId] : undefined;
   const busy = !!runState || summarizing;
   const ownRun = !!runState && (runState.chatId ? runState.chatId === activeChatId : runState.scope === composerScope);
@@ -570,6 +574,9 @@ export default function App() {
   // ---------- generating answers ----------
   const buildSystemPrompt = (chat: Chat | null, project: Project | null) => {
     const parts = [settings.systemPrompt.trim()];
+    if (settings.displayName?.trim()) parts.push(`The user's name is ${settings.displayName.trim()}.`);
+    if (settings.responseStyle === "concise") parts.push("Keep answers short and to the point unless the user asks for more.");
+    if (settings.responseStyle === "detailed") parts.push("Give thorough answers with explanations and examples.");
     parts.push(
       `Today's date is ${new Date().toLocaleDateString(undefined, { weekday: "long", year: "numeric", month: "long", day: "numeric" })}.`,
     );
@@ -1249,8 +1256,9 @@ export default function App() {
       <div className="flex min-w-0 flex-1 flex-col">
       <WindowStrip nav={nav}>{view === "chat" ? chatHeader : null}</WindowStrip>
       <div className="relative flex min-h-0 flex-1">
-      {openCreationData && (view === "chat" || view === "creations") && (
+      {openCreationData && viewerOpen && (
         <CreationPanel
+          full={viewerFull}
           onResize={setChatWidth}
           creation={openCreationData}
           focusN={openCreation?.n ?? null}
@@ -1269,7 +1277,7 @@ export default function App() {
           }}
         />
       )}
-      <main data-testid="main-col" className={"flex min-w-0 flex-col " + (viewerOpen ? "shrink-0" : "flex-1")} style={viewerOpen ? { width: chatWidth } : undefined}>
+      <main data-testid="main-col" className={"min-w-0 flex-col " + (viewerFull ? "hidden " : "flex ") + (viewerOpen ? "shrink-0" : "flex-1")} style={viewerOpen && !viewerFull ? { width: chatWidth } : undefined}>
         {update.kind === "available" && !bannerDismissed && (
           <div className="flex h-11 shrink-0 animate-fade-in items-center gap-3 border-b border-line bg-acs pl-5 pr-2 text-[13px] text-tx" data-testid="update-banner">
             <Mascot state="celebrate" size={24} />
@@ -1325,14 +1333,16 @@ export default function App() {
             onInstallEmbed={() => installModel(kb.EMBED_RECOMMENDED)}
             focus={knowledgeFocus}
             onFocusHandled={() => setKnowledgeFocus(null)}
-            onAskCollection={(id) => {
+            onAskCollection={(id, prompt) => {
               setActiveChatId(null);
               setActiveProjectId(null);
               setPendingModel("");
               setPendingCollections([id]);
               setView("chat");
-              setTimeout(() => composerRef.current?.focus(), 0);
+              setTimeout(() => (prompt ? composerRef.current?.insert(prompt) : composerRef.current?.focus()), 0);
             }}
+            projects={projects}
+            onOpenProject={(pid) => { setActiveProjectId(pid); setActiveChatId(null); setView("project"); }}
             onOpenChat={(id) => {
               setView("chat");
               setActiveChatId(id);
@@ -1342,7 +1352,7 @@ export default function App() {
           <CreationsPage
             creations={creations}
             chatTitles={Object.fromEntries(chats.map((c) => [c.id, c.title]))}
-            onOpen={(c) => setOpenCreation({ id: c.id, n: null })}
+            onOpen={(c) => setOpenCreation({ id: c.id, n: null, gallery: true })}
             onPin={async (c) => {
               await cr.setPinned(c.id, !c.pinned);
               setCreations(await cr.listCreations());
@@ -1382,15 +1392,23 @@ export default function App() {
               setProjects(await db.listProjects());
             }}
             onEdit={() => setProjectDialog({ project: activeProject })}
+            creations={creations.filter((c) => c.chat_id && chats.some((ch) => ch.id === c.chat_id && ch.project_id === activeProject.id))}
+            onOpenCreation={(c) => { setView("creations"); setOpenCreation({ id: c.id, n: null, gallery: true }); }}
+            onUploadFiles={async (files) => {
+              // Files added to a project go into its own collection in Knowledge, linked to the project.
+              const name = `${activeProject.name} files`;
+              const linkedIds = projectLinks[activeProject.id] ?? [];
+              let col = collections.find((c) => c.name === name && linkedIds.includes(c.id));
+              if (!col) {
+                col = await kb.createCollection(name);
+                await kb.setProjectLink(activeProject.id, col.id, true);
+              }
+              await kb.addFiles(col.id, files, knowledgeCfg);
+            }}
           />
         ) : view === "notes" ? (
           <>
-            <header data-tauri-drag-region className="flex h-14 shrink-0 items-center gap-1.5 px-7">
-              <button onClick={() => setView("knowledge")} className="press -ml-2 rounded-pill px-2 py-1 text-[15px] font-semibold text-mu hover:bg-hover hover:text-tx">Knowledge</button>
-              <ChevronRight size={15} className="text-fa" />
-              <h1 className="flex-1 px-1 text-[15px] font-semibold">Notes</h1>
-              <PrivacyBadge privacy={privacyOf(currentModel, settings.ollamaUrl)} />
-            </header>
+            <PageHeader title="Notes" onBack={() => setView("knowledge")} backLabel="Back to Knowledge" />
             <NotesView
               notes={notes}
               onSave={async (n) => {
@@ -1709,7 +1727,7 @@ export default function App() {
           }}
           onOpenCreation={(c) => {
             if (view !== "chat" && view !== "creations") setView("creations");
-            setOpenCreation({ id: c.id, n: null });
+            setOpenCreation({ id: c.id, n: null, gallery: view !== "chat" });
           }}
         />
       )}

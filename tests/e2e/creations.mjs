@@ -78,6 +78,7 @@ const probe = await fr.evaluate(async (p) => {
 }, port);
 check("preview cannot use the network", probe.fetch === "blocked", JSON.stringify(probe));
 check("preview cannot reach the app or its storage", probe.parent === "blocked" && probe.storage === "blocked" && probe.tauri === "blocked", JSON.stringify(probe));
+check("viewer says the preview is isolated", await page.isVisible('[data-testid="sandbox-note"]'));
 check("no problem banner for a good page", (await page.locator('[data-testid="panel-problem"]').count()) === 0);
 
 // ---- update = new version; next turn the AI sees the existing creation
@@ -86,7 +87,7 @@ await ask("make the title bigger", 1);
 await page.waitForFunction(() => document.querySelector('[data-testid="version-label"]')?.textContent === "v2 of 2");
 check("same title becomes version 2 of the same creation", db.prepare("SELECT COUNT(*) n FROM creations").get().n === 1 && db.prepare("SELECT MAX(n) m FROM creation_versions").get().m === 2);
 check("the AI was shown the current creation", (await lastSystem()).includes("Creations that already exist") && (await lastSystem()).includes("Hello from script"));
-await page.click('button[aria-label="Older version"]');
+await page.click('button[aria-label="Previous version"]');
 check("older version can be viewed", (await page.locator('[data-testid="version-label"]').innerText()) === "v1 of 2");
 await page.click('[data-testid="tab-code"]');
 check("code tab shows that version", (await page.inputValue('[data-testid="code-editor"]')).includes("Hello from script"));
@@ -183,10 +184,19 @@ await page.locator('[data-testid="creation-tile"]', { hasText: "Hello page" }).c
 await page.waitForFunction(() => document.querySelector('[data-testid="panel-title"]')?.textContent === "Hello page");
 check("opening from the library shows the panel", true);
 await page.screenshot({ path: "/tmp/creations.png" });
-// large viewer layout: viewer takes most of the width, chat/library is a narrow column on the right
+// from the library the viewer takes the whole page; Close goes back to the gallery
+check("viewer fills the page when opened from the library", !(await page.isVisible('[data-testid="main-col"]')) && !(await page.isVisible('[data-testid="viewer-divider"]')));
+await page.click('[data-testid="panel-close"]');
+await page.waitForSelector('[data-testid="creation-tile"]');
+check("closing returns to the gallery", true);
+// from a chat: viewer takes most of the width, the chat is a narrow column on the right
+const helloChat = db.prepare("SELECT c.title FROM creations x JOIN chats c ON c.id = x.chat_id WHERE x.title='Hello page'").get().title;
+await page.locator('[data-testid="chat-history"]').getByText(helloChat, { exact: true }).first().click();
+await page.locator('[data-testid="creation-open"]').first().click();
+await page.waitForSelector('[data-testid="creation-panel"]');
 const wPanel = await page.locator('[data-testid="creation-panel"]').boundingBox();
 const wMain = await page.locator('[data-testid="main-col"]').boundingBox();
-check("viewer is large and the other column is narrow, on the right", wPanel.width > wMain.width * 1.5 && wMain.x > wPanel.x, JSON.stringify([wPanel.width, wMain.width]));
+check("viewer is large and the chat is narrow, on the right", wPanel.width > wMain.width * 1.5 && wMain.x > wPanel.x, JSON.stringify([wPanel.width, wMain.width]));
 const dv = await page.locator('[data-testid="viewer-divider"]').boundingBox();
 await page.mouse.move(dv.x + 4, dv.y + 200); await page.mouse.down(); await page.mouse.move(dv.x - 96, dv.y + 200, { steps: 4 }); await page.mouse.up();
 await page.waitForTimeout(200);

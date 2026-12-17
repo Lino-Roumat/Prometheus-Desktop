@@ -1,4 +1,5 @@
-import { Briefcase, MoreHorizontal, Plus } from "./icons";
+import { MoreHorizontal, Plus } from "./icons";
+import { ProjectsIcon } from "./comet";
 import type { Chat, Project } from "../lib/types";
 import { PageHeader, pageBody } from "./PageHeader";
 import { Button, EmptyState, IconBtn } from "./ui";
@@ -20,7 +21,7 @@ export function ProjectsPage({
 }) {
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <PageHeader title="Projects">
+      <PageHeader title="Projects" desc="Keep related chats together, with their own instructions, files and default model.">
         <Button variant="primary" icon={<Plus size={15} />} onClick={onNew}>
           New project
         </Button>
@@ -29,7 +30,7 @@ export function ProjectsPage({
         <div className={pageBody}>
           {projects.length === 0 ? (
             <EmptyState
-              icon={<Briefcase size={22} />}
+              icon={<ProjectsIcon size={22} />}
               title="No projects yet"
               action={
                 <Button variant="primary" icon={<Plus size={15} />} onClick={onNew}>
@@ -47,7 +48,7 @@ export function ProjectsPage({
                 return (
                   <LibraryCard
                     key={p.id}
-                    icon={p.icon ? <span className="leading-none">{p.icon}</span> : <Briefcase size={18} />}
+                    icon={p.icon ? <span className="leading-none">{p.icon}</span> : <ProjectsIcon size={18} />}
                     title={p.name}
                     meta={`${n} ${n === 1 ? "chat" : "chats"}`}
                     footer={

@@ -71,6 +71,19 @@ await page.click('[data-testid="tab-files"]');
 await page.click('button[aria-label="Remove Grammar books from project"]');
 await page.waitForSelector("text=No collections added yet");
 check("collection removed from project", (await page.locator('[data-testid="project-file"]').count()) === 0);
+// uploading straight into the project makes a "<project> files" collection and links it
+await page.setInputFiles('[data-testid="project-file-input"]', { name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("Ser and estar both mean to be.") });
+await page.waitForSelector('[data-testid="project-file"]:has-text("Spanish learning files")', { timeout: 10000 });
+check("uploading a file adds it to the project", (await page.locator('[data-testid="project-file"]').count()) === 1);
+// Knowledge shows which project can use that collection
+await side.getByText("Knowledge", { exact: true }).click();
+await page.click('[data-testid="collection-card"]:has-text("Spanish learning files")');
+check("Knowledge shows the project that uses the collection", (await page.locator('[data-testid="collection-projects"]').innerText()).includes("Spanish learning"));
+await page.click('[data-testid="collection-projects"] >> button:has-text("Spanish learning")');
+check("project chip opens the project", await page.isVisible('[data-testid="tab-files"]'));
+await page.click('[data-testid="tab-files"]');
+await page.click('button[aria-label="Remove Spanish learning files from project"]');
+await page.waitForSelector("text=No collections added yet");
 await page.click('button[aria-label="Show all chats"]').catch(() => {});
 await page.click("text=New chat");
 await page.fill("textarea", "preterite of hablar again");

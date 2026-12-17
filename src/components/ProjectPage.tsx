@@ -1,6 +1,8 @@
 import { modelLabel } from "../lib/providers";
-import { useEffect, useState } from "react";
-import { Check, ChevronRight, Library, MessageSquare, MoreHorizontal, Plus, Trash2 } from "./icons";
+import { useEffect, useRef, useState } from "react";
+import { Check, ChevronRight, Library, MessageSquare, MoreHorizontal, Plus, Sparkles, Trash2, Upload } from "./icons";
+import { ClipIcon, ProjectsIcon } from "./comet";
+import type { Creation } from "../lib/creations";
 import type { Chat, Collection, ModelInfo, Project } from "../lib/types";
 import { formatBytes } from "./KnowledgePage";
 import { PageHeader, pageBody } from "./PageHeader";
@@ -29,6 +31,9 @@ export function ProjectPage({
   onOpenCollection,
   onSave,
   onEdit,
+  creations = [],
+  onOpenCreation,
+  onUploadFiles,
 }: {
   project: Project;
   chats: Chat[];
@@ -42,8 +47,14 @@ export function ProjectPage({
   onOpenCollection: (collectionId: string) => void;
   onSave: (v: { instructions: string; model: string | null }) => void;
   onEdit: () => void;
+  /** creations made in this project's chats */
+  creations?: Creation[];
+  onOpenCreation?: (c: Creation) => void;
+  /** adds files straight to the project (into its own collection in Knowledge) */
+  onUploadFiles?: (files: File[]) => void;
 }) {
-  const [tab, setTab] = useState<"chats" | "files" | "instructions">("chats");
+  const [tab, setTab] = useState<"chats" | "files" | "instructions" | "creations">("chats");
+  const fileInput = useRef<HTMLInputElement>(null);
   const [instructions, setInstructions] = useState(project.instructions);
   const [model, setModel] = useState(project.model ?? "");
   const [picking, setPicking] = useState(false);
@@ -61,11 +72,24 @@ export function ProjectPage({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
+      <input
+        ref={fileInput}
+        type="file"
+        multiple
+        hidden
+        data-testid="project-file-input"
+        onChange={(e) => {
+          if (e.target.files?.length && onUploadFiles) onUploadFiles(Array.from(e.target.files));
+          e.target.value = "";
+          setTab("files");
+        }}
+      />
       <PageHeader
         title={project.name}
         onBack={onBack}
         backLabel="Back to Projects"
-        leading={project.icon ? <span className="flex h-7 w-7 shrink-0 items-center justify-center text-[18px] leading-none">{project.icon}</span> : null}
+        leading={<span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-ctl bg-hover text-[18px] leading-none text-mu">{project.icon ?? <ProjectsIcon size={19} />}</span>}
+        desc={project.instructions.trim() ? project.instructions.trim().split("\n")[0] : "Chats here follow this project's instructions and can use its files."}
       >
         <IconBtn label="Edit project" tip="bottom" onClick={onEdit}>
           <MoreHorizontal size={17} />
@@ -77,6 +101,16 @@ export function ProjectPage({
       <div className="min-h-0 flex-1 overflow-y-auto pb-10 pt-1">
         <div className={pageBody}>
         <div>
+          <div className="mb-6 flex items-center gap-2 rounded-[16px] border border-line2 bg-el p-2 pl-4 shadow-[0_2px_10px_-6px_rgb(0_0_0/0.12)]" data-testid="project-start">
+            <button onClick={onNewChat} className="min-w-0 flex-1 truncate py-2 text-left text-[15px] text-fa hover:text-mu">
+              Start a chat in {project.name}…
+            </button>
+            {onUploadFiles && (
+              <IconBtn label="Add files to this project" size="lg" onClick={() => fileInput.current?.click()}>
+                <ClipIcon size={19} />
+              </IconBtn>
+            )}
+          </div>
           <div className="mb-5">
             <Segmented
               value={tab}
@@ -86,6 +120,7 @@ export function ProjectPage({
                 { value: "chats", label: `Chats${mine.length ? ` · ${mine.length}` : ""}` },
                 { value: "files", label: `Files${files.length ? ` · ${files.length}` : ""}` },
                 { value: "instructions", label: "Instructions" },
+                { value: "creations", label: `Creations${creations.length ? ` · ${creations.length}` : ""}` },
               ]}
             />
           </div>
@@ -108,14 +143,20 @@ export function ProjectPage({
                   ))}
                 </div>
               ) : (
-                <div className={`${listBox} px-5 py-10 text-center text-[13px] text-mu`}>No chats in this project yet. Start one with the button above.</div>
+                <div className={`${listBox} flex flex-col items-center px-5 py-10 text-center text-[13px] text-mu`}>
+                  No chats in this project yet.
+                  <div className="mt-3 flex gap-2">
+                    <Button variant="primary" size="sm" icon={<Plus size={14} />} onClick={onNewChat}>Start a chat</Button>
+                    {onUploadFiles && <Button variant="secondary" size="sm" icon={<Upload size={14} />} onClick={() => fileInput.current?.click()}>Add files</Button>}
+                  </div>
+                </div>
               )}
             </div>
           )}
 
           {tab === "files" && (
             <div key="files" className="animate-fade-in">
-              <p className="mb-4 max-w-[40rem] text-[13px] leading-relaxed text-mu">Chats in this project can quote the collections below. Add documents to a collection in Knowledge and every project using it sees them.</p>
+              <p className="mb-4 max-w-[40rem] text-[13px] leading-relaxed text-mu">Shared context: chats in this project can quote these collections. Uploaded files go into the project's own collection in Knowledge; any collection added here is shared with every project that uses it.</p>
               {files.length > 0 ? (
                 <div className={listBox}>
                   {files.map((c, i) => (
@@ -136,7 +177,12 @@ export function ProjectPage({
               ) : (
                 <div className={`${listBox} px-5 py-10 text-center text-[13px] text-mu`}>No collections added yet.</div>
               )}
-              <div className="mt-4">
+              <div className="mt-4 flex flex-wrap gap-2">
+                {onUploadFiles && (
+                  <Button variant="primary" icon={<Upload size={15} />} onClick={() => fileInput.current?.click()} data-testid="upload-files">
+                    Upload files
+                  </Button>
+                )}
                 <Popover
                   open={picking}
                   onOpenChange={setPicking}
@@ -162,6 +208,27 @@ export function ProjectPage({
                   {available.length === 0 && <div className="px-2.5 pb-2 pt-1 text-[13px] leading-relaxed text-mu">{collections.length ? "All collections are already added." : "No collections yet. Create one in Knowledge first."}</div>}
                 </Popover>
               </div>
+            </div>
+          )}
+
+          {tab === "creations" && (
+            <div key="creations" className="animate-fade-in">
+              {creations.length > 0 ? (
+                <div className={listBox}>
+                  {creations.map((c, i) => (
+                    <button key={c.id} data-testid="project-creation" onClick={() => onOpenCreation?.(c)} className={`${rowBase} hover:bg-hover ${i ? "border-t border-line" : ""}`}>
+                      <IconTile size="sm" tone="neutral"><Sparkles size={15} /></IconTile>
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-[14px] font-semibold leading-5 text-tx">{c.title}</span>
+                        <span className="block text-[12.5px] capitalize leading-5 text-mu">{c.type} · v{c.version} · {when(c.updated_at)}</span>
+                      </span>
+                      <ChevronRight size={16} className="shrink-0 text-fa transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-mu" />
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                <div className={`${listBox} px-5 py-10 text-center text-[13px] text-mu`}>Websites, documents and apps made in this project's chats will show up here.</div>
+              )}
             </div>
           )}
 
