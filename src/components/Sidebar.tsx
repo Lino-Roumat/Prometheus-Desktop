@@ -34,7 +34,7 @@ type MenuTarget = { kind: "chat"; chat: Chat } | { kind: "folder"; folder: Folde
 
 const rowCls = (active: boolean) =>
   `group relative flex h-8 cursor-pointer select-none items-center gap-2 rounded-ctl pl-2.5 pr-1 text-[13.5px] transition-colors duration-100 ${
-    active ? "bg-active font-medium text-tx" : "text-tx/85 hover:bg-hover hover:text-tx"
+    active ? "bg-active font-medium text-ac" : "text-tx/85 hover:bg-hover hover:text-tx"
   }`;
 
 const inputRowCls = "h-8 w-full rounded-item border border-ac bg-el px-3 text-[13.5px] outline-none shadow-ring";
@@ -60,10 +60,10 @@ function NavItem({
       aria-current={active ? "page" : undefined}
       data-testid={testId}
       className={`group flex h-9 w-full items-center gap-3 rounded-ctl px-2.5 text-[14px] transition-colors duration-150 ${
-        active ? "bg-active font-semibold text-tx" : "text-tx hover:bg-hover"
+        active ? "bg-active font-semibold text-ac" : "text-tx hover:bg-hover"
       }`}
     >
-      <span className={`flex h-5 w-5 items-center justify-center ${active ? "text-tx" : "text-mu group-hover:text-tx"}`}>{icon}</span>
+      <span className={`flex h-5 w-5 items-center justify-center ${active ? "text-ac" : "text-mu group-hover:text-tx"}`}>{icon}</span>
       <span className="flex-1 truncate text-left">{label}</span>
       {trailing}
     </button>
@@ -332,7 +332,7 @@ export function Sidebar(props: {
       </div>
 
       <nav className="space-y-0.5 px-3 pt-1" aria-label="Main">
-        <NavItem icon={<SquarePen size={18} />} label={activeProject ? `New chat in ${activeProject.name}` : "New chat"} onClick={props.onNewChat} testId="nav-new-chat" />
+        <NavItem active={props.view === "chat" && !props.activeChatId} icon={<SquarePen size={18} />} label={activeProject ? `New chat in ${activeProject.name}` : "New chat"} onClick={props.onNewChat} testId="nav-new-chat" />
         <NavItem icon={<Search size={18} />} label="Search" onClick={props.onOpenSearch} trailing={<kbd>Ctrl K</kbd>} />
         <NavItem icon={<ProjectsIcon size={18} />} label="Projects" active={projectsActive} onClick={props.onOpenProjects} />
         <NavItem icon={<Library size={18} />} label="Knowledge" active={knowledgeActive} onClick={props.onOpenKnowledge} />

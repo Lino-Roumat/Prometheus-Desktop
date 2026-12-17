@@ -56,7 +56,7 @@ export const Composer = forwardRef<
     /** collections the open project brings along (cannot be removed here) */
     projectKnowledgeIds?: string[];
     onToggleCollection: (id: string) => void;
-    /** Home: the composer sits in the middle of the page and is taller */
+    /** Home: allow extra room for the first message */
     home?: boolean;
   }
 >(function Composer(
@@ -151,7 +151,7 @@ export const Composer = forwardRef<
   };
 
   return (
-    <div className={`mx-auto w-full shrink-0 px-6 ${home ? "pb-3 pt-0" : "pb-4 pt-1"}`} style={{ maxWidth: "calc(var(--chat-w, 50rem) + 3rem)" }} data-testid="composer" data-home={home}>
+    <div className={`mx-auto w-full shrink-0 px-6 ${home ? "pb-4 pt-0" : "pb-4 pt-1"}`} style={{ maxWidth: "calc(var(--chat-w, 50rem) + 3rem)" }} data-testid="composer" data-home={home}>
       <div
         className={`relative rounded-[16px] border bg-el transition-[border-color,box-shadow] duration-150 focus-within:border-[color-mix(in_srgb,var(--pm-mu)_45%,var(--pm-line2))] ${home ? "shadow-[0_8px_28px_-14px_rgb(0_0_0/0.18)]" : "shadow-[0_2px_10px_-6px_rgb(0_0_0/0.12)]"} ${
           dragging ? "border-ac shadow-[0_0_0_4px_var(--pm-ring-soft)]" : "border-line2"

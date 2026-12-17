@@ -84,7 +84,7 @@ await page.click(menu);
 check("menu groups the model under llama.cpp, On this PC", (await page.locator('[data-testid^="model-group-"]').first().innerText()).includes("LLAMA.CPP") || (await page.locator('[data-testid^="model-group-"]').first().innerText()).toLowerCase().includes("llama.cpp"));
 check("menu has no red offline box", (await page.locator('[data-testid="model-offline"]').count()) === 0);
 await page.locator('[role="option"]').first().click();
-check("privacy stays Private for llama.cpp", (await page.locator('[data-testid="privacy-badge"]').innerText()).includes("Private"));
+check("Local chats omit the Private badge", !(await page.isVisible('[data-testid="privacy-badge"]')));
 check("footer names llama.cpp", (await page.locator('[data-testid="privacy-note"]').innerText()).includes("with llama.cpp"));
 await page.fill("textarea", "hello engine");
 await page.keyboard.press("Enter");

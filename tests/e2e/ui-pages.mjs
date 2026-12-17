@@ -1,4 +1,4 @@
-// The Clay sidebar and pages: Knowledge, Projects, Settings, Ctrl+K search, and the Line/Pixel icon style.
+// Workspace pages, search and companion appearance controls.
 import { createRequire } from "node:module";
 import { execSync } from "node:child_process";
 import { startBackend, initScript } from "./mock-backend.mjs";
@@ -61,14 +61,19 @@ for (const n of ["General", "Appearance", "Personalization", "Memory", "Models",
 }
 await page.locator("nav").getByText("Appearance", { exact: true }).click();
 check("Comet hides the pixel icon option", !(await page.isVisible("button:has-text('Chunky pixel art')")));
-await page.click('[data-testid="more-looks"]');
-await page.getByRole("button", { name: /^Clay/ }).first().click();
-await page.click("button:has-text('Chunky pixel art')");
-check("icon style pixel applies", (await page.evaluate(() => document.documentElement.dataset.icons)) === "pixel");
-await page.screenshot({ path: "/tmp/ui-settings-pixel.png" });
-check("sidebar icons are pixel", await side.locator(".pm-icon-pixel").first().evaluate((el) => getComputedStyle(el).display) === "block");
-await page.click("button:has-text('Clean thin lines')");
-check("icon style line applies", (await page.evaluate(() => document.documentElement.dataset.icons)) === "line");
+await page.click('[data-testid="companion-mono"]');
+await page.waitForFunction(() => document.documentElement.dataset.companion === "mono");
+const seed = () => document.documentElement.style.getPropertyValue("--pm-seed");
+check("Luna uses grey", await page.evaluate(seed) === "#555555");
+await page.getByLabel("Accent colour", { exact: true }).fill("#126699");
+await page.waitForFunction(() => document.documentElement.style.getPropertyValue("--pm-seed") === "#126699");
+await page.click('[data-testid="companion-bloom"]');
+await page.waitForFunction(() => document.documentElement.dataset.companion === "bloom");
+check("Changing theme restores its accent", await page.evaluate(seed) === "#4d795f");
+await page.getByLabel("Show landscape").click();
+await page.click('[data-testid="nav-new-chat"]');
+await page.waitForSelector('[data-testid="home-hero"]');
+check("Landscape can be disabled", !(await page.isVisible(".home-sky")));
 check("no React errors", errors.length === 0, JSON.stringify(errors.slice(0, 2)));
 await browser.close(); server.close();
 console.log(failures ? `${failures} FAILED` : "ALL PASSED");

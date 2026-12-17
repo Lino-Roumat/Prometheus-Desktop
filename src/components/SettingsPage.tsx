@@ -1,18 +1,17 @@
-import { Brain, Check, ChevronDown, Cpu, Database, Download, FileText, Globe, Info, Library, Palette, RefreshCw, Settings2, ShieldCheck, Sparkles, UserRound, Volume2, Wrench } from "./icons";
+import { Brain, Cpu, Database, Download, FileText, Globe, Info, Library, Palette, RefreshCw, Settings2, ShieldCheck, Sparkles, UserRound, Volume2, Wrench } from "./icons";
 import { useState } from "react";
 import { Badge, Button, Segmented, Spinner, Switch } from "./ui";
 import { preview } from "../lib/sound";
 import type { ModelInfo, Settings } from "../lib/types";
-import { COMPANIONS } from "../lib/companions";
+import { COMPANIONS, companionOf } from "../lib/companions";
 import { Companion } from "./comet";
-import { ACCENTS, APP_ICONS, FONTS, THEMES, resolveTheme, systemIsDark } from "../lib/appearance";
+import { FONTS, systemIsDark } from "../lib/appearance";
 import type { UpdateState } from "../lib/updater";
 import type { LlamaEngine } from "../lib/useLlamaEngine";
 import { PrivacyBadge } from "./PrivacyBadge";
 import { ModelsSettings, type ModelsIntent } from "./ModelsSettings";
 import { Heading, Label, Row, Soon } from "./settingsParts";
 import { privacyOf } from "../lib/providers";
-import { Search as SearchIcon, Folder as FolderIcon, Plus as PlusIcon, Trash2 as TrashIcon, Pencil as PencilIcon } from "./icons";
 
 export type SettingsSection = "general" | "appearance" | "personalization" | "memory" | "models" | "tools" | "privacy" | "data" | "about";
 
@@ -29,8 +28,6 @@ const SECTIONS: { id: SettingsSection; label: string; icon: React.ReactNode }[] 
   { id: "about", label: "About", icon: <Info size={17} /> },
 ];
 
-const chip = (on: boolean) =>
-  `press inline-flex h-8 items-center rounded-pill border px-4 text-[13px] font-semibold transition-colors ${on ? "border-ac bg-acs text-ac" : "border-line2 bg-el text-tx hover:bg-hover"}`;
 const card = (on: boolean) =>
   `lift overflow-hidden rounded-card border bg-el text-left ${on ? "border-ac shadow-ring" : "border-line hover:border-line2"}`;
 
@@ -77,8 +74,6 @@ export function SettingsPage({
   onRecheck: () => void;
 }) {
   const s = settings;
-  const [moreLooks, setMoreLooks] = useState(s.themeId !== "comet");
-  const dark = document.documentElement.classList.contains("dark");
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -180,14 +175,14 @@ export function SettingsPage({
                     );
                   })}
                 </div>
-                <Label>Companion</Label>
-                <div className="grid grid-cols-5 gap-2.5" role="group" aria-label="Companion">
+                <Label>Companion theme</Label>
+                <div className="grid grid-cols-[repeat(auto-fit,minmax(86px,1fr))] gap-2.5" role="group" aria-label="Companion">
                   {COMPANIONS.map((c) => {
                     const on = (s.companion ?? "violet") === c.id;
                     return (
                       <button
                         key={c.id}
-                        onClick={() => onChange({ companion: c.id })}
+                        onClick={() => onChange({ companion: c.id, customAccent: "" })}
                         aria-pressed={on}
                         title={c.cue}
                         data-testid={`companion-${c.id}`}
@@ -199,7 +194,19 @@ export function SettingsPage({
                     );
                   })}
                 </div>
-                <p className="mt-2 text-[12.5px] text-mu">Your companion greets you on Home and sits beside answers. In the Comet theme, its colour is the accent.</p>
+                <p className="mt-2 text-[12.5px] text-mu">Choosing a companion also sets its accent colour.</p>
+                <Row title="Accent colour" desc="Used for selections, icons and focus. Text adjusts for contrast.">
+                  <input aria-label="Accent colour" type="color" className="h-8 w-12 cursor-pointer rounded-ctl bg-el" value={s.customAccent || companionOf(s.companion).seed} onChange={(e) => onChange({ customAccent: e.target.value })} />
+                  <Button size="sm" variant="secondary" disabled={!s.customAccent} onClick={() => onChange({ customAccent: "" })}>Reset</Button>
+                </Row>
+                <Label>New chat background</Label>
+                <Row title="Show landscape" desc="Display the night sky and mountains on the welcome screen.">
+                  <Switch label="Show landscape" on={s.homeBackground !== false} onChange={(v) => onChange({ homeBackground: v })} />
+                </Row>
+                <Row title="Opacity">
+                  <input type="range" min={0} max={100} disabled={s.homeBackground === false} value={s.backgroundOpacity ?? 35} onChange={(e) => onChange({ backgroundOpacity: Number(e.target.value) })} className="w-44" aria-label="Background opacity" />
+                  <span className="w-11 text-right text-[13px] tabular-nums">{s.backgroundOpacity ?? 35}%</span>
+                </Row>
 
                 <Label>Motion</Label>
                 <Row title="Animations" desc="Gentle movement in menus, messages and your companion. Windows' reduce-motion setting also turns it off.">
@@ -227,94 +234,6 @@ export function SettingsPage({
                   />
                 </Row>
 
-                <button
-                  type="button"
-                  onClick={() => setMoreLooks((v) => !v)}
-                  aria-expanded={moreLooks}
-                  data-testid="more-looks"
-                  className="press mt-8 flex h-10 w-full items-center gap-2 rounded-ctl border border-line px-3.5 text-left text-[13.5px] font-semibold text-tx hover:bg-hover"
-                >
-                  <span className="flex-1">More looks</span>
-                  <span className="text-[12.5px] font-normal text-mu">Older themes, accents, fonts and app icon</span>
-                  <ChevronDown size={16} className={`text-mu transition-transform duration-200 ${moreLooks ? "rotate-180" : ""}`} />
-                </button>
-                {moreLooks && (<div className="animate-fade-in">
-                <Label>Theme</Label>
-                <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-3">
-                  {THEMES.map((f) => {
-                    const th = resolveTheme(f.id, s.colorMode);
-                    const on = s.themeId === f.id;
-                    return (
-                      <button key={f.id} onClick={() => onChange({ themeId: f.id })} aria-pressed={on} className={card(on)}>
-                        <div className="relative flex h-16 items-end gap-1.5 border-b border-line p-3" style={{ background: th.colors.bg }}>
-                          <span className="h-6 w-6" style={{ background: th.colors["bg-sidebar"], borderRadius: th.shape["radius-sm"], border: `1px solid ${th.colors.border}` }} />
-                          <span className="h-6 w-10" style={{ background: th.colors["user-bubble"], borderRadius: th.shape["radius-sm"] }} />
-                          <span className="h-6 w-6" style={{ background: th.colors.accent, borderRadius: th.shape["radius-sm"] }} />
-                          {on && (
-                            <span className="absolute right-2.5 top-2.5 flex h-5 w-5 animate-pop-in items-center justify-center rounded-pill bg-ac text-act">
-                              <Check size={12} strokeWidth={3} />
-                            </span>
-                          )}
-                        </div>
-                        <div className="px-3.5 py-2.5">
-                          <div className="text-[13.5px] font-semibold text-tx">{f.name}</div>
-                          <div className="mt-0.5 line-clamp-2 min-h-[2.1rem] text-[11.5px] leading-snug text-mu">{f.description}</div>
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-
-                {s.themeId !== "comet" && (<>
-                <Label>Icon style</Label>
-                <div className="grid grid-cols-2 gap-3">
-                  {([
-                    ["line", "Line", "Clean thin lines"],
-                    ["pixel", "Pixel", "Chunky pixel art"],
-                  ] as const).map(([v, label, hint]) => (
-                    <button key={v} onClick={() => onChange({ iconStyle: v })} aria-pressed={s.iconStyle === v} className={`${card(s.iconStyle === v)} flex h-16 items-center gap-4 px-4`}>
-                      <span data-icons-preview={v} className="flex items-center text-ac">
-                        <PreviewIcons pixel={v === "pixel"} />
-                      </span>
-                      <span className="min-w-0">
-                        <span className="block text-[13.5px] font-semibold text-tx">{label}</span>
-                        <span className="block text-[12px] text-mu">{hint}</span>
-                      </span>
-                    </button>
-                  ))}
-                </div>
-                <p className="mt-2 text-[12.5px] text-mu">Used for the sidebar, buttons and menus everywhere in the app.</p>
-                </>)}
-
-                <Label>Accent colour</Label>
-                <div className="flex flex-wrap items-center gap-3">
-                  <button onClick={() => onChange({ accent: "theme" })} className={chip(s.accent === "theme")}>
-                    Theme's own
-                  </button>
-                  {(Object.keys(ACCENTS) as (keyof typeof ACCENTS)[]).map((a) => {
-                    const on = s.accent === a;
-                    const col = ACCENTS[a][dark ? "dark" : "light"];
-                    return (
-                      <button
-                        key={a}
-                        title={ACCENTS[a].label}
-                        aria-label={`${ACCENTS[a].label} accent`}
-                        aria-pressed={on}
-                        onClick={() => onChange({ accent: a })}
-                        className="group/sw press flex flex-col items-center gap-1.5"
-                      >
-                        <span
-                          className={`flex h-8 w-8 items-center justify-center rounded-pill transition-transform duration-200 group-hover/sw:scale-110 ${on ? "shadow-[0_0_0_2px_var(--pm-bg),0_0_0_4px_var(--pm-tx)]" : ""}`}
-                          style={{ background: col }}
-                        >
-                          {on && <Check size={14} strokeWidth={3} className="text-white" />}
-                        </span>
-                        <span className={`text-[11px] ${on ? "font-semibold text-tx" : "text-mu"}`}>{ACCENTS[a].label}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-
                 <Label>Fonts</Label>
                 <p className="-mt-1 mb-3 text-[12.5px] text-mu">The pixel fonts work in any theme. Pick one for normal text, headings and code.</p>
                 {([
@@ -337,20 +256,6 @@ export function SettingsPage({
                   </div>
                 ))}
 
-                <Label>App icon</Label>
-                <div className="grid grid-cols-4 gap-3">
-                  {APP_ICONS.map((ic) => (
-                    <button key={ic.id} onClick={() => onChange({ appIcon: ic.id })} aria-pressed={s.appIcon === ic.id} className={`${card(s.appIcon === ic.id)} flex flex-col items-center px-2 pb-2.5 pt-3`}>
-                      <span className={`flex h-14 w-14 items-center justify-center rounded-ctl ${ic.dark ? "bg-code" : ""}`}>
-                        <img src={`/app-icons/${ic.id}.png`} alt="" className="h-12 w-12 [image-rendering:pixelated]" draggable={false} />
-                      </span>
-                      <span className="mt-1.5 text-center text-[11.5px] leading-tight text-mu">{ic.label}</span>
-                    </button>
-                  ))}
-                </div>
-                <p className="mt-2 text-[12.5px] text-mu">Changes the icon on the window and taskbar, and your Desktop and Start menu shortcuts.</p>
-
-                </div>)}
               </>
             )}
 
@@ -509,20 +414,6 @@ export function SettingsPage({
         </div>
       </div>
     </div>
-  );
-}
-
-/** A few of the app's icons drawn in one style, so you can see what Line and Pixel look like before choosing. */
-function PreviewIcons({ pixel }: { pixel: boolean }) {
-  // The real icons switch with the page setting, so these use a scoped override via a wrapper attribute.
-  return (
-    <span className="preview-icons flex items-center gap-1.5" data-icons={pixel ? "pixel" : "line"}>
-      <SearchIcon size={16} />
-      <FolderIcon size={16} />
-      <PlusIcon size={16} />
-      <PencilIcon size={16} />
-      <TrashIcon size={16} />
-    </span>
   );
 }
 

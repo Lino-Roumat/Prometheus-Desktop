@@ -103,7 +103,10 @@ export interface Settings {
   displayName: string;
   responseStyle: "balanced" | "concise" | "detailed";
   /** Comet companion shown on Home, beside answers and in Appearance; its colour is the Comet accent */
-  companion: "violet" | "ember" | "volt" | "frost" | "bloom";
+  companion: "violet" | "ember" | "volt" | "frost" | "bloom" | "mono";
+  customAccent?: string;
+  homeBackground?: boolean;
+  backgroundOpacity?: number;
   /** connected model providers (their API keys are NOT here; they live in the Windows credential store) */
   providers: Provider[];
   /** llama.cpp: starting llama-server from Prometheus (the address itself is the "llamacpp" provider) */
@@ -135,6 +138,9 @@ export const DEFAULT_SETTINGS: Settings = {
   sounds: true,
   animations: true,
   companion: "violet",
+  customAccent: "",
+  homeBackground: true,
+  backgroundOpacity: 35,
   displayName: "",
   responseStyle: "balanced",
   providers: [],

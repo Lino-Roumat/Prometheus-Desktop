@@ -367,3 +367,12 @@ html[data-theme="comet"] .prose :where(h1, h2, h3, h4) { font-weight: 700; lette
 .msg-tools { opacity: 0; transition: opacity 150ms var(--ease-clay); }
 .group\/msg:hover .msg-tools, .group\/msg:focus-within .msg-tools, .msg-tools:hover, .msg-tools[data-open="true"] { opacity: 1; }
 @media (hover: none) { .msg-tools { opacity: 1; } }
+
+.home-sky {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: var(--pm-ac);
+  mask: url("./assets/comet/horizon.svg") center / 100% 100% no-repeat;
+}

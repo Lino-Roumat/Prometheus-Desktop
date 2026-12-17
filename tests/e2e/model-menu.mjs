@@ -106,7 +106,7 @@ check("typing llama finds the Llama models", (await page.locator('[role="option"
 await page.keyboard.press("Enter");
 await page.waitForTimeout(150);
 check("trigger shows the Llama model", (await page.locator(menu).innerText()).includes("Llama-3.1-8B-Instruct-Q4_K_M"));
-check("privacy says Private for a server on this PC", (await page.locator('[data-testid="privacy-badge"]').innerText()).includes("Private"));
+check("Local chats omit the Private badge", !(await page.isVisible('[data-testid="privacy-badge"]')));
 await page.fill("textarea", "hello llama");
 await page.keyboard.press("Enter");
 await page.waitForSelector("text=Cloud answer to: hello llama");

@@ -25,7 +25,7 @@ const side = page.locator("aside, nav").first();
 
 // local model first: private
 check("local model shows the private footer", (await page.locator('[data-testid="privacy-note"]').innerText()).includes("Nothing leaves your device"));
-check("privacy badge says Private", (await page.locator('[data-testid="privacy-badge"]').innerText()).includes("Private"));
+check("Local chats omit the Private badge", !(await page.isVisible('[data-testid="privacy-badge"]')));
 
 // open Settings > Models
 await page.getByText("Settings", { exact: true }).first().click();

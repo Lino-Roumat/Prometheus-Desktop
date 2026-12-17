@@ -1,7 +1,6 @@
 import Database from "@tauri-apps/plugin-sql";
 import type { Chat, Folder, Message, Note, Project, SavedPrompt, Settings } from "./types";
 import { DEFAULT_SETTINGS } from "./types";
-import { familyId } from "./appearance";
 
 let dbPromise: Promise<Database> | null = null;
 export function db() {
@@ -63,10 +62,11 @@ export async function loadSettings(): Promise<Settings> {
   }
   // v0.5.13: llama.cpp launch settings, filled in with defaults for anything not saved yet
   s.llamacpp = { ...DEFAULT_SETTINGS.llamacpp, ...((s.llamacpp as object) ?? {}) };
-  s.themeId = old_system(String(s.themeId)) ? "comet" : familyId(String(s.themeId));
+  s.themeId = "comet";
+  s.accent = "theme";
+  s.appIcon = "orbit-charcoal";
   return s as unknown as Settings;
 }
-const old_system = (id: string) => id === "system";
 
 export async function saveSettingsPatch(patch: Partial<Settings>) {
   await saveSettings(patch as Settings);

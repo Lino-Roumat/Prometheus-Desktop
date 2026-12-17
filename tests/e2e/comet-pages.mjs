@@ -77,7 +77,7 @@ for (const mode of ["light", "dark"]) {
     await page.waitForTimeout(200);
     const T = `${M}[${tag}]`;
     const open = async (label) => {
-      if (tag === "narrow") { await page.click('[data-testid="sidebar-rail"] button[aria-label="' + label + '"]'); await page.waitForTimeout(250); }
+      if (tag === "narrow") { await page.click('[data-testid="sidebar-expand"]'); await page.locator('[data-testid="sidebar-overlay"]').getByText(label, { exact: true }).first().click(); await page.waitForTimeout(250); }
       else await go(label);
     };
 
@@ -141,7 +141,7 @@ for (const mode of ["light", "dark"]) {
     check(`${T} nine settings sections in order`, sections.join(",") === "General,Appearance,Personalization,Memory,Models,Tools & Connectors,Privacy & Security,Data & Storage,About", sections.join(","));
     await page.locator('nav[aria-label="Settings sections"]').getByText("Appearance", { exact: true }).click();
     check(`${T} light, dark and system previews`, await page.isVisible('[data-testid="mode-light"]') && await page.isVisible('[data-testid="mode-dark"]') && await page.isVisible('[data-testid="mode-system"]'));
-    check(`${T} five companions`, (await page.locator('[data-testid^="companion-"]').count()) === 5);
+    check(`${T} six companions`, (await page.locator('[data-testid^="companion-"]').count()) === 6);
     check(`${T} settings page fits`, await noOverflow());
     await shot(page, `${mode}-${tag}-09-settings-appearance`);
     await page.locator('nav[aria-label="Settings sections"]').getByText("Personalization", { exact: true }).click();

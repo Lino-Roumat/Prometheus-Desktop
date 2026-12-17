@@ -6,6 +6,7 @@ import violetSvg from "../assets/comet/violet.svg?raw";
 import emberSvg from "../assets/comet/ember.svg?raw";
 import voltSvg from "../assets/comet/volt.svg?raw";
 import frostSvg from "../assets/comet/frost.svg?raw";
+import monoSvg from "../assets/comet/mono.svg?raw";
 import bloomSvg from "../assets/comet/bloom.svg?raw";
 import projectsSvg from "../assets/comet/projects.svg?raw";
 import sendSvg from "../assets/comet/send.svg?raw";
@@ -14,7 +15,7 @@ import collapseSvg from "../assets/comet/collapse.svg?raw";
 import expandSvg from "../assets/comet/expand.svg?raw";
 import { companionOf, type CompanionId } from "../lib/companions";
 
-const RAW: Record<CompanionId, string> = { violet: violetSvg, ember: emberSvg, volt: voltSvg, frost: frostSvg, bloom: bloomSvg };
+const RAW: Record<CompanionId, string> = { violet: violetSvg, ember: emberSvg, volt: voltSvg, frost: frostSvg, bloom: bloomSvg, mono: monoSvg };
 
 /** Strips the outer <svg> so we can draw the inner shapes with our own sizing and accessibility attributes. */
 const inner = (svg: string) => svg.replace(/^[\s\S]*?<svg[^>]*>/, "").replace(/<\/svg>\s*$/, "");
@@ -26,7 +27,7 @@ export const useCompanion = () => useContext(CompanionContext);
 
 export type CompanionMotion = "none" | "float" | "bob" | "shake";
 
-/** One of the five companions. Gradient ids are made unique so many can be on screen at once. */
+/** One of the six companions. Gradient ids are made unique so many can be on screen at once. */
 export function Companion({
   id,
   size = 148,
@@ -44,7 +45,7 @@ export function Companion({
   const chosen = useCompanion();
   const c = companionOf(id ?? chosen);
   const uid = useId().replace(/[^a-zA-Z0-9]/g, "");
-  const body = useMemo(() => inner(RAW[c.id]).replace(/fill(Violet|Ember|Volt|Frost|Bloom)/g, (m) => `${m}-${uid}`), [c.id, uid]);
+  const body = useMemo(() => inner(RAW[c.id]).replace(/fill(Violet|Ember|Volt|Frost|Bloom|Mono)/g, (m) => `${m}-${uid}`), [c.id, uid]);
   return (
     <svg
       viewBox="0 0 150 100"

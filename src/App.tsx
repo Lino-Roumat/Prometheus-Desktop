@@ -7,6 +7,7 @@ import { Sidebar } from "./components/Sidebar";
 import { AssistantMessage, UserMessage, useSpeech } from "./components/MessageView";
 import { Composer, type ComposerDraft, type ComposerHandle } from "./components/Composer";
 import { ModelDropdown } from "./components/ModelDropdown";
+import { PrivacyBadge } from "./components/PrivacyBadge";
 import { WindowStrip } from "./components/TopBar";
 import { Modal } from "./components/Modal";
 import { PageHeader } from "./components/PageHeader";
@@ -30,7 +31,6 @@ import { canStart } from "./lib/llamacpp";
 import type { EngineId } from "./components/EnginesSection";
 import type { EngineNote } from "./components/ModelDropdown";
 import { ContextGauge } from "./components/ContextGauge";
-import { PrivacyBadge } from "./components/PrivacyBadge";
 import { CreationPanel } from "./components/CreationPanel";
 import { CreationsPage } from "./components/CreationsPage";
 import * as cr from "./lib/creations";
@@ -129,7 +129,7 @@ function useDelayedUnmount(show: boolean, ms: number) {
 
 /** Below this window width the sidebar becomes the 64 px rail, so the reading column is never squeezed. */
 const NARROW_AT = 1000;
-const RAIL_W = 64;
+const RAIL_W = 0;
 
 function useWindowSize() {
   const [size, setSize] = useState(() => ({ w: window.innerWidth, h: window.innerHeight }));
@@ -368,7 +368,7 @@ export default function App() {
     const mq = window.matchMedia("(prefers-color-scheme: dark)");
     mq.addEventListener("change", apply);
     return () => mq.removeEventListener("change", apply);
-  }, [settings.themeId, settings.colorMode, settings.accent, settings.font, settings.headingFont, settings.codeFont, settings.zoom, settings.chatWidth, settings.iconStyle, settings.animations, settings.companion]);
+  }, [settings.themeId, settings.colorMode, settings.accent, settings.font, settings.headingFont, settings.codeFont, settings.zoom, settings.chatWidth, settings.iconStyle, settings.animations, settings.companion, settings.customAccent]);
 
   // Window + taskbar icon, and the Desktop / Start menu / pinned shortcuts. Waits until the saved
   // choice is loaded, so the default icon can never overwrite it on start-up.
@@ -389,7 +389,7 @@ export default function App() {
         const png = new Uint8Array(await blob.arrayBuffer());
         if (stale) return;
         await getCurrentWindow().setIcon(png);
-        await invoke("apply_shortcut_icon", { png: Array.from(png), size: 256, name: settings.appIcon });
+        await invoke("apply_shortcut_icon", { png: Array.from(png), size: 256, name: settings.appIcon + "-v2" });
       } catch {
         /* the icon is a nicety; ignore failures */
       }
@@ -1220,12 +1220,12 @@ export default function App() {
     <div className="flex h-full">
       <div
         style={{ width: pinned ? width : RAIL_W, transition: dragWidth != null ? "none" : "width 200ms cubic-bezier(0.3, 0.7, 0.2, 1)" }}
-        className={`relative z-20 shrink-0 border-r border-line bg-side ${pinned || dragWidth != null ? "overflow-hidden" : "overflow-visible"}`}
+        className={`relative z-20 shrink-0 ${pinned ? "border-r border-line" : ""} bg-side ${pinned || dragWidth != null ? "overflow-hidden" : "overflow-visible"}`}
         data-testid="sidebar-pane"
         data-state={pinned ? "expanded" : "collapsed"}
       >
         <div style={{ width: pinned ? width : RAIL_W }} className="relative flex h-full flex-col">
-          {sidebarEl(!pinned)}
+          {pinned && sidebarEl(false)}
           {pinned && (
             <div
               onMouseDown={startResize}
@@ -1254,7 +1254,7 @@ export default function App() {
       )}
 
       <div className="flex min-w-0 flex-1 flex-col">
-      <WindowStrip nav={nav}>{view === "chat" ? chatHeader : null}</WindowStrip>
+      <WindowStrip nav={nav} onExpand={pinned ? undefined : toggleSidebar}>{view === "chat" ? chatHeader : null}</WindowStrip>
       <div className="relative flex min-h-0 flex-1">
       {openCreationData && viewerOpen && (
         <CreationPanel
@@ -1302,7 +1302,7 @@ export default function App() {
           </div>
         )}
 
-        <div key={view === "project" ? `project-${activeProjectId}` : view === "chat" ? "chat" : `${view}-${navNonce}`} className="flex min-h-0 flex-1 flex-col">
+        <div key={view === "project" ? `project-${activeProjectId}` : view === "chat" ? "chat" : `${view}-${navNonce}`} className="relative isolate flex min-h-0 flex-1 flex-col">
         {view === "settings" ? (
           <SettingsPage
             section={settingsSection}
@@ -1432,6 +1432,7 @@ export default function App() {
           </>
         ) : (
           <>
+            {isHome && settings.homeBackground !== false && <div aria-hidden="true" className="home-sky" style={{ opacity: (settings.backgroundOpacity ?? 35) / 100 }} />}
             {!isHome && (
             <div
               ref={scrollRef}
@@ -1562,7 +1563,7 @@ export default function App() {
             </div>
             )}
             {isHome && (
-              <div className="flex min-h-0 flex-[1.15] flex-col items-center justify-end px-6 pb-7 pt-6 text-center" data-testid="home-hero">
+              <div className="flex min-h-0 flex-1 flex-col items-center justify-center overflow-y-auto px-6 py-3 text-center" data-testid="home-hero">
                 <button
                   type="button"
                   aria-label={`Say hi to ${companionOf(settings.companion).name}`}
@@ -1581,6 +1582,56 @@ export default function App() {
                   {activeProject ? activeProject.name : "What would you like to explore?"}
                 </h1>
                 {activeProject && <p className="mt-2 text-[14px] text-mu">New chats here follow this project's instructions.</p>}
+              </div>
+            )}
+
+            {isHome && (
+              <div className="flex shrink-0 flex-col items-center px-4 pb-2" data-testid="home-actions">
+                <div className="flex flex-wrap justify-center gap-2">
+                  <button
+                    onClick={() => composerRef.current?.insert("Help me write ")}
+                    className="press flex h-9 items-center gap-2 rounded-btn px-3.5 text-[13.5px] font-medium text-mu hover:bg-hover hover:text-tx"
+                  >
+                    <Pencil size={16} /> Write something
+                  </button>
+                  <button
+                    onClick={() => composerRef.current?.insert("Let's explore an idea: ")}
+                    className="press flex h-9 items-center gap-2 rounded-btn px-3.5 text-[13.5px] font-medium text-mu hover:bg-hover hover:text-tx"
+                  >
+                    <Lightbulb size={16} /> Explore an idea
+                  </button>
+                  <Popover
+                    side="top"
+                    className="w-64"
+                    trigger={(toggle, open) => (
+                      <button
+                        onClick={() => (projects.length ? toggle() : setProjectDialog({ project: null }))}
+                        aria-expanded={open}
+                        className={`press flex h-9 items-center gap-2 rounded-btn px-3.5 text-[13.5px] font-medium hover:bg-hover hover:text-tx ${open || activeProject ? "bg-hover text-tx" : "text-mu"}`}
+                      >
+                        <ProjectsIcon size={16} /> {activeProject ? activeProject.name : "Work with a project"}
+                      </button>
+                    )}
+                  >
+                    {(close) => (
+                      <div className="max-h-72 overflow-y-auto">
+                        <MenuLabel>Start this chat in</MenuLabel>
+                        <MenuItem label="No project" checked={!activeProject} onClick={() => { close(); setActiveProjectId(null); setPendingModel(""); }} />
+                        {projects.map((p) => (
+                          <MenuItem
+                            key={p.id}
+                            icon={p.icon ? <span className="w-[15px] text-center leading-none">{p.icon}</span> : <ProjectsIcon size={15} />}
+                            label={<span className="block max-w-[170px] truncate">{p.name}</span>}
+                            checked={activeProject?.id === p.id}
+                            onClick={() => { close(); setActiveProjectId(p.id); setPendingModel(""); setTimeout(() => composerRef.current?.focus(), 0); }}
+                          />
+                        ))}
+                        <Divider />
+                        <MenuItem icon={<Plus size={15} />} label="New project…" onClick={() => { close(); setProjectDialog({ project: null }); }} />
+                      </div>
+                    )}
+                  </Popover>
+                </div>
               </div>
             )}
 
@@ -1648,55 +1699,6 @@ export default function App() {
                 ) : null
               }
             />
-            {isHome && (
-              <div className="flex min-h-0 flex-1 flex-col items-center px-6 pt-1" data-testid="home-actions">
-                <div className="flex flex-wrap justify-center gap-2">
-                  <button
-                    onClick={() => composerRef.current?.insert("Help me write ")}
-                    className="press flex h-9 items-center gap-2 rounded-btn px-3.5 text-[13.5px] font-medium text-mu hover:bg-hover hover:text-tx"
-                  >
-                    <Pencil size={16} /> Write something
-                  </button>
-                  <button
-                    onClick={() => composerRef.current?.insert("Let's explore an idea: ")}
-                    className="press flex h-9 items-center gap-2 rounded-btn px-3.5 text-[13.5px] font-medium text-mu hover:bg-hover hover:text-tx"
-                  >
-                    <Lightbulb size={16} /> Explore an idea
-                  </button>
-                  <Popover
-                    side="bottom"
-                    className="w-64"
-                    trigger={(toggle, open) => (
-                      <button
-                        onClick={() => (projects.length ? toggle() : setProjectDialog({ project: null }))}
-                        aria-expanded={open}
-                        className={`press flex h-9 items-center gap-2 rounded-btn px-3.5 text-[13.5px] font-medium hover:bg-hover hover:text-tx ${open || activeProject ? "bg-hover text-tx" : "text-mu"}`}
-                      >
-                        <ProjectsIcon size={16} /> {activeProject ? activeProject.name : "Work with a project"}
-                      </button>
-                    )}
-                  >
-                    {(close) => (
-                      <div className="max-h-72 overflow-y-auto">
-                        <MenuLabel>Start this chat in</MenuLabel>
-                        <MenuItem label="No project" checked={!activeProject} onClick={() => { close(); setActiveProjectId(null); setPendingModel(""); }} />
-                        {projects.map((p) => (
-                          <MenuItem
-                            key={p.id}
-                            icon={p.icon ? <span className="w-[15px] text-center leading-none">{p.icon}</span> : <ProjectsIcon size={15} />}
-                            label={<span className="block max-w-[170px] truncate">{p.name}</span>}
-                            checked={activeProject?.id === p.id}
-                            onClick={() => { close(); setActiveProjectId(p.id); setPendingModel(""); setTimeout(() => composerRef.current?.focus(), 0); }}
-                          />
-                        ))}
-                        <Divider />
-                        <MenuItem icon={<Plus size={15} />} label="New project…" onClick={() => { close(); setProjectDialog({ project: null }); }} />
-                      </div>
-                    )}
-                  </Popover>
-                </div>
-              </div>
-            )}
           </>
         )}
         </div>

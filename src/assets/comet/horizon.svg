@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 900" preserveAspectRatio="none">
+<defs>
+ <path id="spark" d="M0 -10Q1 -1 9 0Q1 1 0 10Q-1 1 -9 0Q-1 -1 0 -10"/>
+ <linearGradient id="trail"><stop stop-opacity="0"/><stop offset="1"/></linearGradient>
+</defs>
+<g opacity=".55"><use href="#spark" x="236" y="214"/><use href="#spark" x="1172" y="286"/><use href="#spark" x="889" y="116"/>
+<path fill="url(#trail)" d="M982 224L1172 282L1172 286Z"/>
+<circle cx="205" cy="267" r="2"/><circle cx="370" cy="306" r="2"/><circle cx="1225" cy="174" r="2.5"/><circle cx="565" cy="134" r="2"/><circle cx="1340" cy="342" r="2"/><circle cx="99" cy="412" r="2.5"/></g>
+<circle opacity=".13" cx="1130" cy="575" r="115"/>
+<path opacity=".13" d="M0 477L178 550L260 526L522 643L721 593L920 650L1181 553L1271 569L1440 482V900H0Z"/>
+<path opacity=".17" d="M0 563L203 630L302 614L667 736L850 710L1197 620L1440 581V900H0Z"/>
+<path opacity=".24" d="M0 628Q346 814 801 796T1440 645V900H0Z"/>
+</svg>

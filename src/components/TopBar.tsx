@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { ExpandIcon } from "./comet";
 import { ArrowLeft, ArrowRight } from "./icons";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 
@@ -59,9 +60,10 @@ export function NavButtons({ nav }: { nav: NavProps }) {
 
 /** The one header row of the main area: back/forward, an optional title (the chat's), drag space, window buttons.
  *  Comet keeps a single row: no separate window strip above a page header. */
-export function WindowStrip({ nav, children }: { nav: NavProps; children?: React.ReactNode }) {
+export function WindowStrip({ nav, children, onExpand }: { onExpand?: () => void; nav: NavProps; children?: React.ReactNode }) {
   return (
     <div data-tauri-drag-region data-testid="window-strip" className="relative flex h-12 shrink-0 select-none items-center gap-2 bg-bg pl-3">
+      {onExpand && <button className="press flex h-8 w-8 items-center justify-center rounded-btn text-mu hover:bg-hover hover:text-tx" data-testid="sidebar-expand" title="Expand sidebar (Ctrl B)" aria-label="Expand sidebar" onClick={onExpand}><ExpandIcon size={17} /></button>}
       <NavButtons nav={nav} />
       <div data-tauri-drag-region className="flex min-w-0 flex-1 items-center gap-2 self-stretch">
         {children}

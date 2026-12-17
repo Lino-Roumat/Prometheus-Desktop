@@ -79,7 +79,10 @@ for (const mode of ["light", "dark"]) {
 
   // ---------- New Chat (home) ----------
   check(`${M} companion above the heading`, await page.isVisible('[data-testid="home-hero"] svg.companion') && await page.isVisible("text=What would you like to explore?"));
-  check(`${M} composer is centred on Home`, (await page.getAttribute('[data-testid="composer"]', "data-home")) === "true");
+  check("Suggestions sit above the bottom composer", await page.evaluate(() => {
+    const box = document.querySelector('[data-testid="composer"]').getBoundingClientRect();
+    return box.bottom >= innerHeight - 2 && document.querySelector('[data-testid="home-actions"]').getBoundingClientRect().bottom <= box.top + 1;
+  }));
   for (const a of ["Write something", "Explore an idea", "Work with a project"]) check(`${M} home action ${a}`, await page.isVisible(`button:has-text("${a}")`));
   const ctl = await page.evaluate(() => {
     const x = (sel) => document.querySelector(`[data-testid="composer"] ${sel}`)?.getBoundingClientRect().left ?? -1;
@@ -231,8 +234,7 @@ for (const mode of ["light", "dark"]) {
   await page.click('[data-testid="sidebar-collapse"]');
   await page.waitForTimeout(350);
   const railW = await page.locator('[data-testid="sidebar-pane"]').evaluate((el) => el.getBoundingClientRect().width);
-  const railNames = await page.locator('[data-testid="sidebar-rail"] nav button').evaluateAll((b) => b.map((x) => x.getAttribute("aria-label")));
-  check(`${M} collapsed rail is 64 px with named icons`, Math.abs(railW - 64) < 2 && railNames.join(",") === "New chat,Search,Projects,Knowledge,Creations", `${railW} ${railNames}`);
+  check("Collapsed sidebar disappears", railW === 0 && await page.isVisible('[data-testid="sidebar-expand"]'));
   await shot(page, `10-rail-${mode}`);
   await page.click('[data-testid="sidebar-expand"]');
   await page.waitForTimeout(350);
@@ -253,7 +255,7 @@ for (const mode of ["light", "dark"]) {
   await page.setViewportSize({ width: 900, height: 700 });
   await page.waitForTimeout(350);
   const narrowW = await page.locator('[data-testid="sidebar-pane"]').evaluate((el) => el.getBoundingClientRect().width);
-  check(`${M} narrow window collapses to the rail before squeezing`, Math.abs(narrowW - 64) < 2, String(narrowW));
+  check(`${M} narrow window collapses fully before squeezing`, narrowW === 0, String(narrowW));
   const colW = await page.locator('[data-testid="assistant-message"]').last().evaluate((el) => el.getBoundingClientRect().width);
   check(`${M} reading column keeps a usable width when narrow`, colW > 600, String(colW));
   await shot(page, `13-conversation-narrow-${mode}`);
@@ -264,7 +266,8 @@ for (const mode of ["light", "dark"]) {
   await page.locator('[data-testid="sidebar-overlay"]').getByText("Trip to Lisbon in March").click();
   await page.waitForTimeout(350);
   check(`${M} narrow: overlay closes after choosing a chat`, !(await page.isVisible('[data-testid="sidebar-overlay"]')));
-  await page.click('[data-testid="nav-new-chat"]').catch(() => page.locator('[data-testid="sidebar-rail"] button[aria-label="New chat"]').click());
+  await page.click('[data-testid="sidebar-expand"]');
+  await page.click('[data-testid="nav-new-chat"]');
   await page.waitForTimeout(300);
   await shot(page, `15-home-narrow-${mode}`);
   await page.keyboard.press("Control+k");
