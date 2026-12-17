@@ -40,7 +40,7 @@ import { setKnownProviders, providerModelInfos, privacyOf, displayModel, parseCl
 import { ollamaCancel, ollamaChat, ollamaGenerate, ollamaModels, ollamaPull, ollamaStatus, type ChatMsg } from "./lib/ollama";
 import { parseAttachments, toPayload, type Attachment } from "./lib/attachments";
 import { awaitChatTerminal, STOPPED_RESPONSE } from "./lib/chatStream";
-import { buildItems, historyFrom, type AnswerItem } from "./lib/chatHistory";
+import { buildItems, historyFrom, historyBeforeAnswer, linkedChatTranscript, contextUsage, type AnswerItem } from "./lib/chatHistory";
 import { ModelsDialog, type InstallState } from "./components/ModelsDialog";
 import type { ModelsIntent, ModelsTab } from "./components/ModelsSettings";
 import { appVersion, checkForUpdate, installUpdate, type UpdateState } from "./lib/updater";
@@ -619,9 +619,9 @@ export default function App() {
         if (run.stopped) break;
         const other = chats.find((c) => c.id === id);
         if (!other || other.id === chat.id) continue;
-        const msgs = (await prepare(db.listMessages(id)))?.filter((m) => m.active !== 0 || m.role === "user");
+        const msgs = await prepare(db.listMessages(id));
         if (!msgs || run.stopped) break;
-        const text = msgs.map((m) => `${m.role === "user" ? "User" : "Assistant"}: ${m.content}`).join("\n\n").slice(-6000);
+        const text = linkedChatTranscript(msgs);
         sys += `\n\nFor reference, here is another conversation ("${other.title}") the user wants you to use as context:\n${text}`;
       }
       const lastQuestion = [...history].reverse().find((m) => m.role === "user")?.content ?? "";
@@ -791,9 +791,12 @@ export default function App() {
     if (!activeChat || !model || summarizing || historyLoading) return;
     const run = beginRun(activeChat.id);
     if (!run) return;
-    const replyTo = group.active.reply_to;
-    const history = replyTo ? historyFrom(items, replyTo) : historyFrom(items.slice(0, items.indexOf(group)));
-    await completeRun(run, activeChat, history, model);
+    try {
+      await completeRun(run, activeChat, historyBeforeAnswer(items, group), model);
+    } catch (error) {
+      showChatNotice(activeChat.id, String(error));
+      releaseRun(run);
+    }
   };
 
   const editUserMessage = async (msg: Message, text: string): Promise<boolean> => {
@@ -946,17 +949,9 @@ export default function App() {
   const contextMax = currentModelInfo?.cloud
     ? currentModelInfo.context_length ?? 128000
     : Math.min(settings.numCtx, currentModelInfo?.context_length ?? settings.numCtx);
-  const contextEstimated = useMemo(() => {
-    const answers = items.filter((i): i is AnswerItem => i.kind === "answer");
-    return !answers[answers.length - 1]?.active.prompt_tokens;
-  }, [items]);
-  const contextUsed = useMemo(() => {
-    const answers = items.filter((i): i is AnswerItem => i.kind === "answer");
-    const last = answers[answers.length - 1]?.active;
-    if (last?.prompt_tokens) return last.prompt_tokens + (last.output_tokens ?? 0);
-    // rough estimate when Ollama gave no numbers: about 4 characters per token
-    return Math.round(messages.reduce((n, m) => n + m.content.length, 0) / 4);
-  }, [items, messages]);
+  const { used: contextUsed, estimated: contextEstimated } = useMemo(
+    () => contextUsage(items, currentModel), [items, currentModel],
+  );
 
   const summarizeAndContinue = async () => {
     if (!activeChat || summarizing || runRef.current || historyLoading) return;
