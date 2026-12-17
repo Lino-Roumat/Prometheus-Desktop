@@ -5,7 +5,12 @@ import { DEFAULT_SETTINGS } from "./types";
 let dbPromise: Promise<Database> | null = null;
 export function db() {
   // File name kept from the app's first name (CamelAi) so existing chats carry over.
-  if (!dbPromise) dbPromise = Database.load("sqlite:camelai.db");
+  if (!dbPromise) {
+    dbPromise = Database.load("sqlite:camelai.db").catch((error) => {
+      dbPromise = null; // a temporary startup error must not poison future attempts
+      throw error;
+    });
+  }
   return dbPromise;
 }
 
@@ -187,13 +192,15 @@ export async function insertMessage(m: Message) {
     `INSERT INTO messages (${MSG_COLS.join(",")}) VALUES (${MSG_COLS.map((_, i) => "$" + (i + 1)).join(",")})`,
     MSG_COLS.map((k) => m[k] ?? null),
   );
-  await d.execute("UPDATE chats SET updated_at = $1 WHERE id = $2", [now(), m.chat_id]);
+  // The insertion trigger updates chat recency and activates the new answer atomically.
 }
 
 /** Makes one answer version the visible one among the answers to the same question. */
 export async function setActiveVersion(chatId: string, replyTo: string, messageId: string) {
   const d = await db();
-  await d.execute("UPDATE messages SET active = CASE WHEN id = $3 THEN 1 ELSE 0 END WHERE chat_id = $1 AND reply_to = $2", [chatId, replyTo, messageId]);
+  await d.execute(`UPDATE messages SET active = CASE WHEN id = $3 THEN 1 ELSE 0 END
+     WHERE chat_id = $1 AND reply_to = $2 AND role = 'assistant'
+       AND EXISTS (SELECT 1 FROM messages WHERE id = $3 AND chat_id = $1 AND reply_to = $2 AND role = 'assistant')`, [chatId, replyTo, messageId]);
 }
 
 export async function setTranslation(id: string, translation: string | null, lang: string | null) {

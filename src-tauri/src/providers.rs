@@ -7,7 +7,7 @@ use crate::ollama::StreamRegistry;
 use crate::provider_core as core;
 use core::{ChatMsg, ChatParams, CloudModel, StreamEvent};
 use serde::Deserialize;
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use tauri::ipc::Channel;
 use tauri::State;
@@ -73,6 +73,10 @@ pub async fn provider_chat(req: ProviderChatRequest, on_event: Channel<StreamEve
     let cancel = Arc::new(AtomicBool::new(false));
     registry.register(&req.request_id, cancel.clone());
     let result = async {
+        if cancel.load(Ordering::Relaxed) {
+            let _ = on_event.send(StreamEvent::Cancelled);
+            return Ok(());
+        }
         let key = read_key(&req.provider_id)?;
         let p = ChatParams { kind: &req.kind, base_url: &req.base_url, key: key.as_deref(), model: &req.model, messages: &req.messages, temperature: req.temperature };
         core::stream_chat(&p, &cancel, &mut |e| {
