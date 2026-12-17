@@ -1,3 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect x="1" y="1" width="30" height="30" rx="6" fill="#292929"/><g transform="translate(4 8)" shape-rendering="crispEdges">
-<path fill="#ffffff" d="M21 0h1v1h-1zM20 1h3v1h-3zM19 2h5v1h-5zM20 3h3v1h-3zM13 4h4v1h-4zM21 4h1v1h-1zM10 5h3v1h-3zM17 5h2v1h-2zM8 6h2v1h-2zM19 6h1v1h-1zM6 7h2v1h-2zM15 7h1v1h-1zM17 7h1v1h-1zM20 7h1v1h-1zM4 8h2v1h-2zM15 8h1v1h-1zM17 8h1v1h-1zM20 8h1v1h-1zM3 9h1v1h-1zM19 9h2v1h-2zM2 10h1v1h-1zM17 10h3v1h-3zM5 11h1v1h-1zM15 11h3v1h-3zM4 12h3v1h-3zM12 12h4v1h-4zM3 13h10v1h-10zM4 14h6v1h-6z"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect x="2" y="2" width="60" height="60" rx="14" fill="#292929"/><g fill="#ffffff" transform="translate(6 14) scale(.96)">
+<path d="M2.4 25.2C6.5 13.5 29.7 3.1 41.3 7.3C49.2 10.1 50 19.3 42.8 25.6C34.5 32.8 15.5 36.2 10.4 30.3C8 27.5 10 23.8 15.8 20.6C9.4 28.5 18.9 30.4 31.7 26.4C43.5 22.7 47 15.5 40.2 11.7C31.5 6.8 12.5 16.3 2.4 25.2Z"/>
+<ellipse cx="29.7" cy="18.2" rx="1.7" ry="3.2" transform="rotate(-10 29.7 18.2)"/><ellipse cx="36.8" cy="16.7" rx="1.7" ry="3.2" transform="rotate(-10 36.8 16.7)"/>
+<path fill="#ffffff" d="M48 0.5 Q49.08 4.82 53.4 5.9 Q49.08 6.98 48 11.3 Q46.92 6.98 42.6 5.9 Q46.92 4.82 48 0.5Z"/>
 </g></svg>
