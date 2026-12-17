@@ -24,7 +24,7 @@ impl StreamRegistry {
 }
 
 fn client(timeout: Option<Duration>) -> Result<reqwest::Client, String> {
-    let mut b = reqwest::Client::builder().no_proxy();
+    let mut b = reqwest::Client::builder().no_proxy().redirect(crate::provider_core::inference_redirect_policy());
     if let Some(t) = timeout {
         b = b.timeout(t);
     }
