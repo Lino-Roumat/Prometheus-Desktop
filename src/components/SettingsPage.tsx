@@ -279,15 +279,15 @@ export function SettingsPage({
               <>
                 <Heading title="Memory" desc="Let Prometheus remember things about you between chats." />
                 <Row title="Remember across chats" desc="Facts and preferences you share are kept on this computer">
-                  <div className="flex items-center gap-3">
-                    <Soon />
-                    <Switch on={false} disabled />
-                  </div>
+                  <Switch label="Remember across chats" on={s.memoryEnabled} onChange={(v) => onChange({ memoryEnabled: v })} />
                 </Row>
-                <Row title="What Prometheus remembers" desc="You will be able to read, edit and delete every memory here.">
+                <Row title="Allow memory with remote models" desc="Only relevant saved facts are sent to the remote model you select. Off by default.">
+                  <Switch label="Allow memory with remote models" on={s.memoryAllowRemote} disabled={!s.memoryEnabled} onChange={(v) => onChange({ memoryAllowRemote: v })} />
+                </Row>
+                <Row title="What Prometheus remembers" desc="Manage memories in chat with /remember, /forget and /memory. A dedicated manager will come later.">
                   <Soon />
                 </Row>
-                <p className="mt-4 text-[13px] leading-relaxed text-mu">Memory is not built yet. When it arrives it will be off until you turn it on, and nothing will leave your computer.</p>
+                <p className="mt-4 text-[13px] leading-relaxed text-mu">Memory is stored on this device. Use /memory off to disable memory for a conversation, or /memory on to re-enable it. Turning memory off keeps saved memories but stops saving and retrieving them.</p>
               </>
             )}
 

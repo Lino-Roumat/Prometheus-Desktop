@@ -82,6 +82,12 @@ fn migrations() -> Vec<Migration> {
             sql: include_str!("../migrations/012_message_insert.sql"),
             kind: MigrationKind::Up,
         },
+        Migration {
+            version: 13,
+            description: "local persistent memory",
+            sql: include_str!("../migrations/013_memory.sql"),
+            kind: MigrationKind::Up,
+        },
     ]
 }
 

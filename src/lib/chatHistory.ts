@@ -1,4 +1,5 @@
 import type { Message } from "./types";
+import { inferenceHistory } from "./memoryCore.ts";
 
 export type AnswerItem = { kind: "answer"; key: string; versions: Message[]; active: Message };
 export type Item = { kind: "user"; msg: Message } | AnswerItem;
@@ -52,7 +53,7 @@ export function historyFrom(items: Item[], uptoUserId?: string): Message[] {
 
 /** Linked-chat context follows the same turn order and selected versions as normal inference. */
 export function linkedChatTranscript(messages: Message[], maxChars = 6000): string {
-  return historyFrom(buildItems(messages))
+  return inferenceHistory(historyFrom(buildItems(messages)))
     .map((m) => `${m.role === "user" ? "User" : "Assistant"}: ${m.content}`)
     .join("\n\n")
     .slice(-maxChars);
@@ -69,7 +70,7 @@ export function historyBeforeAnswer(items: Item[], answer: AnswerItem): Message[
 /** The most recent recorded usage is valid only for the final, unchanged turn on the same model.
  * Otherwise estimate from the active history, not every stored alternative. */
 export function contextUsage(items: Item[], model: string): { used: number; estimated: boolean } {
-  const history = historyFrom(items);
+  const history = inferenceHistory(historyFrom(items));
   const last = items[items.length - 1];
   if (last?.kind === "answer" && !last.active.error && last.active.model === model
       && last.active.prompt_tokens != null && last.active.output_tokens != null

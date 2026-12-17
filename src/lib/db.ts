@@ -132,6 +132,7 @@ export async function createChat(projectId: string | null, model: string | null)
     folder_id: null,
     icon: null,
     collections: null,
+    memory_disabled: 0,
   };
   await (await db()).execute(
     "INSERT INTO chats (id, project_id, title, model, pinned, created_at, updated_at, summary) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)",
@@ -143,7 +144,7 @@ export async function createChat(projectId: string | null, model: string | null)
 export async function updateChat(c: Pick<Chat, "id"> & Partial<Chat>) {
   const fields: string[] = [];
   const values: unknown[] = [];
-  for (const k of ["title", "model", "pinned", "project_id", "summary", "folder_id", "icon", "collections"] as const) {
+  for (const k of ["title", "model", "pinned", "project_id", "summary", "folder_id", "icon", "collections", "memory_disabled"] as const) {
     if (k in c) {
       values.push(c[k]);
       fields.push(`${k} = $${values.length}`);
@@ -183,14 +184,14 @@ export async function listMessages(chatId: string): Promise<Message[]> {
 
 const MSG_COLS = [
   "id", "chat_id", "role", "content", "thinking", "model", "error", "tokens_per_sec", "created_at",
-  "prompt_tokens", "output_tokens", "ttft_ms", "total_ms", "thinking_ms", "translation", "translation_lang", "reply_to", "active", "attachments", "sources",
+  "prompt_tokens", "output_tokens", "ttft_ms", "total_ms", "thinking_ms", "translation", "translation_lang", "reply_to", "active", "attachments", "sources", "memory_local",
 ] as const;
 
 export async function insertMessage(m: Message) {
   const d = await db();
   await d.execute(
     `INSERT INTO messages (${MSG_COLS.join(",")}) VALUES (${MSG_COLS.map((_, i) => "$" + (i + 1)).join(",")})`,
-    MSG_COLS.map((k) => m[k] ?? null),
+    MSG_COLS.map((k) => k === "memory_local" ? m.memory_local ?? 0 : m[k] ?? null),
   );
   // The insertion trigger updates chat recency and activates the new answer atomically.
 }
