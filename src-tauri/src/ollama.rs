@@ -7,19 +7,89 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tauri::ipc::Channel;
 use tauri::State;
 
 #[derive(Default)]
-pub struct StreamRegistry(Mutex<HashMap<String, Arc<AtomicBool>>>);
+struct StreamState {
+    active: HashMap<String, Arc<AtomicBool>>,
+    // The cancel IPC command can arrive before its chat command. Keep recent
+    // unregistered cancellations briefly, bounded even for stale request IDs.
+    pending: HashMap<String, Instant>,
+}
+
+#[derive(Default)]
+pub struct StreamRegistry(Mutex<StreamState>);
 
 impl StreamRegistry {
     pub fn register(&self, id: &str, flag: Arc<AtomicBool>) {
-        self.0.lock().unwrap().insert(id.to_string(), flag);
+        let mut state = self.0.lock().unwrap();
+        state.pending.retain(|_, time| time.elapsed() < Duration::from_secs(30));
+        if state.pending.remove(id).is_some() {
+            flag.store(true, Ordering::Relaxed);
+        }
+        state.active.insert(id.to_string(), flag);
     }
+
     pub fn remove(&self, id: &str) {
-        self.0.lock().unwrap().remove(id);
+        let mut state = self.0.lock().unwrap();
+        state.active.remove(id);
+        state.pending.remove(id);
+    }
+
+    fn cancel(&self, id: String) {
+        let mut state = self.0.lock().unwrap();
+        if let Some(flag) = state.active.get(&id) {
+            flag.store(true, Ordering::Relaxed);
+            return;
+        }
+        state.pending.retain(|_, time| time.elapsed() < Duration::from_secs(30));
+        if state.pending.len() >= 256 && !state.pending.contains_key(&id) {
+            if let Some(oldest) = state.pending.iter().min_by_key(|(_, time)| **time).map(|(id, _)| (*id).clone()) {
+                state.pending.remove(&oldest);
+            }
+        }
+        state.pending.insert(id, Instant::now());
+    }
+}
+
+#[cfg(test)]
+mod stream_registry_tests {
+    use super::*;
+
+    #[test]
+    fn early_cancel_is_delivered_on_registration() {
+        let registry = StreamRegistry::default();
+        registry.cancel("early".into());
+        let flag = Arc::new(AtomicBool::new(false));
+        registry.register("early", flag.clone());
+        assert!(flag.load(Ordering::Relaxed));
+        registry.remove("early");
+        assert!(registry.0.lock().unwrap().pending.is_empty());
+    }
+
+    #[test]
+    fn cancellation_only_affects_matching_active_request() {
+        let registry = StreamRegistry::default();
+        let a = Arc::new(AtomicBool::new(false));
+        let b = Arc::new(AtomicBool::new(false));
+        registry.register("a", a.clone());
+        registry.register("b", b.clone());
+        registry.cancel("a".into());
+        assert!(a.load(Ordering::Relaxed));
+        assert!(!b.load(Ordering::Relaxed));
+    }
+
+    #[test]
+    fn stale_cancellations_are_bounded_and_expire() {
+        let registry = StreamRegistry::default();
+        for n in 0..300 { registry.cancel(n.to_string()); }
+        assert_eq!(registry.0.lock().unwrap().pending.len(), 256);
+        registry.0.lock().unwrap().pending.insert("expired".into(), Instant::now() - Duration::from_secs(31));
+        let flag = Arc::new(AtomicBool::new(false));
+        registry.register("expired", flag.clone());
+        assert!(!flag.load(Ordering::Relaxed));
     }
 }
 
@@ -161,19 +231,24 @@ pub async fn ollama_chat(
     registry: State<'_, StreamRegistry>,
 ) -> Result<(), String> {
     let cancel = Arc::new(AtomicBool::new(false));
-    registry.0.lock().unwrap().insert(req.request_id.clone(), cancel.clone());
+    registry.register(&req.request_id, cancel.clone());
     // Also interrupt the HTTP request while the model is loading or the server is silent.
-    let result = match select(
-        Box::pin(run_chat(&req, &on_event, &cancel)),
-        Box::pin(crate::provider_core::cancelled(&cancel)),
-    ).await {
-        Either::Left((result, _)) => result,
-        Either::Right(_) => {
-            let _ = on_event.send(StreamEvent::Cancelled);
-            Ok(())
+    let result = if cancel.load(Ordering::Relaxed) {
+        let _ = on_event.send(StreamEvent::Cancelled);
+        Ok(())
+    } else {
+        match select(
+            Box::pin(run_chat(&req, &on_event, &cancel)),
+            Box::pin(crate::provider_core::cancelled(&cancel)),
+        ).await {
+            Either::Left((result, _)) => result,
+            Either::Right(_) => {
+                let _ = on_event.send(StreamEvent::Cancelled);
+                Ok(())
+            }
         }
     };
-    registry.0.lock().unwrap().remove(&req.request_id);
+    registry.remove(&req.request_id);
     if let Err(message) = result {
         let _ = on_event.send(StreamEvent::Error { message });
     }
@@ -269,9 +344,7 @@ async fn run_chat(req: &ChatRequest, on_event: &Channel<StreamEvent>, cancel: &A
 
 #[tauri::command]
 pub fn ollama_cancel(request_id: String, registry: State<'_, StreamRegistry>) {
-    if let Some(flag) = registry.0.lock().unwrap().get(&request_id) {
-        flag.store(true, Ordering::Relaxed);
-    }
+    registry.cancel(request_id);
 }
 
 /// One-shot, non-streaming completion (used for chat titles).
@@ -383,9 +456,14 @@ pub async fn ollama_pull(
     registry: State<'_, StreamRegistry>,
 ) -> Result<(), String> {
     let cancel = Arc::new(AtomicBool::new(false));
-    registry.0.lock().unwrap().insert(req.request_id.clone(), cancel.clone());
-    let result = run_pull(&req, &on_event, &cancel).await;
-    registry.0.lock().unwrap().remove(&req.request_id);
+    registry.register(&req.request_id, cancel.clone());
+    let result = if cancel.load(Ordering::Relaxed) {
+        let _ = on_event.send(PullEvent::Cancelled);
+        Ok(())
+    } else {
+        run_pull(&req, &on_event, &cancel).await
+    };
+    registry.remove(&req.request_id);
     if let Err(message) = result {
         let _ = on_event.send(PullEvent::Error { message });
     }
