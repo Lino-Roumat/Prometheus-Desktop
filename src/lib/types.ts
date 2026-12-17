@@ -24,6 +24,8 @@ export interface Chat {
   icon: string | null;
   /** JSON list of knowledge collection ids this chat may read, or null */
   collections: string | null;
+  /** 1 prevents saving or retrieving memory in this conversation. */
+  memory_disabled?: number;
 }
 
 export interface Folder {
@@ -55,6 +57,8 @@ export interface Message {
   attachments: string | null;
   /** JSON list of knowledge passages the answer was based on */
   sources: string | null;
+  /** Local memory commands and acknowledgements are excluded from model context. */
+  memory_local?: number;
 }
 
 export interface Note {
@@ -102,6 +106,8 @@ export interface Settings {
   /** Personalization: what Prometheus calls you, and how long answers should be */
   displayName: string;
   responseStyle: "balanced" | "concise" | "detailed";
+  memoryEnabled: boolean;
+  memoryAllowRemote: boolean;
   /** Comet companion shown on Home, beside answers and in Appearance; its colour is the Comet accent */
   companion: "violet" | "ember" | "volt" | "frost" | "bloom" | "mono";
   modelAliases?: Record<string, string>;
@@ -144,6 +150,8 @@ export const DEFAULT_SETTINGS: Settings = {
   backgroundOpacity: 35,
   displayName: "",
   responseStyle: "balanced",
+  memoryEnabled: false,
+  memoryAllowRemote: false,
   providers: [],
   llamacpp: DEFAULT_LLAMACPP,
 };

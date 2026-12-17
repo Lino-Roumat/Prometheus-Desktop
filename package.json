@@ -1,14 +1,14 @@
 {
   "name": "prometheus",
   "private": true,
-  "version": "0.6.4",
+  "version": "0.6.5",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
     "preview": "vite preview",
     "tauri": "tauri",
-    "test:e2e": "node tests/e2e/chat-switching.mjs && node tests/e2e/models-install.mjs && node tests/e2e/attachments.mjs && node tests/e2e/ui-pages.mjs && node tests/e2e/knowledge.mjs && node tests/e2e/projects.mjs && node tests/e2e/creations.mjs && node tests/e2e/providers.mjs && node tests/e2e/model-menu.mjs && node tests/e2e/llamacpp.mjs && node tests/e2e/chat-reliability.mjs && node tests/e2e/comet-shell.mjs && node tests/e2e/comet-pages.mjs",
+    "test:e2e": "node tests/e2e/chat-switching.mjs && node tests/e2e/models-install.mjs && node tests/e2e/attachments.mjs && node tests/e2e/ui-pages.mjs && node tests/e2e/knowledge.mjs && node tests/e2e/projects.mjs && node tests/e2e/creations.mjs && node tests/e2e/providers.mjs && node tests/e2e/model-menu.mjs && node tests/e2e/llamacpp.mjs && node tests/e2e/chat-reliability.mjs && node tests/e2e/comet-shell.mjs && node tests/e2e/comet-pages.mjs && node tests/e2e/memory.mjs",
     "test:unit": "node --test tests/unit/*.test.mjs"
   },
   "dependencies": {
