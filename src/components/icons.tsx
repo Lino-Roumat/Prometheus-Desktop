@@ -67,6 +67,9 @@ import {
   Pin as LPin,
   PinOff as LPinOff,
   Plus as LPlus,
+  SquarePen as LSquarePen,
+  GitBranch as LGitBranch,
+  UserRound as LUserRound,
   RefreshCw as LRefreshCw,
   RotateCcw as LRotateCcw,
   ScrollText as LScrollText,
@@ -170,6 +173,9 @@ export const Pencil = make(LPencil, "pencil");
 export const Pin = make(LPin, "pin");
 export const PinOff = LPinOff;
 export const Plus = make(LPlus, "plus");
+export const SquarePen = LSquarePen;
+export const GitBranch = LGitBranch;
+export const UserRound = LUserRound;
 export const RefreshCw = LRefreshCw;
 export const RotateCcw = LRotateCcw;
 export const ScrollText = LScrollText;

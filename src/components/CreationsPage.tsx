@@ -88,14 +88,15 @@ export function CreationsPage({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <PageHeader title="Creations">
-        {creations.length > 0 && <span className="text-[13px] tabular-nums text-fa">{creations.length} {creations.length === 1 ? "creation" : "creations"}</span>}
-      </PageHeader>
+      <PageHeader
+        title="Creations"
+        desc={creations.length ? `${creations.length} ${creations.length === 1 ? "thing" : "things"} made in your chats. Each one keeps its older versions.` : "Web pages, pictures and documents made in your chats."}
+      />
       <div className="min-h-0 flex-1 overflow-y-auto pb-10">
         <div className={pageBody}>
           {creations.length > 0 && (
             <div className="mb-5 flex flex-wrap items-center gap-3 pt-1">
-              <div className="relative w-full max-w-[22rem] flex-1">
+              <div className="relative min-w-[14rem] max-w-[22rem] flex-[1_1_16rem]">
                 <span className="pointer-events-none absolute left-3.5 top-0 flex h-full items-center text-fa">
                   <Search size={16} />
                 </span>
@@ -109,13 +110,13 @@ export function CreationsPage({
                 />
                 {q && (
                   <span className="absolute right-1.5 top-0 flex h-full items-center">
-                    <button type="button" aria-label="Clear search" onClick={() => setQ("")} className="press flex h-7 w-7 items-center justify-center rounded-pill text-fa hover:bg-hover hover:text-tx">
+                    <button type="button" aria-label="Clear search" onClick={() => setQ("")} className="press flex h-7 w-7 items-center justify-center rounded-btn text-fa hover:bg-hover hover:text-tx">
                       <X size={14} />
                     </button>
                   </span>
                 )}
               </div>
-              <div className="flex-1" />
+              <div className="hidden flex-1 md:block" />
               <Segmented size="sm" value={filter} options={FILTERS} onChange={setFilter} testIdPrefix="filter" />
             </div>
           )}
@@ -157,7 +158,7 @@ export function CreationsPage({
                   </div>
                   <div className="flex flex-1 flex-col p-3.5">
                     <div className="flex items-center gap-2">
-                      <span className="flex h-5 w-5 shrink-0 items-center justify-center text-ac">
+                      <span className="flex h-5 w-5 shrink-0 items-center justify-center text-mu">
                         <TypeIcon type={c.type} size={15} />
                       </span>
                       <div className="min-w-0 flex-1 truncate text-[14px] font-semibold leading-5 text-tx">{c.title}</div>
@@ -178,7 +179,7 @@ export function CreationsPage({
                       title={c.pinned ? "Unpin" : "Pin to the top"}
                       data-testid="creation-pin"
                       onClick={() => onPin(c)}
-                      className={`press flex h-8 w-8 items-center justify-center rounded-pill border border-line bg-el/95 shadow-pop backdrop-blur hover:bg-hover hover:text-tx ${
+                      className={`press flex h-8 w-8 items-center justify-center rounded-btn border border-line bg-el/95 shadow-pop backdrop-blur hover:bg-hover hover:text-tx ${
                         c.pinned ? "text-ac" : "text-mu opacity-0 group-focus-within:opacity-100 group-hover:opacity-100"
                       }`}
                     >
@@ -190,7 +191,7 @@ export function CreationsPage({
                         onClick={() => { setConfirm(null); onDelete(c); }}
                         onBlur={() => setConfirm(null)}
                         autoFocus
-                        className="press flex h-8 animate-pop-in items-center rounded-pill bg-err px-3 text-[12.5px] font-semibold text-white shadow-pop hover:brightness-110"
+                        className="press flex h-8 animate-pop-in items-center rounded-btn bg-err px-3 text-[12.5px] font-semibold text-white shadow-pop hover:brightness-110"
                       >
                         Delete?
                       </button>
@@ -200,7 +201,7 @@ export function CreationsPage({
                         title="Delete"
                         data-testid="creation-delete"
                         onClick={() => setConfirm(c.id)}
-                        className="press flex h-8 w-8 items-center justify-center rounded-pill border border-line bg-el/95 text-mu opacity-0 shadow-pop backdrop-blur hover:bg-errs hover:text-err group-focus-within:opacity-100 group-hover:opacity-100"
+                        className="press flex h-8 w-8 items-center justify-center rounded-btn border border-line bg-el/95 text-mu opacity-0 shadow-pop backdrop-blur hover:bg-errs hover:text-err group-focus-within:opacity-100 group-hover:opacity-100"
                       >
                         <Trash2 size={15} />
                       </button>

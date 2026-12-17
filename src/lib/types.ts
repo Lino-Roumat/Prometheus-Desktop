@@ -99,6 +99,11 @@ export interface Settings {
   sounds: boolean;
   /** page, menu and message animations (also off when Windows asks for reduced motion) */
   animations: boolean;
+  /** Personalization: what Prometheus calls you, and how long answers should be */
+  displayName: string;
+  responseStyle: "balanced" | "concise" | "detailed";
+  /** Comet companion shown on Home, beside answers and in Appearance; its colour is the Comet accent */
+  companion: "violet" | "ember" | "volt" | "frost" | "bloom";
   /** connected model providers (their API keys are NOT here; they live in the Windows credential store) */
   providers: Provider[];
   /** llama.cpp: starting llama-server from Prometheus (the address itself is the "llamacpp" provider) */
@@ -111,9 +116,9 @@ export const DEFAULT_SETTINGS: Settings = {
   systemPrompt: "You are Prometheus, a helpful, accurate and friendly assistant running locally on the user's computer.",
   temperature: 0.7,
   numCtx: 8192,
-  themeId: "clay",
+  themeId: "comet",
   colorMode: "system",
-  appIcon: "mascot-ember-dark",
+  appIcon: "orbit-charcoal",
   autoUpdate: true,
   translateLang: "French",
   accent: "theme",
@@ -124,11 +129,14 @@ export const DEFAULT_SETTINGS: Settings = {
   chatWidth: "normal",
   iconStyle: "line",
   sidebarPinned: true,
-  sidebarWidth: 288,
+  sidebarWidth: 256,
   thoughtsOpen: false,
   embedModel: "",
   sounds: true,
   animations: true,
+  companion: "violet",
+  displayName: "",
+  responseStyle: "balanced",
   providers: [],
   llamacpp: DEFAULT_LLAMACPP,
 };

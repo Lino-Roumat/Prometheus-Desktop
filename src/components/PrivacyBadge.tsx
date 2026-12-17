@@ -4,12 +4,13 @@ import type { Privacy } from "../lib/providers";
 /** Says where the words of this chat go: only this PC, another computer, or a cloud provider. */
 export function PrivacyBadge({ privacy }: { privacy: Privacy }) {
   const mode = privacy.mode;
-  const tone = mode === "device" ? "bg-oks text-ok" : "bg-warns text-warn";
+  // Comet: a quiet label when everything stays on this PC; colour (plus the cloud icon and words) only when it does not.
+  const tone = mode === "device" || mode === "local-server" ? "text-mu hover:bg-hover hover:text-tx" : "bg-warns text-warn";
   const icon = mode === "device" ? <ShieldCheck size={14} /> : mode === "cloud" ? <Cloud size={14} /> : <ShieldAlert size={14} />;
   const label = mode === "device" ? "Private" : mode === "cloud" ? `Cloud · ${privacy.provider}` : mode === "lan" ? "Remote model" : "Your server";
   return (
     <div className="group/priv relative">
-      <div data-testid="privacy-badge" data-mode={mode} tabIndex={0} className={`flex h-7 max-w-[240px] cursor-default items-center gap-1.5 rounded-pill px-2.5 text-[12px] font-semibold ${tone}`}>
+      <div data-testid="privacy-badge" data-mode={mode} tabIndex={0} className={`flex h-7 max-w-[240px] cursor-default items-center gap-1.5 rounded-btn px-2 text-[12.5px] font-medium ${tone}`}>
         {icon}
         <span className="truncate">{label}</span>
       </div>

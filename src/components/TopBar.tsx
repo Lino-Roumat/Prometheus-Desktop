@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ArrowLeft, ArrowRight, PanelLeft, PanelLeftClose } from "./icons";
+import { ArrowLeft, ArrowRight } from "./icons";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 
 /** Window buttons drawn like Windows 11's own (thin glyphs), since the app draws its own title bar. */
@@ -42,51 +42,31 @@ export interface NavProps {
   onForward: () => void;
 }
 
-/** Sidebar toggle plus back and forward arrows. */
-export function NavButtons({ nav, sidebarOpen, onToggle }: { nav: NavProps; sidebarOpen: boolean; onToggle: () => void }) {
-  const b = "press flex h-7 w-7 items-center justify-center rounded-pill text-mu hover:bg-hover hover:text-tx disabled:pointer-events-none disabled:opacity-30";
+/** Back and forward arrows. The sidebar's own « / » button collapses and expands it. */
+export function NavButtons({ nav }: { nav: NavProps }) {
+  const b = "press flex h-8 w-8 items-center justify-center rounded-btn text-mu hover:bg-hover hover:text-tx disabled:pointer-events-none disabled:opacity-30";
   return (
     <div className="flex shrink-0 items-center gap-0.5">
-      <button title={sidebarOpen ? "Hide sidebar (Ctrl+B)" : "Show sidebar (Ctrl+B)"} aria-label={sidebarOpen ? "Hide sidebar" : "Show sidebar"} onClick={onToggle} className={b}>
-        {sidebarOpen ? <PanelLeftClose size={16} /> : <PanelLeft size={16} />}
-      </button>
       <button title="Back" aria-label="Back" disabled={!nav.canBack} onClick={nav.onBack} className={b}>
-        <ArrowLeft size={16} />
+        <ArrowLeft size={17} />
       </button>
       <button title="Forward" aria-label="Forward" disabled={!nav.canForward} onClick={nav.onForward} className={b}>
-        <ArrowRight size={16} />
+        <ArrowRight size={17} />
       </button>
     </div>
   );
 }
 
-/** Top of the sidebar column: back/forward and the sidebar toggle sit here, the sidebar runs the full window height. */
-export function SidebarHeader({ nav, onToggle }: { nav: NavProps; onToggle: () => void }) {
+/** The one header row of the main area: back/forward, an optional title (the chat's), drag space, window buttons.
+ *  Comet keeps a single row: no separate window strip above a page header. */
+export function WindowStrip({ nav, children }: { nav: NavProps; children?: React.ReactNode }) {
   return (
-    <div data-tauri-drag-region className="flex h-10 shrink-0 select-none items-center bg-side pl-2" data-testid="sidebar-header">
-      <NavButtons nav={nav} sidebarOpen onToggle={onToggle} />
-    </div>
-  );
-}
-
-/** Window strip above the main area: drag to move, window buttons on the right. Holds the nav buttons while the sidebar is hidden. */
-export function WindowStrip({ nav, sidebarOpen, onToggle }: { nav: NavProps; sidebarOpen: boolean; onToggle: () => void }) {
-  return (
-    <div data-tauri-drag-region data-testid="window-strip" className="relative flex h-10 shrink-0 select-none items-center bg-bg pl-2">
-      {!sidebarOpen && <NavButtons nav={nav} sidebarOpen={false} onToggle={onToggle} />}
-      <div className="flex-1 self-stretch" data-tauri-drag-region />
-      <WindowControls />
-    </div>
-  );
-}
-
-/** The header of the main area: the chat title on the left, small status chips on the right. */
-export function TopBar({ children }: { children?: React.ReactNode }) {
-  return (
-    <header data-tauri-drag-region className="flex h-14 shrink-0 items-center gap-2 px-5">
-      <div data-tauri-drag-region className="flex min-w-0 flex-1 items-center gap-2">
+    <div data-tauri-drag-region data-testid="window-strip" className="relative flex h-12 shrink-0 select-none items-center gap-2 bg-bg pl-3">
+      <NavButtons nav={nav} />
+      <div data-tauri-drag-region className="flex min-w-0 flex-1 items-center gap-2 self-stretch">
         {children}
       </div>
-    </header>
+      <WindowControls />
+    </div>
   );
 }

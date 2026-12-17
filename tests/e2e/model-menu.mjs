@@ -97,7 +97,7 @@ await page.keyboard.press("Control+n");
 await page.waitForSelector("textarea");
 await page.click(menu);
 check("menu shows filter chips now there are two places", (await page.locator('[data-testid^="model-filter-"]').count()) === 3);
-check("server group has the On this PC tag", (await page.locator('[role="listbox"] >> text=On this PC').count()) >= 2);
+check("server group has the Local tag", (await page.locator('[role="listbox"] >> text=Local').count()) >= 2);
 await page.click('[data-testid="model-filter-ollama"]');
 check("filter limits to this PC", (await page.locator('[role="option"]').count()) === 2);
 await page.click('[data-testid="model-filter-all"]');

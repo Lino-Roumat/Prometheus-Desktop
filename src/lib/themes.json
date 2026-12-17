@@ -44,16 +44,23 @@
   },
   "families": [
     {
+      "id": "comet",
+      "name": "Comet",
+      "description": "Quiet and contemporary, with your companion's colour. The default look.",
+      "dark": "comet-dark",
+      "light": "comet-light"
+    },
+    {
       "id": "clay",
       "name": "Clay",
-      "description": "Warm, minimal, with a pixel touch. The default look.",
+      "description": "Warm, minimal, with a pixel touch.",
       "dark": "clay-dark",
       "light": "clay-light"
     },
     {
       "id": "prometheus",
       "name": "Prometheus",
-      "description": "Neutral and calm with a violet accent. The default look.",
+      "description": "Neutral and calm with a violet accent.",
       "dark": "prometheus-dark",
       "light": "prometheus-light"
     },
@@ -112,6 +119,98 @@
     "clay": "clay-dark"
   },
   "themes": [
+    {
+      "id": "comet-light",
+      "name": "Comet Light",
+      "mode": "light",
+      "description": "Quiet neutral workspace. Accent follows your companion.",
+      "fonts": {
+        "ui": "'Inter', 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif",
+        "body": "'Inter', 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif",
+        "heading": "'Manrope', 'Inter', 'Segoe UI', system-ui, sans-serif",
+        "display": "'Manrope', 'Inter', 'Segoe UI', system-ui, sans-serif",
+        "mono": "'JetBrains Mono', Consolas, monospace"
+      },
+      "shape": {
+        "radius": "14px",
+        "radius-sm": "8px",
+        "border-width": "1px",
+        "font-scale": "1",
+        "shadow": "0 10px 30px rgba(0,0,0,.12)"
+      },
+      "colors": {
+        "bg": "#fafafa",
+        "bg-sidebar": "#f1f1f1",
+        "bg-elevated": "#ffffff",
+        "bg-hover": "#e8e8e8",
+        "bg-active": "#e2e2e2",
+        "border": "#dedede",
+        "line2": "#cfcfcf",
+        "text": "#242424",
+        "text-muted": "#616161",
+        "text-faint": "#7a7a7a",
+        "accent": "#7355a8",
+        "accent-hover": "#5f4590",
+        "accent-text": "#ffffff",
+        "accent-soft": "#efeaf6",
+        "user-bubble": "#ececec",
+        "user-bubble-text": "#242424",
+        "code-bg": "#242424",
+        "code-text": "#ececec",
+        "link": "#5f4590",
+        "success": "#2f7d32",
+        "warning": "#8a5a00",
+        "danger": "#c42b1c",
+        "focus-ring": "#7355a8"
+      },
+      "family": "comet"
+    },
+    {
+      "id": "comet-dark",
+      "name": "Comet Dark",
+      "mode": "dark",
+      "description": "Quiet neutral workspace. Accent follows your companion.",
+      "fonts": {
+        "ui": "'Inter', 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif",
+        "body": "'Inter', 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif",
+        "heading": "'Manrope', 'Inter', 'Segoe UI', system-ui, sans-serif",
+        "display": "'Manrope', 'Inter', 'Segoe UI', system-ui, sans-serif",
+        "mono": "'JetBrains Mono', Consolas, monospace"
+      },
+      "shape": {
+        "radius": "14px",
+        "radius-sm": "8px",
+        "border-width": "1px",
+        "font-scale": "1",
+        "shadow": "0 10px 30px rgba(0,0,0,.5)"
+      },
+      "colors": {
+        "bg": "#181818",
+        "bg-sidebar": "#222222",
+        "bg-elevated": "#282828",
+        "bg-hover": "#2e2e2e",
+        "bg-active": "#363636",
+        "border": "#393939",
+        "line2": "#474747",
+        "text": "#f1f1f1",
+        "text-muted": "#b9b9b9",
+        "text-faint": "#949494",
+        "accent": "#a58bd6",
+        "accent-hover": "#b9a3e0",
+        "accent-text": "#191919",
+        "accent-soft": "#2c2636",
+        "user-bubble": "#2c2c2c",
+        "user-bubble-text": "#f1f1f1",
+        "code-bg": "#1f1f1f",
+        "code-text": "#e8e8e8",
+        "link": "#c2adea",
+        "success": "#7bd88f",
+        "warning": "#f2c14e",
+        "danger": "#ff7b6e",
+        "focus-ring": "#a58bd6"
+      },
+      "family": "comet"
+    },
     {
       "id": "clay-dark",
       "name": "Clay Dark",

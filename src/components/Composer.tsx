@@ -1,5 +1,6 @@
 import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
-import { ArrowUp, BookMarked, Check, FileImage, FileText, Library, MessageSquareShare, Plus, Settings2, Square, X } from "./icons";
+import { BookMarked, Check, FileImage, FileText, Library, MessageSquareShare, Settings2, Square, X } from "./icons";
+import { ClipIcon, SendIcon } from "./comet";
 import { MAX_ATTACHMENTS, fileToAttachment, type Attachment } from "../lib/attachments";
 import type { Chat, Collection, SavedPrompt } from "../lib/types";
 import type { Privacy } from "../lib/providers";
@@ -55,9 +56,11 @@ export const Composer = forwardRef<
     /** collections the open project brings along (cannot be removed here) */
     projectKnowledgeIds?: string[];
     onToggleCollection: (id: string) => void;
+    /** Home: the composer sits in the middle of the page and is taller */
+    home?: boolean;
   }
 >(function Composer(
-  { onSend, draft, onDraftChange, blockedReason, operationNotice, stopDisabled, stopLabel, canSeeImages = true, onGetModels, onStop, streaming, disabled, placeholder, prompts, onManagePrompts, gauge, modelPicker, modelName, privacy, chats, linkedChats, onLinkChat, onUnlinkChat, collections, knowledgeIds, projectKnowledgeIds = [], onToggleCollection },
+  { home = false, onSend, draft, onDraftChange, blockedReason, operationNotice, stopDisabled, stopLabel, canSeeImages = true, onGetModels, onStop, streaming, disabled, placeholder, prompts, onManagePrompts, gauge, modelPicker, modelName, privacy, chats, linkedChats, onLinkChat, onUnlinkChat, collections, knowledgeIds, projectKnowledgeIds = [], onToggleCollection },
   handle,
 ) {
   const [panel, setPanel] = useState<null | "chats" | "knowledge">(null);
@@ -106,8 +109,8 @@ export const Composer = forwardRef<
     const el = ref.current;
     if (!el) return;
     el.style.height = "auto";
-    el.style.height = Math.min(el.scrollHeight, 280) + "px";
-  }, [text]);
+    el.style.height = Math.max(home ? 72 : 0, Math.min(el.scrollHeight, 280)) + "px";
+  }, [text, home]);
 
   useEffect(() => {
     ref.current?.focus();
@@ -148,10 +151,10 @@ export const Composer = forwardRef<
   };
 
   return (
-    <div className="mx-auto w-full px-6 pb-3 pt-1" style={{ maxWidth: "calc(var(--chat-w, 48rem) + 3rem)" }}>
+    <div className={`mx-auto w-full shrink-0 px-6 ${home ? "pb-3 pt-0" : "pb-4 pt-1"}`} style={{ maxWidth: "calc(var(--chat-w, 50rem) + 3rem)" }} data-testid="composer" data-home={home}>
       <div
-        className={`relative rounded-[26px] border bg-el shadow-[0_2px_10px_-4px_rgb(0_0_0/0.08)] transition-[border-color,box-shadow] duration-200 focus-within:border-[color-mix(in_srgb,var(--pm-mu)_40%,var(--pm-line2))] focus-within:shadow-[0_6px_24px_-8px_rgb(0_0_0/0.16)] ${
-          dragging ? "border-ac bg-acs shadow-[0_0_0_4px_var(--pm-ring-soft)]" : "border-line2"
+        className={`relative rounded-[16px] border bg-el transition-[border-color,box-shadow] duration-150 focus-within:border-[color-mix(in_srgb,var(--pm-mu)_45%,var(--pm-line2))] ${home ? "shadow-[0_8px_28px_-14px_rgb(0_0_0/0.18)]" : "shadow-[0_2px_10px_-6px_rgb(0_0_0/0.12)]"} ${
+          dragging ? "border-ac shadow-[0_0_0_4px_var(--pm-ring-soft)]" : "border-line2"
         }`}
         onDragOver={(e) => {
           if (e.dataTransfer.types.includes("Files")) {
@@ -321,15 +324,20 @@ export const Composer = forwardRef<
             }
           }}
           placeholder={placeholder ?? "Message Prometheus…"}
-          className="block max-h-[280px] w-full resize-none bg-transparent px-5 pb-1 pt-4 text-[15px] leading-relaxed outline-none placeholder:text-fa"
+          aria-label="Message"
+          className="block max-h-[280px] w-full resize-none bg-transparent px-4 pb-1 pt-3.5 text-[15px] leading-relaxed outline-none placeholder:text-fa"
         />
-        <div className="flex h-14 items-center gap-1 px-3 pb-1">
+        <div className="flex h-[52px] items-center gap-1 px-2 pb-1">
+          <div className="min-w-0 shrink">{modelPicker}</div>
+          <div className="flex-1" />
+          {gauge}
           <Popover
             side="top"
+            align="right"
             className="w-72"
             trigger={(toggle, open) => (
-              <IconBtn label="Add files, prompts or knowledge" tip="none" size="lg" onClick={() => { setPanel(null); toggle(); }} active={open}>
-                <Plus size={19} className={`transition-transform duration-200 ${open ? "rotate-45" : ""}`} />
+              <IconBtn label="Attach files, prompts or knowledge" size="lg" onClick={() => { setPanel(null); toggle(); }} active={open}>
+                <ClipIcon size={19} />
               </IconBtn>
             )}
           >
@@ -389,16 +397,13 @@ export const Composer = forwardRef<
               )
             }
           </Popover>
-          <div className="flex-1" />
-          {gauge}
-          {modelPicker}
           {streaming ? (
             <button
               onClick={onStop}
               title={stopLabel ?? "Stop (Esc)"}
               aria-label="Stop"
               disabled={stopDisabled}
-              className="press ml-1.5 flex h-9 w-9 animate-pop-in items-center justify-center rounded-pill bg-inv text-invt hover:opacity-85 disabled:opacity-50"
+              className="press ml-1 flex h-9 w-9 animate-pop-in items-center justify-center rounded-[10px] bg-pri text-prit hover:bg-pri2 disabled:opacity-50"
             >
               <Square size={12} fill="currentColor" />
             </button>
@@ -408,16 +413,17 @@ export const Composer = forwardRef<
               disabled={!canSend}
               title="Send (Enter)"
               aria-label="Send"
-              className={`press ml-1.5 flex h-9 w-9 items-center justify-center rounded-pill transition-[background-color,color,transform] duration-200 ${
-                canSend ? "bg-ac text-act shadow-[0_2px_8px_-2px_var(--pm-ac)] hover:bg-ac2" : "bg-hover text-fa"
+              className={`press ml-1 flex h-9 w-9 items-center justify-center rounded-[10px] border transition-[background-color,color,border-color] duration-150 ${
+                canSend ? "border-pri bg-pri text-prit hover:bg-pri2" : "border-line2 bg-el text-fa"
               }`}
             >
-              <ArrowUp size={18} className={`transition-transform duration-200 ${canSend ? "" : "translate-y-px"}`} />
+              <SendIcon size={18} />
             </button>
           )}
         </div>
       </div>
-      <p data-testid="privacy-note" data-mode={privacy?.mode ?? "device"} className={`mt-2 text-center text-[11.5px] ${privacy?.mode === "cloud" ? "font-medium text-warn" : "text-fa"}`}>
+      {/* Disclosure before anything leaves the PC. On-device chats need no permanent status line, so it is kept for screen readers only. */}
+      <p data-testid="privacy-note" data-mode={privacy?.mode ?? "device"} className={!privacy || privacy.mode === "device" ? "sr-only" : `mt-2 text-center text-[12px] ${privacy.mode === "cloud" ? "font-medium text-warn" : "text-mu"}`}>
         {privacyNote(modelName, privacy)}
       </p>
     </div>

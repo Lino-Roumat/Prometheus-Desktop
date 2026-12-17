@@ -12,7 +12,8 @@ import {
   FileDown,
   FileText,
   Languages,
-  Menu,
+  GitBranch,
+  MoreHorizontal,
   NotebookPen,
   Pencil,
   RotateCcw,
@@ -164,11 +165,11 @@ export function UserMessage({
         </div>
       )}
       {msg.content && (
-      <div data-testid="user-bubble" className="max-w-[80%] whitespace-pre-wrap break-words rounded-[22px] bg-bub px-4 py-2.5 text-[15px] leading-relaxed text-bubt">
+      <div data-testid="user-bubble" className="max-w-[80%] whitespace-pre-wrap break-words rounded-[16px] bg-bub px-4 py-2.5 text-[16px] leading-[1.6] text-bubt">
         {msg.content}
       </div>
       )}
-      <div className="mt-1 flex items-center gap-0.5 opacity-0 transition-opacity duration-150 focus-within:opacity-100 group-hover/msg:opacity-100">
+      <div className="msg-tools mt-1 flex h-8 items-center gap-0.5" data-testid="user-actions">
         <IconBtn size="sm" label={copied ? "Copied" : "Copy"} onClick={() => copy(msg.content)}>
           {copied ? <Check size={15} className="text-ok" /> : <Copy size={15} />}
         </IconBtn>
@@ -196,6 +197,8 @@ export interface AssistantActions {
   onSaveNote: () => void;
   onDelete: () => void;
   onExportChat: () => void;
+  /** copies the conversation up to this answer into a new chat */
+  onBranch?: () => void;
   onSpeak: () => void;
   onOpenSource: (s: Source) => void;
 }
@@ -227,6 +230,7 @@ export function AssistantMessage({
 }) {
   const [userOpen, setUserOpen] = useState<boolean | null>(null);
   const [saved, setSaved] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
   const { copied, copy } = useCopy();
   const thinking = msg.thinking?.trim();
   const thinkingNow = !!streaming && !msg.content;
@@ -250,9 +254,9 @@ export function AssistantMessage({
   const translation = translationDraft ?? (msg.translation ? { lang: msg.translation_lang ?? "", text: msg.translation } : null);
 
   return (
-    <div className={`group/msg flex gap-3.5 ${streaming ? "animate-msg-in" : ""}`}>
-      <span className={!streaming && Date.now() - msg.created_at < 2500 ? "mascot-hop inline-flex h-8 shrink-0" : "inline-flex h-8 shrink-0"}>
-        <Mascot state={mascotState} size={32} />
+    <div className={`group/msg flex gap-3 ${streaming ? "animate-msg-in" : ""}`} data-testid="assistant-message">
+      <span className={`mt-0.5 inline-flex h-7 shrink-0 ${!streaming && Date.now() - msg.created_at < 2500 ? "mascot-hop" : ""}`}>
+        <Mascot state={mascotState} size={28} />
       </span>
       <div className="min-w-0 flex-1">
       {thinking && (
@@ -272,7 +276,7 @@ export function AssistantMessage({
           </div>
         </div>
       )}
-      <div className={`prose max-w-none text-[15px] ${thinking ? "" : "pt-1"} ${streaming && msg.content && !openFence ? "streaming-caret" : ""}`}>
+      <div className={`prose max-w-none text-[16px] ${thinking ? "" : "pt-0.5"} ${streaming && msg.content && !openFence ? "streaming-caret" : ""}`}>
         {streaming && !msg.content && !thinking && (
           <div className="-mt-1 flex h-8 items-center text-[14px]" data-testid="waiting">
             <span className="shimmer-text">Thinking…</span>
@@ -331,121 +335,129 @@ export function AssistantMessage({
       )}
 
       {!streaming && actions && (
-        <div data-testid="answer-actions" className={`-ml-1.5 mt-2 flex min-w-0 items-center gap-0.5 transition-opacity duration-150 focus-within:opacity-100 group-hover/msg:opacity-100 ${msg.error ? "opacity-100" : "opacity-0"}`}>
+        <div className="-ml-1.5 mt-2 flex h-8 min-w-0 items-center gap-0.5">
           {versions && versions.count > 1 && (
-            <div className="mr-1 flex items-center text-[12px] font-medium text-mu">
-              <IconBtn label="Previous answer" onClick={versions.onPrev} disabled={versions.index === 0 || busy}>
-                <ChevronLeft size={14} />
+            <div className="mr-1.5 flex items-center text-[12.5px] font-medium text-mu" data-testid="version-stepper">
+              <IconBtn size="sm" label="Previous version" onClick={versions.onPrev} disabled={versions.index === 0 || busy}>
+                <ChevronLeft size={15} />
               </IconBtn>
-              <span className="min-w-7 text-center tabular-nums">
-                {versions.index + 1}/{versions.count}
+              <span className="min-w-[3.25rem] text-center tabular-nums" aria-live="polite">
+                v{versions.index + 1} of {versions.count}
               </span>
-              <IconBtn label="Next answer" onClick={versions.onNext} disabled={versions.index === versions.count - 1 || busy}>
-                <ChevronRight size={14} />
+              <IconBtn size="sm" label="Next version" onClick={versions.onNext} disabled={versions.index === versions.count - 1 || busy}>
+                <ChevronRight size={15} />
               </IconBtn>
             </div>
           )}
-          <IconBtn size="sm" label={copied ? "Copied" : "Copy"} onClick={() => copy(msg.content)}>
-            {copied ? <Check size={15} className="text-ok" /> : <Copy size={15} />}
-          </IconBtn>
-          <IconBtn size="sm" label={speaking ? "Stop reading" : "Read aloud"} onClick={actions.onSpeak} active={speaking}>
-            {speaking ? <Square size={13} fill="currentColor" /> : <Volume2 size={15} />}
-          </IconBtn>
-          <IconBtn size="sm" label="Regenerate" onClick={actions.onRegenerate} disabled={busy}>
-            <RotateCcw size={15} />
-          </IconBtn>
-          <Popover
-            side="top"
-            className="w-80"
-            trigger={(toggle, open) => (
-              <IconBtn size="sm" label="Answer with another model" onClick={toggle} active={open} disabled={busy}>
-                <AtSign size={15} />
+          <div data-testid="answer-actions" data-open={!!msg.error || menuOpen} className="msg-tools flex min-w-0 items-center gap-0.5">
+            <IconBtn size="sm" label={copied ? "Copied" : "Copy"} onClick={() => copy(msg.content)}>
+              {copied ? <Check size={15} className="text-ok" /> : <Copy size={15} />}
+            </IconBtn>
+            <IconBtn size="sm" label={speaking ? "Stop reading" : "Read aloud"} onClick={actions.onSpeak} active={speaking}>
+              {speaking ? <Square size={13} fill="currentColor" /> : <Volume2 size={15} />}
+            </IconBtn>
+            <IconBtn size="sm" label="Regenerate" onClick={actions.onRegenerate} disabled={busy}>
+              <RotateCcw size={15} />
+            </IconBtn>
+            <Popover
+              side="top"
+              className="w-80"
+              onOpenChange={setMenuOpen}
+              trigger={(toggle, open) => (
+                <IconBtn size="sm" label="Answer with another model" onClick={toggle} active={open} disabled={busy}>
+                  <AtSign size={15} />
+                </IconBtn>
+              )}
+            >
+              {(close) => (
+                <div className="max-h-80 overflow-y-auto">
+                  <MenuLabel>Answer again with</MenuLabel>
+                  {models.map((m) => (
+                    <MenuItem
+                      key={m.name}
+                      label={
+                        <span className="flex flex-wrap items-center gap-1.5">
+                          {m.cloud ? m.cloud.label || m.cloud.modelId : m.name}
+                          {m.cloud ? <CloudTag name={m.cloud.providerName} /> : <span className="rounded-pill bg-oks px-1.5 py-0.5 text-[10px] font-semibold text-ok">Local</span>}
+                          <CapabilityBadges caps={m.capabilities} />
+                        </span>
+                      }
+                      hint={m.cloud ? undefined : m.parameter_size ?? undefined}
+                      checked={m.name === msg.model}
+                      onClick={() => {
+                        close();
+                        actions.onAnswerWith(m.name);
+                      }}
+                    />
+                  ))}
+                </div>
+              )}
+            </Popover>
+            <Popover
+              side="top"
+              className="w-52"
+              onOpenChange={setMenuOpen}
+              trigger={(toggle, open) => (
+                <IconBtn size="sm" label="Translate" onClick={toggle} active={open} disabled={busy}>
+                  <Languages size={15} />
+                </IconBtn>
+              )}
+            >
+              {(close) => (
+                <div className="max-h-80 overflow-y-auto">
+                  <MenuLabel>Translate into</MenuLabel>
+                  {LANGUAGES.map((l) => (
+                    <MenuItem
+                      key={l}
+                      label={l}
+                      checked={l === translateLang}
+                      onClick={() => {
+                        close();
+                        actions.onTranslate(l);
+                      }}
+                    />
+                  ))}
+                </div>
+              )}
+            </Popover>
+            {actions.onBranch && (
+              <IconBtn size="sm" label="Branch into a new chat" onClick={actions.onBranch} disabled={busy}>
+                <GitBranch size={15} />
               </IconBtn>
             )}
-          >
-            {(close) => (
-              <div className="max-h-80 overflow-y-auto">
-                <MenuLabel>Answer again with</MenuLabel>
-                {models.map((m) => (
+            <Popover
+              side="top"
+              className="w-56"
+              onOpenChange={setMenuOpen}
+              trigger={(toggle, open) => (
+                <IconBtn size="sm" label="More actions" onClick={toggle} active={open}>
+                  <MoreHorizontal size={16} />
+                </IconBtn>
+              )}
+            >
+              {(close) => (
+                <>
                   <MenuItem
-                    key={m.name}
-                    label={
-                      <span className="flex flex-wrap items-center gap-1.5">
-                        {m.cloud ? m.cloud.label || m.cloud.modelId : m.name}
-                        {m.cloud && <CloudTag name={m.cloud.providerName} />}
-                        <CapabilityBadges caps={m.capabilities} />
-                      </span>
-                    }
-                    hint={m.cloud ? undefined : m.parameter_size ?? undefined}
-                    checked={m.name === msg.model}
+                    icon={saved ? <Check size={14} /> : <NotebookPen size={14} />}
+                    label={saved ? "Saved to Notes" : "Save to Notes"}
                     onClick={() => {
                       close();
-                      actions.onAnswerWith(m.name);
+                      actions.onSaveNote();
+                      setSaved(true);
+                      setTimeout(() => setSaved(false), 2000);
                     }}
                   />
-                ))}
-              </div>
-            )}
-          </Popover>
-          <Popover
-            side="top"
-            className="w-52"
-            trigger={(toggle, open) => (
-              <IconBtn size="sm" label="Translate" onClick={toggle} active={open} disabled={busy}>
-                <Languages size={15} />
-              </IconBtn>
-            )}
-          >
-            {(close) => (
-              <div className="max-h-80 overflow-y-auto">
-                <MenuLabel>Translate into</MenuLabel>
-                {LANGUAGES.map((l) => (
-                  <MenuItem
-                    key={l}
-                    label={l}
-                    checked={l === translateLang}
-                    onClick={() => {
-                      close();
-                      actions.onTranslate(l);
-                    }}
-                  />
-                ))}
-              </div>
-            )}
-          </Popover>
-          <IconBtn
-            label={saved ? "Saved to Notes" : "Save to Notes"}
-            onClick={() => {
-              actions.onSaveNote();
-              setSaved(true);
-              setTimeout(() => setSaved(false), 2000);
-            }}
-          >
-            {saved ? <Check size={15} className="text-ok" /> : <NotebookPen size={15} />}
-          </IconBtn>
-          <IconBtn size="sm" label="Delete" onClick={actions.onDelete} disabled={busy}>
-            <Trash2 size={15} />
-          </IconBtn>
-          <Popover
-            side="top"
-            className="w-56"
-            trigger={(toggle, open) => (
-              <IconBtn size="sm" label="More actions" onClick={toggle} active={open}>
-                <Menu size={15} />
-              </IconBtn>
-            )}
-          >
-            {(close) => (
-              <>
-                <MenuItem icon={<ClipboardList size={14} />} label="Copy as plain text" onClick={() => { close(); copy(plainText(msg.content)); }} />
-                {translation && (
-                  <MenuItem icon={<Copy size={14} />} label="Copy translation" onClick={() => { close(); copy(translation.text); }} />
-                )}
-                <Divider />
-                <MenuItem icon={<FileDown size={14} />} label="Export whole chat…" onClick={() => { close(); actions.onExportChat(); }} />
-              </>
-            )}
-          </Popover>
+                  <MenuItem icon={<ClipboardList size={14} />} label="Copy as plain text" onClick={() => { close(); copy(plainText(msg.content)); }} />
+                  {translation && (
+                    <MenuItem icon={<Copy size={14} />} label="Copy translation" onClick={() => { close(); copy(translation.text); }} />
+                  )}
+                  <MenuItem icon={<FileDown size={14} />} label="Export whole chat…" onClick={() => { close(); actions.onExportChat(); }} />
+                  <Divider />
+                  <MenuItem icon={<Trash2 size={14} />} label="Delete this answer…" danger disabled={busy} onClick={() => { close(); actions.onDelete(); }} />
+                </>
+              )}
+            </Popover>
+          </div>
           <UsageBadge u={msg} />
         </div>
       )}

@@ -52,9 +52,18 @@ export async function loadSettings(): Promise<Settings> {
     s.accent = map[String(s.accent)] ?? "theme";
     await saveSettings({ accent: s.accent, accentV2: true } as unknown as Settings);
   }
+  // Comet design: the Comet look becomes everyone's starting point once, with the default theme accent so the
+  // companion's colour shows. Like the Clay move, people can switch back in Settings > Appearance.
+  if (!rows.some((r) => r.key === "cometMigrated")) {
+    s.themeId = "comet";
+    s.accent = "theme";
+    s.sidebarWidth = 256;
+    s.appIcon = "orbit-charcoal";
+    await saveSettings({ themeId: "comet", accent: "theme", sidebarWidth: 256, appIcon: "orbit-charcoal", cometMigrated: true } as unknown as Settings);
+  }
   // v0.5.13: llama.cpp launch settings, filled in with defaults for anything not saved yet
   s.llamacpp = { ...DEFAULT_SETTINGS.llamacpp, ...((s.llamacpp as object) ?? {}) };
-  s.themeId = old_system(String(s.themeId)) ? "prometheus" : familyId(String(s.themeId));
+  s.themeId = old_system(String(s.themeId)) ? "comet" : familyId(String(s.themeId));
   return s as unknown as Settings;
 }
 const old_system = (id: string) => id === "system";

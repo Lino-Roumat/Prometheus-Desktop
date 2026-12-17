@@ -15,14 +15,14 @@ type BtnVariant = "primary" | "secondary" | "ghost" | "danger" | "soft" | "inver
 type BtnSize = "sm" | "md" | "lg";
 
 const BTN_BASE =
-  "pm-btn press relative inline-flex shrink-0 select-none items-center justify-center gap-2 whitespace-nowrap rounded-pill font-semibold disabled:pointer-events-none disabled:opacity-45";
+  "pm-btn press relative inline-flex shrink-0 select-none items-center justify-center gap-2 whitespace-nowrap rounded-btn font-semibold disabled:pointer-events-none disabled:opacity-45";
 const BTN_SIZE: Record<BtnSize, string> = {
   sm: "h-7 px-3 text-[12.5px] gap-1.5",
   md: "h-8 px-3.5 text-[13px]",
   lg: "h-[2.375rem] px-5 text-[14px]",
 };
 const BTN_VARIANT: Record<BtnVariant, string> = {
-  primary: "bg-ac text-act hover:bg-ac2 shadow-[inset_0_1px_0_rgb(255_255_255/0.14)]",
+  primary: "bg-pri text-prit hover:bg-pri2",
   secondary: "border border-line2 bg-el text-tx hover:bg-hover hover:border-line2",
   ghost: "text-mu hover:bg-hover hover:text-tx",
   soft: "bg-acs text-ac hover:bg-ac hover:text-act",
@@ -79,7 +79,7 @@ export function IconBtn({
       disabled={disabled}
       onClick={onClick}
       className={cx(
-        "group/tip press relative inline-flex shrink-0 items-center justify-center rounded-pill text-mu hover:bg-hover hover:text-tx disabled:pointer-events-none disabled:opacity-35",
+        "group/tip press relative inline-flex shrink-0 items-center justify-center rounded-btn text-mu hover:bg-hover hover:text-tx disabled:pointer-events-none disabled:opacity-35",
         variant === "outline" && "border border-line2 bg-el",
         active && "bg-active text-tx",
         dim,
@@ -131,7 +131,10 @@ export function Popover({
 }) {
   const [inner, setInner] = useState(false);
   const isOpen = open ?? inner;
-  const set = (o: boolean) => (onOpenChange ? onOpenChange(o) : setInner(o));
+  const set = (o: boolean) => {
+    if (open === undefined) setInner(o);
+    onOpenChange?.(o);
+  };
   const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {

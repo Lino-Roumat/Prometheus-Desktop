@@ -1,23 +1,40 @@
 import { btnClass, IconTile as Tile } from "./ui";
-import { ArrowLeft } from "./icons";
+import { ChevronLeft } from "./icons";
 
 /**
- * Title row of every full page (Knowledge, Projects, Creations, Settings): 56 px tall, 28 px side padding,
- * an optional back button, the title, then actions on the right.
+ * Title of every full page (Projects, Knowledge, Creations): a 26 px Manrope heading inside the page, under the
+ * app's single window row, with a quiet "‹ Back to …" link above it and actions on the right. Comet keeps one
+ * header row for the window, so pages no longer draw a second bar.
  */
-export function PageHeader({ title, children, onBack, backLabel, leading }: { title: React.ReactNode; children?: React.ReactNode; onBack?: () => void; backLabel?: string; leading?: React.ReactNode }) {
+export function PageHeader({
+  title,
+  children,
+  onBack,
+  backLabel,
+  leading,
+  desc,
+}: {
+  title: React.ReactNode;
+  children?: React.ReactNode;
+  onBack?: () => void;
+  backLabel?: string;
+  leading?: React.ReactNode;
+  desc?: React.ReactNode;
+}) {
   return (
-    <header data-tauri-drag-region className="mx-auto flex h-14 w-full max-w-[64rem] shrink-0 items-center gap-2 px-7">
+    <header className="mx-auto w-full max-w-[64rem] shrink-0 px-7 pb-5 pt-4">
       {onBack && (
-        <button onClick={onBack} aria-label={backLabel ?? "Back"} title={backLabel ?? "Back"} className="press -ml-2 flex h-8 w-8 items-center justify-center rounded-pill text-mu hover:bg-hover hover:text-tx">
-          <ArrowLeft size={17} />
+        <button onClick={onBack} aria-label={backLabel ?? "Back"} className="press -ml-1.5 mb-1.5 flex h-7 items-center gap-1 rounded-btn px-1.5 text-[13px] font-medium text-mu hover:bg-hover hover:text-tx">
+          <ChevronLeft size={15} />
+          {(backLabel ?? "Back").replace(/^Back to /, "")}
         </button>
       )}
-      {leading}
-      <h1 data-tauri-drag-region className="min-w-0 flex-1 truncate text-[15px] font-semibold text-tx">
-        {title}
-      </h1>
-      {children && <div className="flex shrink-0 items-center gap-2">{children}</div>}
+      <div className="flex min-h-10 items-center gap-3">
+        {leading}
+        <h1 className="font-brand min-w-0 flex-1 truncate text-[26px] font-bold leading-tight tracking-[-0.02em] text-tx">{title}</h1>
+        {children && <div className="flex shrink-0 items-center gap-2">{children}</div>}
+      </div>
+      {desc && <p className="mt-1.5 max-w-[44rem] text-[14px] leading-relaxed text-mu">{desc}</p>}
     </header>
   );
 }

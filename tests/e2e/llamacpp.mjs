@@ -167,7 +167,9 @@ check("no help card once a model is ready", (await page.locator('[data-testid="e
 await page.evaluate(() => localStorage.removeItem("mock.ollamaDown"));
 await page.reload();
 await page.waitForSelector("textarea");
-await page.click('[data-testid="engine-status"]');
+// Comet: no permanent status row once everything is connected, so go through Settings > Models.
+await page.locator("aside").getByText("Settings", { exact: true }).click();
+await page.locator("nav").getByText("Models", { exact: true }).click();
 await page.click('[data-testid="engine-card-ollama"]');
 await page.click('[data-testid="get-models"]');
 await page.waitForSelector('[data-testid="catalog"]');

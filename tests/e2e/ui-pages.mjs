@@ -24,7 +24,9 @@ const check = (name, ok, extra = "") => { console.log((ok ? "PASS " : "FAIL ") +
 const side = page.locator("aside");
 
 check("no flame in the top bar", (await page.locator("[data-tauri-drag-region] > img").count()) === 0);
-for (const n of ["Search", "Chats", "Knowledge", "Projects", "Settings"]) check(`sidebar has ${n}`, await side.getByText(n, { exact: true }).first().isVisible());
+for (const n of ["New chat", "Search", "Projects", "Knowledge", "Creations", "Settings"]) check(`sidebar has ${n}`, await side.getByText(n, { exact: true }).first().isVisible());
+const navOrder = await side.locator("nav[aria-label=Main] button").allInnerTexts();
+check("sidebar order follows the Comet contract", navOrder.map((t) => t.split("\n")[0].trim()).join(",") === "New chat,Search,Projects,Knowledge,Creations", navOrder.join(","));
 
 // Projects page
 await side.getByText("Projects", { exact: true }).click();
@@ -37,7 +39,7 @@ await page.screenshot({ path: "/tmp/ui-projects.png" });
 // Knowledge page
 await side.getByText("Knowledge", { exact: true }).click();
 check("knowledge page", await page.isVisible("h1:has-text('Knowledge')") && await page.isVisible("text=1 note"));
-await page.click("text=Notes >> nth=0");
+await page.locator("main").getByText("Notes", { exact: true }).first().click();
 check("collection opens notes", await page.isVisible("text=Camel facts"));
 await page.screenshot({ path: "/tmp/ui-knowledge.png" });
 
@@ -53,11 +55,14 @@ check("enter opens the chat", !(await page.isVisible("[role=dialog]")) && await 
 
 // Settings page
 await side.getByText("Settings", { exact: true }).click();
-for (const n of ["General", "Appearance", "Models", "Memory", "Web search", "Data and privacy", "About and updates"]) {
+for (const n of ["General", "Appearance", "Personalization", "Memory", "Models", "Tools & Connectors", "Privacy & Security", "Data & Storage", "About"]) {
   await page.locator("nav").getByText(n, { exact: true }).click();
   check(`settings section ${n}`, await page.isVisible(`h2:has-text("${n}")`));
 }
 await page.locator("nav").getByText("Appearance", { exact: true }).click();
+check("Comet hides the pixel icon option", !(await page.isVisible("button:has-text('Chunky pixel art')")));
+await page.click('[data-testid="more-looks"]');
+await page.getByRole("button", { name: /^Clay/ }).first().click();
 await page.click("button:has-text('Chunky pixel art')");
 check("icon style pixel applies", (await page.evaluate(() => document.documentElement.dataset.icons)) === "pixel");
 await page.screenshot({ path: "/tmp/ui-settings-pixel.png" });

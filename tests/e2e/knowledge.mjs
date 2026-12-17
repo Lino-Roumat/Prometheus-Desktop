@@ -56,6 +56,13 @@ await page.screenshot({ path: "/tmp/kb-home.png" });
 
 // 4. ask the collection
 await page.click('[data-testid="collection-card"]');
+check("collection says no project uses it yet", (await page.locator('[data-testid="collection-projects"]').innerText()).includes("No project yet"));
+await page.click('[data-testid="collection-study"] >> button:has-text("Quiz me")');
+await page.waitForSelector('[data-testid="knowledge-chips"] >> text=Camels');
+check("Quiz me starts a chat with the collection and a quiz prompt", (await page.inputValue("textarea")).startsWith("Quiz me on “Camels”"));
+await page.fill("textarea", "");
+await side.getByText("Knowledge", { exact: true }).click();
+await page.click('[data-testid="collection-card"]');
 await page.click("button:has-text('Ask this collection')");
 await page.waitForSelector('[data-testid="knowledge-chips"] >> text=Camels');
 check("chat starts with the collection attached", true);

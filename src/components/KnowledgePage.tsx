@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { Check, FileText, Library, MessageSquare, MoreHorizontal, NotebookPen, Pencil, Plus, Trash2, Upload, Sparkles } from "./icons";
+import { Check, ClipboardList, FileText, Library, MessageSquare, MoreHorizontal, NotebookPen, Pencil, Plus, ScrollText, Trash2, Upload, Sparkles } from "./icons";
+import { ProjectsIcon } from "./comet";
 import type { Collection, KDocument, Note } from "../lib/types";
 import * as kb from "../lib/knowledge";
 import { PageHeader, pageBody } from "./PageHeader";
@@ -80,6 +81,8 @@ export function KnowledgePage({
   onInstallEmbed,
   onAskCollection,
   onOpenChat,
+  onOpenProject,
+  projects,
   focus,
   onFocusHandled,
 }: {
@@ -88,8 +91,10 @@ export function KnowledgePage({
   cfg: kb.KnowledgeConfig;
   embedInstalling: boolean;
   onInstallEmbed: () => void;
-  onAskCollection: (collectionId: string) => void;
+  onAskCollection: (collectionId: string, prompt?: string) => void;
   onOpenChat: (chatId: string) => void;
+  onOpenProject: (projectId: string) => void;
+  projects: { id: string; name: string }[];
   focus: KnowledgeFocus;
   onFocusHandled: () => void;
 }) {
@@ -99,10 +104,12 @@ export function KnowledgePage({
   const [q, setQ] = useState("");
   const [creating, setCreating] = useState(false);
   const [needsEmbeds, setNeedsEmbeds] = useState<string[]>([]);
+  const [links, setLinks] = useState<Record<string, string[]>>({});
 
   const refresh = async () => {
     setCollections(await kb.listCollections());
     setNeedsEmbeds(await kb.documentsNeedingEmbeddings());
+    setLinks(await kb.listProjectLinks());
   };
   useEffect(() => {
     refresh();
@@ -120,6 +127,8 @@ export function KnowledgePage({
   const showNotes = !term || "notes saved answers".includes(term);
   const shown = collections.filter((c) => !term || c.name.toLowerCase().includes(term));
   const open = collections.find((c) => c.id === openId) ?? null;
+  // listProjectLinks is keyed by project: turn it round so each collection knows which projects can use it.
+  const usedBy = (collectionId: string) => projects.filter((p) => (links[p.id] ?? []).includes(collectionId));
 
   if (open && openDoc) {
     return <DocumentViewer docId={openDoc.id} passage={openDoc.passage} collection={open} onBack={() => setOpenDoc(null)} onOpenChat={onOpenChat} />;
@@ -131,15 +140,17 @@ export function KnowledgePage({
         cfg={cfg}
         onBack={() => setOpenId(null)}
         onOpenDoc={(id) => setOpenDoc({ id })}
-        onAsk={() => onAskCollection(open.id)}
+        onAsk={(prompt) => onAskCollection(open.id, prompt)}
         onDeleted={() => setOpenId(null)}
+        usedBy={usedBy(open.id)}
+        onOpenProject={onOpenProject}
       />
     );
   }
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <PageHeader title="Knowledge">
+      <PageHeader title="Knowledge" desc="Your notes and documents. Chats can quote them, with the source shown, and projects can share them.">
         <Button variant="primary" icon={<Plus size={15} />} onClick={() => setCreating(true)}>
           New collection
         </Button>
@@ -164,7 +175,7 @@ export function KnowledgePage({
                 testId="collection-card"
                 icon={c.icon ? <span className="leading-none">{c.icon}</span> : <Library size={18} />}
                 title={c.name}
-                meta={`${c.doc_count} ${c.doc_count === 1 ? "document" : "documents"} · ${formatBytes(c.bytes)}`}
+                meta={`${c.doc_count} ${c.doc_count === 1 ? "document" : "documents"} · ${formatBytes(c.bytes)}${usedBy(c.id).length ? ` · ${usedBy(c.id).length} ${usedBy(c.id).length === 1 ? "project" : "projects"}` : ""}`}
                 footer={statusBadge(c.indexing, c.progress)}
                 onClick={() => setOpenId(c.id)}
               />
@@ -269,13 +280,17 @@ function CollectionPage({
   onOpenDoc,
   onAsk,
   onDeleted,
+  usedBy,
+  onOpenProject,
 }: {
   collection: Collection;
   cfg: kb.KnowledgeConfig;
   onBack: () => void;
   onOpenDoc: (id: string) => void;
-  onAsk: () => void;
+  onAsk: (prompt?: string) => void;
   onDeleted: () => void;
+  usedBy: { id: string; name: string }[];
+  onOpenProject: (id: string) => void;
 }) {
   const [docs, setDocs] = useState<Omit<KDocument, "text">[]>([]);
   const [menu, setMenu] = useState(false);
@@ -295,6 +310,7 @@ function CollectionPage({
   };
 
   const failed = docs.filter((d) => d.status === "failed");
+  const ready = docs.some((d) => d.status === "ready");
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <PageHeader title={collection.name} onBack={onBack} backLabel="Back to Knowledge">
@@ -313,7 +329,7 @@ function CollectionPage({
           <Divider />
           <MenuItem danger icon={<Trash2 size={15} />} label="Delete collection" onClick={() => { setMenu(false); setDialog("delete"); }} />
         </Popover>
-        <Button variant="secondary" icon={<MessageSquare size={15} />} onClick={onAsk} disabled={!docs.some((d) => d.status === "ready")}>
+        <Button variant="secondary" icon={<MessageSquare size={15} />} onClick={() => onAsk()} disabled={!ready}>
           Ask this collection
         </Button>
         <Button variant="primary" icon={<Plus size={15} />} onClick={() => input.current?.click()}>
@@ -329,6 +345,35 @@ function CollectionPage({
             </Badge>
             <Badge>{formatBytes(collection.bytes)}</Badge>
             {collection.indexing > 0 && <Badge tone="warn">Indexing {Math.round(collection.progress)}%</Badge>}
+          </div>
+          <div className="mb-6 grid gap-3 md:grid-cols-[1fr_1fr]">
+            <section data-testid="collection-study" className="rounded-card border border-line bg-el p-4">
+              <div className="text-[13.5px] font-semibold text-tx">Learn from it</div>
+              <p className="mt-0.5 text-[12.5px] leading-relaxed text-mu">Start a chat that reads this collection and quotes its sources.</p>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <Button size="sm" variant="secondary" icon={<ScrollText size={14} />} disabled={!ready} onClick={() => onAsk(`Summarize the documents in “${collection.name}”: the main points of each, then what they have in common.`)}>
+                  Summarize
+                </Button>
+                <Button size="sm" variant="secondary" icon={<ClipboardList size={14} />} disabled={!ready} onClick={() => onAsk(`Quiz me on “${collection.name}”. Ask one question at a time, wait for my answer, then tell me if I was right and quote the source.`)}>
+                  Quiz me
+                </Button>
+              </div>
+            </section>
+            <section data-testid="collection-projects" className="rounded-card border border-line bg-el p-4">
+              <div className="text-[13.5px] font-semibold text-tx">Projects that can use it</div>
+              {usedBy.length ? (
+                <div className="mt-2.5 flex flex-wrap gap-1.5">
+                  {usedBy.map((p) => (
+                    <button key={p.id} onClick={() => onOpenProject(p.id)} className="press flex h-7 items-center gap-1.5 rounded-btn border border-line px-2.5 text-[12.5px] font-medium text-tx hover:bg-hover">
+                      <ProjectsIcon size={13} />
+                      {p.name}
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                <p className="mt-0.5 text-[12.5px] leading-relaxed text-mu">No project yet. Add it from a project’s Files tab, or attach it to any chat with the paperclip.</p>
+              )}
+            </section>
           </div>
           <div
             data-testid="kb-dropzone"
