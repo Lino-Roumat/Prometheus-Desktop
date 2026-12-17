@@ -52,15 +52,37 @@ pub fn base(url: &str) -> String {
 }
 
 fn is_local(url: &str) -> bool {
-    let u = url.trim().to_lowercase();
-    let host = u.split("://").nth(1).unwrap_or(&u).split(['/', '?']).next().unwrap_or("");
-    host.starts_with("127.0.0.1") || host.starts_with("localhost") || host.starts_with("[::1]")
+    reqwest::Url::parse(url.trim()).ok().is_some_and(|url| {
+        let host = url.host_str().unwrap_or_default().trim_matches(['[', ']']);
+        host == "localhost" || host == "127.0.0.1" || host == "::1" || host.ends_with(".localhost")
+    })
+}
+
+/// Never forward inference bodies (including private prompts and images) to a different origin.
+pub(crate) fn inference_redirect_policy() -> reqwest::redirect::Policy {
+    reqwest::redirect::Policy::custom(|attempt| {
+        if attempt.previous().len() >= 10 {
+            return attempt.error("Too many inference redirects");
+        }
+        if attempt.previous().first().is_some_and(|first| first.origin() == attempt.url().origin()) {
+            attempt.follow()
+        } else {
+            attempt.error("The inference server redirected to a different origin")
+        }
+    })
+}
+
+fn redact_key(message: String, key: Option<&str>) -> String {
+    match key.map(str::trim).filter(|k| !k.is_empty()) {
+        Some(key) => message.replace(key, "[redacted]"),
+        None => message,
+    }
 }
 
 fn client_for(url: &str, timeout: Option<Duration>) -> Result<reqwest::Client, String> {
     // Cloud providers are on the internet, so this follows the system proxy settings, except for servers on
     // this PC (llama.cpp, LM Studio) which a proxy must never see.
-    let mut b = reqwest::Client::builder().connect_timeout(Duration::from_secs(20));
+    let mut b = reqwest::Client::builder().connect_timeout(Duration::from_secs(20)).redirect(inference_redirect_policy());
     if is_local(url) {
         b = b.no_proxy();
     }
@@ -173,11 +195,11 @@ pub async fn list_models(kind: &str, base_url: &str, key: Option<&str>) -> Resul
     let resp = with_auth(c.get(format!("{}/models", base(base_url))), kind, key)
         .send()
         .await
-        .map_err(|e| format!("Could not reach {}. Check that the server is running and the address is right, or check your internet connection. ({})", base(base_url), strip_url(&e)))?;
+        .map_err(|e| format!("Could not reach the provider. Check that the server is running and the address is right, or check your internet connection. ({})", strip_url(&e)))?;
     let status = resp.status();
     let text = resp.text().await.unwrap_or_default();
     if !status.is_success() {
-        return Err(describe_error(status.as_u16(), &text, "The provider"));
+        return Err(redact_key(describe_error(status.as_u16(), &text, "The provider"), key));
     }
     let v: Value = serde_json::from_str(&text).map_err(|_| "The address answered, but not like an AI model server (no model list).".to_string())?;
     let models = parse_models(kind, &v);
@@ -263,7 +285,7 @@ async fn send_with_fallbacks(
             .json(&body)
             .send()
             .await
-            .map_err(|e| format!("Could not reach {}. Check that it is running, or check your internet connection. ({})", base(p.base_url), strip_url(&e)))?;
+            .map_err(|e| format!("Could not reach the provider. Check that it is running, or check your internet connection. ({})", strip_url(&e)))?;
         if resp.status().is_success() {
             return Ok(resp);
         }
@@ -279,7 +301,7 @@ async fn send_with_fallbacks(
                 continue;
             }
         }
-        return Err(describe_error(status, &text, "The provider"));
+        return Err(redact_key(describe_error(status, &text, "The provider"), p.key));
     }
     Err("The provider kept rejecting the request.".into())
 }
@@ -334,7 +356,7 @@ pub async fn stream_chat(p: &ChatParams<'_>, cancel: &AtomicBool, emit: &mut (dy
             let Ok(v) = serde_json::from_str::<Value>(data) else { continue };
             if let Some(err) = v.get("error") {
                 let msg = err.get("message").and_then(|m| m.as_str()).or_else(|| err.as_str()).unwrap_or("The provider reported an error.");
-                return Err(msg.to_string());
+                return Err(redact_key(msg.to_string(), p.key));
             }
             if let Some(u) = v.get("usage").filter(|u| !u.is_null()) {
                 prompt_tokens = u.get("prompt_tokens").and_then(|x| x.as_u64()).or(prompt_tokens);
@@ -404,7 +426,7 @@ pub async fn stream_chat(p: &ChatParams<'_>, cancel: &AtomicBool, emit: &mut (dy
 pub async fn generate(p: &ChatParams<'_>) -> Result<String, String> {
     let c = client_for(p.base_url, Some(Duration::from_secs(120)))?;
     let resp = send_with_fallbacks(&c, p, false).await?;
-    let v: Value = resp.json().await.map_err(|e| e.to_string())?;
+    let v: Value = resp.json().await.map_err(|e| strip_url(&e))?;
     Ok(v.get("choices")
         .and_then(|c| c.get(0))
         .and_then(|c| c.get("message"))
@@ -564,7 +586,7 @@ mod tests {
 
     #[tokio::test]
     async fn explains_a_bad_key_without_repeating_it() {
-        let (url, _) = mock(vec![(401, "{\"error\":{\"message\":\"Incorrect API key provided\"}}".into(), "application/json")]).await;
+        let (url, _) = mock(vec![(401, "{\"error\":{\"message\":\"Incorrect API key provided: sk-secret\"}}".into(), "application/json")]).await;
         let m = msgs();
         let p = ChatParams { kind: "openai", base_url: &url, key: Some("sk-secret"), model: "gpt-4o", messages: &m, temperature: None };
         let (_, r) = run(&p).await;
@@ -572,6 +594,53 @@ mod tests {
         assert!(e.contains("did not accept the API key"));
         assert!(e.contains("Incorrect API key"));
         assert!(!e.contains("sk-secret"));
+    }
+
+    #[test]
+    fn only_actual_loopback_hosts_are_local() {
+        for url in ["http://localhost:1234/v1", "http://127.0.0.1:8080/v1", "http://[::1]:8080/v1"] {
+            assert!(is_local(url), "{url}");
+        }
+        for url in ["https://localhost.example.com/v1", "http://127.0.0.1.example.com/v1", "http://localhost@remote.example/v1"] {
+            assert!(!is_local(url), "{url}");
+        }
+    }
+
+    #[tokio::test]
+    async fn cross_origin_redirect_does_not_forward_inference_body() {
+        let target = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let target_addr = target.local_addr().unwrap();
+        let source = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let source_addr = source.local_addr().unwrap();
+        tokio::spawn(async move {
+            let (mut sock, _) = source.accept().await.unwrap();
+            let mut request = Vec::new();
+            let mut buf = [0; 1024];
+            loop {
+                let n = sock.read(&mut buf).await.unwrap();
+                if n == 0 { return; }
+                request.extend_from_slice(&buf[..n]);
+                if request.ends_with(b"private prompt") { break; }
+            }
+            let response = format!("HTTP/1.1 307 Temporary Redirect\r\nLocation: http://{target_addr}/chat\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+            sock.write_all(response.as_bytes()).await.unwrap();
+        });
+        let url = format!("http://{source_addr}/chat");
+        let client = client_for(&url, Some(Duration::from_secs(3))).unwrap();
+        assert!(client.post(&url).body("private prompt").send().await.is_err());
+        assert!(tokio::time::timeout(Duration::from_millis(100), target.accept()).await.is_err());
+    }
+
+    #[tokio::test]
+    async fn streaming_errors_do_not_echo_the_api_key() {
+        let sse = "data: {\"error\":{\"message\":\"Rejected sk-secret\"}}\n\n";
+        let (url, _) = mock(vec![(200, sse.into(), "text/event-stream")]).await;
+        let m = msgs();
+        let p = ChatParams { kind: "openai", base_url: &url, key: Some("sk-secret"), model: "x", messages: &m, temperature: None };
+        let (_, r) = run(&p).await;
+        let error = r.unwrap_err();
+        assert!(error.contains("[redacted]"));
+        assert!(!error.contains("sk-secret"));
     }
 
     #[tokio::test]
