@@ -136,7 +136,7 @@ function companionAccent(t: ThemeDef, companion: string | undefined, customAccen
   const dark = t.mode === "dark";
   const seed = (customAccent && /^#[0-9a-f]{6}$/i.test(customAccent) ? customAccent : companionOf(companion).seed).toLowerCase();
   const sunny = companion === "volt" && !customAccent;
-  const acs = sunny ? mix(seed, c.bg, dark ? 0.79 : 0.54) : mix(readable(seed, c.bg, dark, 2), c.bg, dark ? 0.8 : 0.86);
+  const acs = sunny ? mix(seed, c.bg, dark ? 0.82 : 0.64) : mix(readable(seed, c.bg, dark, 2), c.bg, dark ? 0.8 : 0.86);
   const ac = sunny ? (dark ? seed : "#292919") : readable(dark ? mix(seed, "#ffffff", 0.32) : seed, acs, dark);
   return {
     ac,

@@ -388,3 +388,26 @@ html[data-companion="frost"] .home-sky { mask-image: url("./assets/comet/frost-s
 html[data-companion="bloom"] .home-sky { mask-image: url("./assets/comet/bloom-sky.svg"); }
 
 html[data-companion="volt"] .home-sky { background: var(--pm-seed); }
+
+.accent-swatch {
+  appearance: none;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--pm-line2);
+}
+.accent-swatch::-webkit-color-swatch-wrapper { padding: 0; }
+.accent-swatch::-webkit-color-swatch { border: 0; border-radius: inherit; }
+.accent-swatch::-moz-color-swatch { border: 0; border-radius: inherit; }
+
+.home-suggestion {
+  color: var(--pm-mu);
+  transition: background-color 140ms, color 140ms, box-shadow 140ms;
+}
+.home-suggestion:is(:hover, :focus-visible, [aria-expanded="true"], [data-selected="true"]) {
+  background-color: var(--pm-el);
+  color: var(--pm-tx);
+  box-shadow: inset 0 0 0 1px var(--pm-line2);
+}
+.home-suggestion:is(:hover, :focus-visible, [aria-expanded="true"], [data-selected="true"]) svg {
+  color: var(--pm-ac);
+}

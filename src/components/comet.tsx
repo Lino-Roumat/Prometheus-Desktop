@@ -1,6 +1,6 @@
 // Comet design: the shared Orbit logo, companions and control icons.
 // The drawings live once in src/assets/comet/*.svg (from Lino's design handoff); every screen uses them through here.
-import { createContext, useContext, useId, useMemo } from "react";
+import { createContext, useContext, useMemo } from "react";
 import orbitSvg from "../assets/comet/orbit.svg?raw";
 import violetSvg from "../assets/comet/violet.svg?raw";
 import emberSvg from "../assets/comet/ember.svg?raw";
@@ -27,7 +27,7 @@ export const useCompanion = () => useContext(CompanionContext);
 
 export type CompanionMotion = "none" | "float" | "bob" | "shake";
 
-/** One of the six companions. Gradient ids are made unique so many can be on screen at once. */
+/** All six sprites use the original Ember pixel grid, with room for side details. */
 export function Companion({
   id,
   size = 148,
@@ -44,11 +44,11 @@ export function Companion({
 }) {
   const chosen = useCompanion();
   const c = companionOf(id ?? chosen);
-  const uid = useId().replace(/[^a-zA-Z0-9]/g, "");
-  const body = useMemo(() => inner(RAW[c.id]).replace(/fill(Violet|Ember|Volt|Frost|Bloom|Mono)/g, (m) => `${m}-${uid}`), [c.id, uid]);
+  const body = useMemo(() => inner(RAW[c.id]), [c.id]);
   return (
     <svg
-      viewBox="0 0 150 100"
+      viewBox={viewBox(RAW[c.id])}
+      shapeRendering="crispEdges"
       width={size}
       height={(size * 100) / 150}
       role={label ? "img" : undefined}

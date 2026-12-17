@@ -1591,13 +1591,13 @@ export default function App() {
                 <div className="flex flex-wrap justify-center gap-2">
                   <button
                     onClick={() => composerRef.current?.insert("Help me write ")}
-                    className="press flex h-9 items-center gap-2 rounded-btn px-3.5 text-[13.5px] font-medium text-mu hover:bg-hover hover:text-tx"
+                    className="home-suggestion press flex h-9 items-center gap-2 rounded-btn px-3.5 text-[13.5px] font-medium"
                   >
                     <Pencil size={16} /> Write something
                   </button>
                   <button
                     onClick={() => composerRef.current?.insert("Let's explore an idea: ")}
-                    className="press flex h-9 items-center gap-2 rounded-btn px-3.5 text-[13.5px] font-medium text-mu hover:bg-hover hover:text-tx"
+                    className="home-suggestion press flex h-9 items-center gap-2 rounded-btn px-3.5 text-[13.5px] font-medium"
                   >
                     <Lightbulb size={16} /> Explore an idea
                   </button>
@@ -1608,7 +1608,8 @@ export default function App() {
                       <button
                         onClick={() => (projects.length ? toggle() : setProjectDialog({ project: null }))}
                         aria-expanded={open}
-                        className={`press flex h-9 items-center gap-2 rounded-btn px-3.5 text-[13.5px] font-medium hover:bg-hover hover:text-tx ${open || activeProject ? "bg-hover text-tx" : "text-mu"}`}
+                        data-selected={!!activeProject}
+                        className="home-suggestion press flex h-9 items-center gap-2 rounded-btn px-3.5 text-[13.5px] font-medium"
                       >
                         <ProjectsIcon size={16} /> {activeProject ? activeProject.name : "Work with a project"}
                       </button>
