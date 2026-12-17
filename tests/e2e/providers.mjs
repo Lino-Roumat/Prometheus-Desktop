@@ -80,7 +80,7 @@ await page.click('[data-testid="model-menu"]');
 await page.waitForSelector('[data-testid="model-group-ollama"]');
 const menu = page.locator('[data-testid="model-menu"]');
 const optionsText = await page.locator('[data-testid="model-option"]').allInnerTexts();
-check("menu has local group heading", await page.isVisible("text=On this computer"));
+check("Ollama group is marked Local", await page.locator('[data-testid="model-group-ollama"]').getByText("Local", { exact: true }).isVisible());
 check("menu has provider group with Cloud tag", (await page.locator('[data-testid^="model-group-"]').count()) === 2 && (await page.locator("text=Cloud").count()) > 0);
 check("enabled cloud models listed, disabled one hidden", optionsText.some((t) => t.includes("gpt-4o")) && !optionsText.some((t) => t.includes("gpt-4o-mini")), JSON.stringify(optionsText));
 check("vision hint on gpt-4o", (await page.locator('[data-testid="model-option"]:has-text("gpt-4o") [aria-label="Can see pictures"]').count()) === 1);
