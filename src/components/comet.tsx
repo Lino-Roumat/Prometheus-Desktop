@@ -69,7 +69,8 @@ export function OrbitMark({ size = 30, className = "" }: { size?: number; classN
     <svg
       viewBox={viewBox(orbitSvg)}
       width={size}
-      height={(size * 36) / 54}
+      height={(size * 16) / 24}
+      shapeRendering="crispEdges"
       fill="currentColor"
       aria-hidden
       className={`shrink-0 ${className}`}
