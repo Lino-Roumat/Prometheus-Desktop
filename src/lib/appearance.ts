@@ -1,5 +1,6 @@
 import type { Settings } from "./types";
 import themeData from "./themes.json";
+import { companionOf } from "./companions";
 
 export interface ThemeDef {
   id: string;
@@ -40,7 +41,7 @@ export function systemIsDark(): boolean {
 export function familyId(id: string): string {
   const v = LEGACY[id] ?? id;
   const fam = THEME_FAMILIES.find((f) => f.id === id || f.dark.id === v || f.light.id === v);
-  return fam?.id ?? "ember";
+  return fam?.id ?? "comet";
 }
 
 export function resolveTheme(id: string, mode: ColorMode = "dark"): ThemeDef {
@@ -123,6 +124,34 @@ const lum = (c: string) => {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 };
 
+const contrast = (a: string, b: string) => {
+  const x = lum(a), y = lum(b);
+  return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+};
+/** Moves a colour towards black (light themes) or white (dark themes) until it reads as text on bg. */
+function readable(col: string, bg: string, dark: boolean, min = 4.5) {
+  let c = col;
+  for (let i = 0; i < 20 && contrast(c, bg) < min; i++) c = mix(c, dark ? "#ffffff" : "#000000", 0.08);
+  return c;
+}
+
+/** Comet: the accent comes from the companion's seed, made readable on the theme's background. */
+function companionAccent(t: ThemeDef, companion: string | undefined) {
+  const c = t.colors;
+  const dark = t.mode === "dark";
+  const seed = companionOf(companion).seed.toLowerCase();
+  const ac = readable(dark ? mix(seed, "#ffffff", 0.32) : seed, c.bg, dark);
+  return {
+    ac,
+    ac2: mix(ac, dark ? "#ffffff" : "#000000", 0.14),
+    act: lum(ac) > 0.36 ? "#191919" : "#ffffff",
+    acs: mix(seed, c.bg, dark ? 0.8 : 0.88),
+    lk: dark ? mix(ac, "#ffffff", 0.2) : mix(ac, "#000000", 0.12),
+    ring: ac,
+    seed,
+  };
+}
+
 function accentRamp(a: string): Record<number, string> {
   return {
     50: mix(a, "#ffffff", 0.9), 100: mix(a, "#ffffff", 0.8), 200: mix(a, "#ffffff", 0.6), 300: mix(a, "#ffffff", 0.35),
@@ -131,13 +160,15 @@ function accentRamp(a: string): Record<number, string> {
 }
 
 /** The semantic colour set every component uses (see index.css). */
-export function themeVars(t: ThemeDef, accent: Settings["accent"] = "theme"): Record<string, string> {
+export function themeVars(t: ThemeDef, accent: Settings["accent"] = "theme", companion?: string): Record<string, string> {
   const c = t.colors;
   const dark = t.mode === "dark";
+  const comet = (t as ThemeDef & { family?: string }).family === "comet" || t.id.startsWith("comet");
   const own = accent === "theme" || !ACCENTS[accent as keyof typeof ACCENTS];
-  const ac = own ? c.accent : ACCENTS[accent as keyof typeof ACCENTS][dark ? "dark" : "light"];
-  const ac2 = own ? c["accent-hover"] : mix(ac, dark ? "#ffffff" : "#000000", 0.15);
-  const act = own ? c["accent-text"] : lum(ac) > 0.36 ? mix(c.bg, "#000000", 0.4) : "#ffffff";
+  const pal = comet && own ? companionAccent(t, companion) : null;
+  const ac = pal ? pal.ac : own ? c.accent : ACCENTS[accent as keyof typeof ACCENTS][dark ? "dark" : "light"];
+  const ac2 = pal ? pal.ac2 : own ? c["accent-hover"] : mix(ac, dark ? "#ffffff" : "#000000", 0.15);
+  const act = pal ? pal.act : own ? c["accent-text"] : lum(ac) > 0.36 ? mix(c.bg, "#000000", 0.4) : "#ffffff";
   const soft = (col: string, t2 = dark ? 0.8 : 0.87) => mix(col, c.bg, t2);
   return {
     bg: c.bg,
@@ -153,12 +184,12 @@ export function themeVars(t: ThemeDef, accent: Settings["accent"] = "theme"): Re
     ac,
     ac2,
     act,
-    acs: own && c["accent-soft"] ? c["accent-soft"] : soft(ac, dark ? 0.82 : 0.88),
+    acs: pal ? pal.acs : own && c["accent-soft"] ? c["accent-soft"] : soft(ac, dark ? 0.82 : 0.88),
     bub: own ? c["user-bubble"] : soft(ac, dark ? 0.72 : 0.82),
     bubt: own ? c["user-bubble-text"] : c.text,
     code: c["code-bg"],
     codet: c["code-text"],
-    lk: own ? c.link : dark ? mix(ac, "#ffffff", 0.25) : ac2,
+    lk: pal ? pal.lk : own ? c.link : dark ? mix(ac, "#ffffff", 0.25) : ac2,
     ok: c.success,
     oks: soft(c.success),
     warn: c.warning,
@@ -169,22 +200,29 @@ export function themeVars(t: ThemeDef, accent: Settings["accent"] = "theme"): Re
     track: dark ? mix(c.bg, c["bg-elevated"], 0.5) : c["bg-hover"],
     inv: c.text,
     invt: c.bg,
-    ring: own ? c["focus-ring"] : ac,
+    ring: pal ? pal.ring : own ? c["focus-ring"] : ac,
+    // Primary buttons: Comet keeps them monochrome; older themes keep their accent buttons.
+    pri: comet ? (dark ? "#eeeeee" : "#292929") : ac,
+    pri2: comet ? (dark ? "#ffffff" : "#3d3d3d") : ac2,
+    prit: comet ? (dark ? "#191919" : "#ffffff") : act,
+    seed: pal ? pal.seed : ac,
   };
 }
 /** Applies theme, accent, font, zoom and width to the page. Returns the theme in use. */
-export function applyAppearance(s: Pick<Settings, "themeId" | "colorMode" | "headingFont" | "codeFont" | "accent" | "font" | "zoom" | "chatWidth"> & { iconStyle?: Settings["iconStyle"]; animations?: boolean }): ThemeDef {
+export function applyAppearance(s: Pick<Settings, "themeId" | "colorMode" | "headingFont" | "codeFont" | "accent" | "font" | "zoom" | "chatWidth"> & { iconStyle?: Settings["iconStyle"]; animations?: boolean; companion?: string }): ThemeDef {
   const t = resolveTheme(s.themeId, s.colorMode);
   const root = document.documentElement;
   const set = (k: string, v: string) => root.style.setProperty(k, v);
 
   root.classList.toggle("dark", t.mode === "dark");
   root.dataset.theme = familyId(s.themeId);
-  root.dataset.icons = s.iconStyle === "pixel" ? "pixel" : "line";
+  // Comet keeps pixel art out (the pixel look is kept for other projects), so its icons are always line icons.
+  root.dataset.icons = s.iconStyle === "pixel" && familyId(s.themeId) !== "comet" ? "pixel" : "line";
+  root.dataset.companion = companionOf(s.companion).id;
 
   for (const [shade, col] of Object.entries(greys(t))) set(`--color-zinc-${shade}`, col);
 
-  const v = themeVars(t, s.accent);
+  const v = themeVars(t, s.accent, s.companion);
   for (const [k, col] of Object.entries(v)) set(`--pm-${k}`, col);
   for (const [shade, col] of Object.entries(accentRamp(v.ac))) set(`--color-ember-${shade}`, col);
   set("--pm-accent", v.ac);
@@ -214,6 +252,7 @@ export function applyAppearance(s: Pick<Settings, "themeId" | "colorMode" | "hea
   set("--pm-r-dialog", `${Math.round(r * 1.25)}px`);
   set("--pm-r-item", `${Math.round(rs * 0.9)}px`);
   set("--pm-r-pill", square ? "0px" : "999px");
+  set("--pm-r-btn", square ? "0px" : familyId(s.themeId) === "comet" ? `${rs}px` : "999px");
   set("--pm-border-width", t.shape["border-width"] ?? "1px");
 
   const scale = parseFloat(t.shape["font-scale"]) || 1;

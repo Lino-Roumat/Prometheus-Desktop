@@ -24,7 +24,9 @@ const check = (name, ok, extra = "") => { console.log((ok ? "PASS " : "FAIL ") +
 const side = page.locator("aside");
 
 check("no flame in the top bar", (await page.locator("[data-tauri-drag-region] > img").count()) === 0);
-for (const n of ["Search", "Chats", "Knowledge", "Projects", "Settings"]) check(`sidebar has ${n}`, await side.getByText(n, { exact: true }).first().isVisible());
+for (const n of ["New chat", "Search", "Projects", "Knowledge", "Creations", "Settings"]) check(`sidebar has ${n}`, await side.getByText(n, { exact: true }).first().isVisible());
+const navOrder = await side.locator("nav[aria-label=Main] button").allInnerTexts();
+check("sidebar order follows the Comet contract", navOrder.map((t) => t.split("\n")[0].trim()).join(",") === "New chat,Search,Projects,Knowledge,Creations", navOrder.join(","));
 
 // Projects page
 await side.getByText("Projects", { exact: true }).click();
@@ -58,6 +60,8 @@ for (const n of ["General", "Appearance", "Models", "Memory", "Web search", "Dat
   check(`settings section ${n}`, await page.isVisible(`h2:has-text("${n}")`));
 }
 await page.locator("nav").getByText("Appearance", { exact: true }).click();
+check("Comet hides the pixel icon option", !(await page.isVisible("button:has-text('Chunky pixel art')")));
+await page.getByRole("button", { name: /^Clay/ }).first().click();
 await page.click("button:has-text('Chunky pixel art')");
 check("icon style pixel applies", (await page.evaluate(() => document.documentElement.dataset.icons)) === "pixel");
 await page.screenshot({ path: "/tmp/ui-settings-pixel.png" });

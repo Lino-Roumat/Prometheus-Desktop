@@ -1,15 +1,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Briefcase, ChevronRight, Download, Library, Lightbulb, Pencil, ScrollText, Sparkles, X } from "./components/icons";
-import { Button, IconBtn, Progress } from "./components/ui";
+import { ChevronRight, Download, Lightbulb, Pencil, Plus, ScrollText, X } from "./components/icons";
+import { Button, Divider, IconBtn, MenuItem, MenuLabel, Popover, Progress } from "./components/ui";
 import { invoke } from "@tauri-apps/api/core";
 import { save as saveDialog } from "@tauri-apps/plugin-dialog";
 import { Sidebar } from "./components/Sidebar";
 import { AssistantMessage, UserMessage, useSpeech } from "./components/MessageView";
 import { Composer, type ComposerDraft, type ComposerHandle } from "./components/Composer";
 import { ModelDropdown } from "./components/ModelDropdown";
-import { SidebarHeader, WindowStrip, TopBar } from "./components/TopBar";
+import { WindowStrip } from "./components/TopBar";
+import { Modal } from "./components/Modal";
+import { Companion, CompanionContext, ProjectsIcon } from "./components/comet";
+import { companionOf } from "./lib/companions";
 import { Mascot } from "./components/Mascot";
-import { FlameBanner } from "./components/FlameBanner";
 import { applyAppearance } from "./lib/appearance";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { SettingsPage, type SettingsSection } from "./components/SettingsPage";
@@ -82,12 +84,6 @@ interface TranslationDraft {
   text: string;
 }
 
-const SUGGESTIONS: [React.ComponentType<{ size?: number; className?: string }>, string, string][] = [
-  [Lightbulb, "Explain something", "Explain a concept I'm learning, step by step"],
-  [Pencil, "Help me write", "Help me write a polite email"],
-  [Sparkles, "Brainstorm ideas", "Brainstorm ideas for a weekend project"],
-  [Library, "Summarize a text", "Summarize a text I'll paste"],
-];
 
 const emptyMessage = (over: Partial<Message>): Message => ({
   id: db.uid(),
@@ -130,6 +126,20 @@ function useDelayedUnmount(show: boolean, ms: number) {
   return { mounted, visible };
 }
 
+/** Below this window width the sidebar becomes the 64 px rail, so the reading column is never squeezed. */
+const NARROW_AT = 1000;
+const RAIL_W = 64;
+
+function useWindowSize() {
+  const [size, setSize] = useState(() => ({ w: window.innerWidth, h: window.innerHeight }));
+  useEffect(() => {
+    const on = () => setSize({ w: window.innerWidth, h: window.innerHeight });
+    window.addEventListener("resize", on);
+    return () => window.removeEventListener("resize", on);
+  }, []);
+  return size;
+}
+
 type View = "chat" | "notes" | "knowledge" | "projects" | "project" | "creations" | "settings";
 type NavEntry = { view: View; chatId: string | null; projectId: string | null; section?: SettingsSection };
 
@@ -160,8 +170,8 @@ export default function App() {
   const [runState, setRunState] = useState<ChatRun | null>(null);
   const [showSearch, setShowSearch] = useState(false);
   const [peek, setPeek] = useState(false);
-  const pinnedPane = useDelayedUnmount(settings.sidebarPinned, 240);
-  const overlay = useDelayedUnmount(!settings.sidebarPinned && peek, 240);
+  const { w: winW, h: winH } = useWindowSize();
+  const overlay = useDelayedUnmount(peek && winW < NARROW_AT, 220);
   const navStack = useRef<NavEntry[]>([]);
   const navIndex = useRef(-1);
   const navSkip = useRef(false);
@@ -182,6 +192,8 @@ export default function App() {
   const scopeRef = useRef(composerScope);
   scopeRef.current = composerScope;
   const viewRef = useRef(view);
+  // The overlay sidebar (narrow windows) closes once you pick somewhere to go.
+  useEffect(() => setPeek(false), [view, activeChatId, activeProjectId]);
   viewRef.current = view;
   const composerDraft = composerDrafts[composerScope] ?? EMPTY_COMPOSER;
   const linkedChatIds = composerDraft.linkedChatIds;
@@ -236,6 +248,7 @@ export default function App() {
   const [summarizing, setSummarizing] = useState(false);
   const [showSummary, setShowSummary] = useState(false);
 
+  const [confirm, setConfirm] = useState<{ title: string; body: string; action: string; run: () => void | Promise<void> } | null>(null);
   const [projectDialog, setProjectDialog] = useState<{ project: Project | null } | null>(null);
   const [promptsDialog, setPromptsDialog] = useState<{ initial: { title: string; content: string } | null } | null>(null);
   const [update, setUpdate] = useState<UpdateState>({ kind: "idle" });
@@ -354,7 +367,7 @@ export default function App() {
     const mq = window.matchMedia("(prefers-color-scheme: dark)");
     mq.addEventListener("change", apply);
     return () => mq.removeEventListener("change", apply);
-  }, [settings.themeId, settings.colorMode, settings.accent, settings.font, settings.headingFont, settings.codeFont, settings.zoom, settings.chatWidth, settings.iconStyle, settings.animations]);
+  }, [settings.themeId, settings.colorMode, settings.accent, settings.font, settings.headingFont, settings.codeFont, settings.zoom, settings.chatWidth, settings.iconStyle, settings.animations, settings.companion]);
 
   // Window + taskbar icon, and the Desktop / Start menu / pinned shortcuts. Waits until the saved
   // choice is loaded, so the default icon can never overwrite it on start-up.
@@ -804,6 +817,29 @@ export default function App() {
     }
   };
 
+  /** Branch: copies the conversation up to and including this answer into a new chat. The original stays as it is. */
+  const branchFrom = async (group: AnswerItem) => {
+    if (!activeChat || runRef.current || summarizing || historyLoading) return;
+    const upto = items.slice(0, items.indexOf(group) + 1);
+    if (!upto.length) return;
+    try {
+      const c = await db.createChat(activeChat.project_id, activeChat.model);
+      await db.updateChat({ id: c.id, title: `${activeChat.title} (branch)`, collections: activeChat.collections ?? null, summary: activeChat.summary ?? null });
+      const ids = new Map<string, string>();
+      for (const it of upto) {
+        const m = it.kind === "user" ? it.msg : it.active;
+        const id = db.uid();
+        ids.set(m.id, id);
+        await db.insertMessage({ ...m, id, chat_id: c.id, reply_to: m.reply_to ? ids.get(m.reply_to) ?? null : null, active: 1 });
+      }
+      await reloadChats();
+      setView("chat");
+      setActiveChatId(c.id);
+    } catch (error) {
+      showChatNotice(activeChat.id, `Could not branch this chat: ${String(error)}`);
+    }
+  };
+
   const deleteUserMessage = async (msg: Message) => {
     if (!activeChat || runRef.current || summarizing) return;
     await db.deleteMessage(msg.id);
@@ -903,6 +939,10 @@ export default function App() {
   const contextMax = currentModelInfo?.cloud
     ? currentModelInfo.context_length ?? 128000
     : Math.min(settings.numCtx, currentModelInfo?.context_length ?? settings.numCtx);
+  const contextEstimated = useMemo(() => {
+    const answers = items.filter((i): i is AnswerItem => i.kind === "answer");
+    return !answers[answers.length - 1]?.active.prompt_tokens;
+  }, [items]);
   const contextUsed = useMemo(() => {
     const answers = items.filter((i): i is AnswerItem => i.kind === "answer");
     const last = answers[answers.length - 1]?.active;
@@ -962,7 +1002,7 @@ export default function App() {
   };
 
   // ---------- keyboard shortcuts ----------
-  const modalOpen = showSearch || !!projectDialog || !!promptsDialog;
+  const modalOpen = showSearch || !!projectDialog || !!promptsDialog || !!confirm;
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const mod = e.ctrlKey || e.metaKey;
@@ -974,8 +1014,7 @@ export default function App() {
         setShowSearch((o) => !o);
       } else if (mod && e.key.toLowerCase() === "b") {
         e.preventDefault();
-        updateSettings({ sidebarPinned: !settings.sidebarPinned });
-        setPeek(false);
+        toggleSidebar();
       } else if (mod && (e.key === "=" || e.key === "+")) {
         e.preventDefault();
         updateSettings({ zoom: Math.min(150, settings.zoom + 10) });
@@ -999,6 +1038,7 @@ export default function App() {
   if (!loaded) return <div className="h-full bg-bg" />;
 
   const showList = items.length > 0 || draft;
+  const isHome = !showList && !helpReason && !activeChat?.summary && !(activeChatId && historyLoading);
   let draftShown = false;
   const renderDraft = (d: Draft) => {
     draftShown = true;
@@ -1016,15 +1056,18 @@ export default function App() {
     );
   };
 
-  const pinned = settings.sidebarPinned;
-  const width = Math.min(480, Math.max(220, dragWidth ?? settings.sidebarWidth));
+  // Comet shell: a 256 px sidebar or a 64 px rail. Narrow windows fall back to the rail before squeezing the
+  // reading column; expanding it there opens the full sidebar over the content instead.
+  const narrow = winW < NARROW_AT;
+  const pinned = settings.sidebarPinned && !narrow;
+  const width = Math.min(420, Math.max(220, dragWidth ?? settings.sidebarWidth));
   const startResize = (e: React.MouseEvent) => {
     e.preventDefault();
     const startX = e.clientX;
     const startW = width;
     let last = startW;
     const move = (ev: MouseEvent) => {
-      last = Math.min(480, Math.max(220, startW + ev.clientX - startX));
+      last = Math.min(420, Math.max(220, startW + ev.clientX - startX));
       setDragWidth(last);
     };
     const up = () => {
@@ -1041,13 +1084,42 @@ export default function App() {
     window.addEventListener("mouseup", up);
   };
 
+  const chatHeader = (
+    <>
+      {activeProject && (
+        <>
+          <button
+            onClick={() => { setActiveProjectId(activeProject.id); setView("project"); setActiveChatId(null); }}
+            title={`Open ${activeProject.name}`}
+            className="press flex h-7 min-w-0 max-w-[14rem] shrink-0 items-center gap-1.5 rounded-btn px-2 text-[13px] font-medium text-mu hover:bg-hover hover:text-tx"
+            data-testid="project-chip"
+          >
+            {activeProject.icon ? <span className="text-[13px] leading-none">{activeProject.icon}</span> : <ProjectsIcon size={15} className="shrink-0" />}
+            <span className="truncate">{activeProject.name}</span>
+          </button>
+          <ChevronRight size={14} className="shrink-0 text-fa" />
+        </>
+      )}
+      {activeChat && <h1 data-tauri-drag-region className="min-w-0 truncate px-1 text-[14px] font-semibold text-tx">{activeChat.title}</h1>}
+      <div className="flex-1 self-stretch" data-tauri-drag-region />
+      <PrivacyBadge privacy={privacyOf(currentModel, settings.ollamaUrl)} />
+    </>
+  );
+
   const toggleSidebar = () => {
+    if (narrow) {
+      setPeek((p) => !p);
+      return;
+    }
     setPeek(false);
-    updateSettings({ sidebarPinned: !pinned });
+    updateSettings({ sidebarPinned: !settings.sidebarPinned });
   };
 
-  const sidebarEl = (
+  const sidebarEl = (collapsed: boolean) => (
     <Sidebar
+        collapsed={collapsed}
+        onCollapse={() => (narrow ? setPeek(false) : toggleSidebar())}
+        onExpand={toggleSidebar}
         chats={chats}
         projects={projects}
         activeChatId={activeChatId}
@@ -1137,45 +1209,45 @@ export default function App() {
   );
 
   return (
+    <CompanionContext.Provider value={settings.companion ?? "violet"}>
     <div className="flex h-full">
       <div
-        style={{ width: pinned ? width : 0, transition: dragWidth != null ? "none" : "width 220ms cubic-bezier(0.3, 0.7, 0.2, 1)" }}
-        className="relative shrink-0 overflow-hidden"
+        style={{ width: pinned ? width : RAIL_W, transition: dragWidth != null ? "none" : "width 200ms cubic-bezier(0.3, 0.7, 0.2, 1)" }}
+        className={`relative z-20 shrink-0 border-r border-line bg-side ${pinned || dragWidth != null ? "overflow-hidden" : "overflow-visible"}`}
+        data-testid="sidebar-pane"
+        data-state={pinned ? "expanded" : "collapsed"}
       >
-        {pinnedPane.mounted && (
-          <div style={{ width }} className="relative flex h-full flex-col border-r border-line bg-side">
-            <SidebarHeader nav={nav} onToggle={toggleSidebar} />
-            <div className="min-h-0 flex-1">{sidebarEl}</div>
-            {pinned && (
-              <div
-                onMouseDown={startResize}
-                onDoubleClick={() => updateSettings({ sidebarWidth: 288 })}
-                title="Drag to resize"
-                className="absolute right-0 top-0 z-30 h-full w-1.5 cursor-col-resize hover:bg-ac2 active:bg-ac2"
-              />
-            )}
-          </div>
-        )}
-      </div>
-      {!pinned && (
-        <div className="fixed bottom-0 left-0 top-10 z-30 w-2" onMouseEnter={() => setPeek(true)} />
-      )}
-      {overlay.mounted && !pinned && (
-        <div
-          style={{
-            width,
-            transform: overlay.visible ? "translateX(0)" : "translateX(-102%)",
-            transition: "transform 220ms cubic-bezier(0.3, 0.7, 0.2, 1)",
-          }}
-          className="fixed bottom-0 left-0 top-10 z-40 border-r border-line shadow-dialog"
-          onMouseLeave={() => setPeek(false)}
-        >
-          {sidebarEl}
+        <div style={{ width: pinned ? width : RAIL_W }} className="relative flex h-full flex-col">
+          {sidebarEl(!pinned)}
+          {pinned && (
+            <div
+              onMouseDown={startResize}
+              onDoubleClick={() => updateSettings({ sidebarWidth: 256 })}
+              title="Drag to resize"
+              className="absolute right-0 top-0 z-30 h-full w-1.5 cursor-col-resize hover:bg-line2 active:bg-line2"
+            />
+          )}
         </div>
+      </div>
+      {overlay.mounted && !pinned && (
+        <>
+          <div className={`fixed inset-0 z-30 bg-[var(--pm-overlay)] transition-opacity duration-200 ${overlay.visible ? "opacity-100" : "opacity-0"}`} onClick={() => setPeek(false)} />
+          <div
+            style={{
+              width: Math.max(width, 256),
+              transform: overlay.visible ? "translateX(0)" : "translateX(-102%)",
+              transition: "transform 200ms cubic-bezier(0.3, 0.7, 0.2, 1)",
+            }}
+            className="fixed bottom-0 left-0 top-0 z-40 border-r border-line shadow-dialog"
+            data-testid="sidebar-overlay"
+          >
+            {sidebarEl(false)}
+          </div>
+        </>
       )}
 
       <div className="flex min-w-0 flex-1 flex-col">
-      <WindowStrip nav={nav} sidebarOpen={pinned} onToggle={toggleSidebar} />
+      <WindowStrip nav={nav}>{view === "chat" ? chatHeader : null}</WindowStrip>
       <div className="relative flex min-h-0 flex-1">
       {openCreationData && (view === "chat" || view === "creations") && (
         <CreationPanel
@@ -1342,28 +1414,10 @@ export default function App() {
           </>
         ) : (
           <>
-            <TopBar>
-              {activeProject && (
-                <>
-                  <button
-                    onClick={() => { setActiveProjectId(activeProject.id); setView("project"); setActiveChatId(null); }}
-                    title={`Open ${activeProject.name}`}
-                    className="press flex h-7 min-w-0 max-w-[14rem] shrink-0 items-center gap-1.5 rounded-pill border border-line bg-el px-2.5 text-[12.5px] font-medium text-mu hover:border-line2 hover:text-tx"
-                    data-testid="project-chip"
-                  >
-                    {activeProject.icon ? <span className="text-[13px] leading-none">{activeProject.icon}</span> : <Briefcase size={13} className="shrink-0 text-ac" />}
-                    <span className="truncate">{activeProject.name}</span>
-                  </button>
-                  <ChevronRight size={14} className="shrink-0 text-fa" />
-                </>
-              )}
-              <h1 className="min-w-0 truncate text-[14.5px] font-semibold text-tx">{activeChat?.title ?? "New chat"}</h1>
-              <div className="flex-1" />
-              <PrivacyBadge privacy={privacyOf(currentModel, settings.ollamaUrl)} />
-            </TopBar>
-
+            {!isHome && (
             <div
               ref={scrollRef}
+              data-testid="chat-scroll"
               className="flex-1 overflow-y-auto"
               onScroll={(e) => {
                 const el = e.currentTarget;
@@ -1395,8 +1449,8 @@ export default function App() {
                 </div>
               )}
 
-              {showList ? (
-                <div key={activeChatId ?? "new"} className="mx-auto animate-fade-in space-y-7 px-6 pb-10 pt-4" style={{ maxWidth: "calc(var(--chat-w, 48rem) + 3rem)" }}>
+              {showList && (
+                <div key={activeChatId ?? "new"} className="mx-auto animate-fade-in space-y-8 px-6 pb-12 pt-6" style={{ maxWidth: "calc(var(--chat-w, 50rem) + 3rem)" }}>
                   {items.map((it) => {
                     if (it.kind === "user") {
                       return (
@@ -1405,7 +1459,17 @@ export default function App() {
                           msg={it.msg}
                           disabled={busy}
                           onEdit={(t) => editUserMessage(it.msg, t)}
-                          onDelete={() => deleteUserMessage(it.msg)}
+                          onDelete={() => {
+                            const answers = messages.filter((x) => x.reply_to === it.msg.id).length;
+                            setConfirm({
+                              title: "Delete this message?",
+                              body: answers
+                                ? `Your message and its ${answers === 1 ? "answer" : `${answers} answer versions`} will be removed from this chat. Later messages stay. This cannot be undone.`
+                                : "Your message will be removed from this chat. Later messages stay. This cannot be undone.",
+                              action: "Delete",
+                              run: () => deleteUserMessage(it.msg),
+                            });
+                          }}
                           onSavePrompt={() =>
                             setPromptsDialog({ initial: { title: it.msg.content.split("\n")[0].slice(0, 40), content: it.msg.content } })
                           }
@@ -1454,7 +1518,16 @@ export default function App() {
                             reloadMessages(m.chat_id);
                           },
                           onSaveNote: () => saveToNotes(m),
-                          onDelete: () => deleteAnswer(it),
+                          onDelete: () =>
+                            setConfirm({
+                              title: "Delete this answer?",
+                              body: it.versions.length > 1
+                                ? `This version of the answer will be removed. The other ${it.versions.length - 1 === 1 ? "version stays" : `${it.versions.length - 1} versions stay`}. This cannot be undone.`
+                                : "This answer will be removed. Your question stays, and you can ask for a new answer. This cannot be undone.",
+                              action: "Delete",
+                              run: () => deleteAnswer(it),
+                            }),
+                          onBranch: () => { void branchFrom(it); },
                           onExportChat: exportChat,
                           onSpeak: () => speak(m.id, m.content),
                           onOpenSource: (src) => {
@@ -1467,49 +1540,34 @@ export default function App() {
                   })}
                   {draft && !draftShown && renderDraft(draft)}
                 </div>
-              ) : (
-                !helpReason &&
-                !activeChat?.summary && (
-                  <div className="mx-auto flex min-h-full max-w-2xl flex-col items-center justify-center px-6 pb-12 pt-6 text-center">
-                    <button
-                      type="button"
-                      aria-label="Say hi to Prometheus"
-                      onClick={(e) => {
-                        const el = e.currentTarget;
-                        el.classList.remove("mascot-hop");
-                        void el.offsetWidth;
-                        el.classList.add("mascot-hop");
-                        play("open");
-                      }}
-                      className="mb-5 rounded-card"
-                    >
-                      <Mascot state="idle" size={112} />
-                    </button>
-                    <h1 className="pm-display mb-1 animate-rise-in text-[26px] uppercase leading-snug tracking-wide">
-                      {activeProject ? activeProject.name : (<>What shall we<br />light up today?</>)}
-                    </h1>
-                    <FlameBanner />
-                    <p className="mb-7 mt-3 text-[14px] text-mu">
-                      {activeProject ? "New chats here follow this project's instructions." : (privacyOf(currentModel, settings.ollamaUrl).mode === "cloud" ? "This chat uses a cloud model, so your messages are sent to its provider." : "Everything runs on your computer. Private by default.")}
-                    </p>
-                    <div className="stagger flex w-full flex-wrap justify-center gap-2">
-                      {SUGGESTIONS.map(([Icon, label, prompt]) => (
-                        <button
-                          key={label}
-                          disabled={!currentModel || busy || historyLoading}
-                          onClick={() => { void send(prompt); }}
-                          className="press flex h-9 items-center gap-2 rounded-pill border border-line2 bg-el px-4 text-[13.5px] font-medium text-tx hover:border-ac/50 hover:bg-acs disabled:opacity-40"
-                        >
-                          <Icon size={15} className="text-ac" /> {label}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                )
               )}
             </div>
+            )}
+            {isHome && (
+              <div className="flex min-h-0 flex-[1.15] flex-col items-center justify-end px-6 pb-7 pt-6 text-center" data-testid="home-hero">
+                <button
+                  type="button"
+                  aria-label={`Say hi to ${companionOf(settings.companion).name}`}
+                  onClick={(e) => {
+                    const el = e.currentTarget;
+                    el.classList.remove("mascot-hop");
+                    void el.offsetWidth;
+                    el.classList.add("mascot-hop");
+                    play("open");
+                  }}
+                  className="mb-6 rounded-card"
+                >
+                  <Companion size={winH < 640 ? 104 : 148} motion="float" />
+                </button>
+                <h1 className="font-brand animate-rise-in text-[34px] font-bold leading-tight tracking-[-0.02em] text-tx">
+                  {activeProject ? activeProject.name : "What would you like to explore?"}
+                </h1>
+                {activeProject && <p className="mt-2 text-[14px] text-mu">New chats here follow this project's instructions.</p>}
+              </div>
+            )}
 
             <Composer
+              home={isHome}
               key={composerScope}
               ref={composerRef}
               draft={composerDraft}
@@ -1528,7 +1586,7 @@ export default function App() {
               privacy={privacyOf(currentModel, settings.ollamaUrl)}
               prompts={prompts}
               onManagePrompts={() => setPromptsDialog({ initial: null })}
-              placeholder={currentModel ? `Message ${displayModel(currentModel)}…` : "Connect an engine to start chatting"}
+              placeholder={!currentModel ? "Connect an engine to start chatting" : isHome ? "Ask anything…" : `Reply to ${displayModel(currentModel)}…`}
               chats={chats.filter((c) => c.id !== activeChatId)}
               linkedChats={chats.filter((c) => linkedChatIds.includes(c.id))}
               onLinkChat={(c) => setLinkedChatIds((l) => (l.includes(c.id) ? l : [...l, c.id]))}
@@ -1559,17 +1617,68 @@ export default function App() {
                 />
               }
               gauge={
-                activeChat && contextUsed > 0 ? (
+                currentModel && contextMax ? (
                   <ContextGauge
-                    used={contextUsed}
+                    used={activeChat ? contextUsed : 0}
                     max={contextMax}
-                    model={currentModel}
+                    model={displayModel(currentModel)}
                     busy={summarizing || busy}
+                    estimated={contextEstimated}
+                    canSummarize={!!activeChat && messages.length > 1}
                     onSummarize={summarizeAndContinue}
                   />
                 ) : null
               }
             />
+            {isHome && (
+              <div className="flex min-h-0 flex-1 flex-col items-center px-6 pt-1" data-testid="home-actions">
+                <div className="flex flex-wrap justify-center gap-2">
+                  <button
+                    onClick={() => composerRef.current?.insert("Help me write ")}
+                    className="press flex h-9 items-center gap-2 rounded-btn px-3.5 text-[13.5px] font-medium text-mu hover:bg-hover hover:text-tx"
+                  >
+                    <Pencil size={16} /> Write something
+                  </button>
+                  <button
+                    onClick={() => composerRef.current?.insert("Let's explore an idea: ")}
+                    className="press flex h-9 items-center gap-2 rounded-btn px-3.5 text-[13.5px] font-medium text-mu hover:bg-hover hover:text-tx"
+                  >
+                    <Lightbulb size={16} /> Explore an idea
+                  </button>
+                  <Popover
+                    side="bottom"
+                    className="w-64"
+                    trigger={(toggle, open) => (
+                      <button
+                        onClick={() => (projects.length ? toggle() : setProjectDialog({ project: null }))}
+                        aria-expanded={open}
+                        className={`press flex h-9 items-center gap-2 rounded-btn px-3.5 text-[13.5px] font-medium hover:bg-hover hover:text-tx ${open || activeProject ? "bg-hover text-tx" : "text-mu"}`}
+                      >
+                        <ProjectsIcon size={16} /> {activeProject ? activeProject.name : "Work with a project"}
+                      </button>
+                    )}
+                  >
+                    {(close) => (
+                      <div className="max-h-72 overflow-y-auto">
+                        <MenuLabel>Start this chat in</MenuLabel>
+                        <MenuItem label="No project" checked={!activeProject} onClick={() => { close(); setActiveProjectId(null); setPendingModel(""); }} />
+                        {projects.map((p) => (
+                          <MenuItem
+                            key={p.id}
+                            icon={p.icon ? <span className="w-[15px] text-center leading-none">{p.icon}</span> : <ProjectsIcon size={15} />}
+                            label={<span className="block max-w-[170px] truncate">{p.name}</span>}
+                            checked={activeProject?.id === p.id}
+                            onClick={() => { close(); setActiveProjectId(p.id); setPendingModel(""); setTimeout(() => composerRef.current?.focus(), 0); }}
+                          />
+                        ))}
+                        <Divider />
+                        <MenuItem icon={<Plus size={15} />} label="New project…" onClick={() => { close(); setProjectDialog({ project: null }); }} />
+                      </div>
+                    )}
+                  </Popover>
+                </div>
+              </div>
+            )}
           </>
         )}
         </div>
@@ -1592,6 +1701,15 @@ export default function App() {
             setView("project");
             setActiveProjectId(p.id);
             setActiveChatId(null);
+          }}
+          creations={creations}
+          onOpenDocument={(d) => {
+            setKnowledgeFocus({ collectionId: d.collectionId, docId: d.docId });
+            setView("knowledge");
+          }}
+          onOpenCreation={(c) => {
+            if (view !== "chat" && view !== "creations") setView("creations");
+            setOpenCreation({ id: c.id, n: null });
           }}
         />
       )}
@@ -1642,6 +1760,31 @@ export default function App() {
         />
       )}
 
+      {confirm && (
+        <Modal
+          title={confirm.title}
+          onClose={() => setConfirm(null)}
+          footer={
+            <>
+              <Button variant="secondary" onClick={() => setConfirm(null)}>Cancel</Button>
+              <Button
+                variant="danger"
+                autoFocus
+                onClick={() => {
+                  const c = confirm;
+                  setConfirm(null);
+                  void c.run();
+                }}
+              >
+                {confirm.action}
+              </Button>
+            </>
+          }
+        >
+          <p className="text-[14px] leading-relaxed text-mu" data-testid="confirm-body">{confirm.body}</p>
+        </Modal>
+      )}
+
       {promptsDialog && (
         <PromptsDialog
           prompts={prompts}
@@ -1658,5 +1801,6 @@ export default function App() {
         />
       )}
     </div>
+    </CompanionContext.Provider>
   );
 }

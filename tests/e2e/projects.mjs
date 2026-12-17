@@ -71,7 +71,7 @@ await page.click('[data-testid="tab-files"]');
 await page.click('button[aria-label="Remove Grammar books from project"]');
 await page.waitForSelector("text=No collections added yet");
 check("collection removed from project", (await page.locator('[data-testid="project-file"]').count()) === 0);
-await side.getByText("Chats", { exact: true }).click();
+await page.click('button[aria-label="Show all chats"]').catch(() => {});
 await page.click("text=New chat");
 await page.fill("textarea", "preterite of hablar again");
 await page.keyboard.press("Enter");

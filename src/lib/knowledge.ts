@@ -90,6 +90,15 @@ export async function listDocuments(collectionId: string): Promise<Omit<KDocumen
   );
 }
 
+/** Search: documents whose name matches, with their collection's name. Empty query lists the newest. */
+export async function searchDocuments(q: string, limit = 20): Promise<{ id: string; collection_id: string; name: string; collection: string }[]> {
+  const like = `%${q}%`;
+  return (await db()).select(
+    "SELECT d.id, d.collection_id, d.name, c.name AS collection FROM documents d JOIN collections c ON c.id = d.collection_id WHERE d.name LIKE $1 ORDER BY d.created_at DESC LIMIT $2",
+    [like, limit],
+  );
+}
+
 export async function getDocument(id: string): Promise<KDocument | null> {
   return ((await (await db()).select<KDocument[]>("SELECT * FROM documents WHERE id = $1", [id]))[0]) ?? null;
 }

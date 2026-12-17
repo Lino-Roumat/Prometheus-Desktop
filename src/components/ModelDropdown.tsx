@@ -191,7 +191,7 @@ export function ModelDropdown({
     <Popover
       className="w-[420px] max-w-[calc(100vw-32px)] overflow-hidden !p-0"
       side={compact ? "top" : "bottom"}
-      align={compact ? "right" : "left"}
+      align="left"
       trigger={(toggle, open) => (
         <button
           onClick={() => {
@@ -207,10 +207,10 @@ export function ModelDropdown({
           aria-haspopup="listbox"
           data-testid="model-menu"
           aria-label="Choose model"
-          className={`press flex h-8 items-center gap-1.5 rounded-pill pl-2.5 pr-2 text-[13px] font-semibold text-tx hover:bg-hover ${open ? "bg-active" : ""}`}
+          className={`press flex h-9 min-w-0 items-center gap-1.5 rounded-btn pl-2.5 pr-2 text-[13.5px] font-medium text-tx hover:bg-hover ${open ? "bg-active" : ""}`}
         >
-          {selected?.cloud && !selected.cloud.local ? <Cloud size={15} className="shrink-0 text-warn" /> : <Cpu size={15} className="shrink-0 text-mu" />}
-          <span className="max-w-[180px] truncate">{value ? (selected ? rowTitle(selected) : displayModel(value)) : "Choose a model"}</span>
+          {selected?.cloud && !selected.cloud.local && <Cloud size={15} className="shrink-0 text-warn" aria-label="Cloud model" />}
+          <span className="max-w-[220px] truncate">{value ? (selected ? rowTitle(selected) : displayModel(value)) : "Choose a model"}</span>
           {value && !selected && status !== "loading" && <span title="Selected model is unavailable" aria-label="Selected model is unavailable" className="text-[11px] text-warn">Unavailable</span>}
           <ChevronDown size={14} className={`shrink-0 text-mu transition-transform duration-200 ${open ? "rotate-180" : ""}`} />
         </button>
@@ -367,7 +367,7 @@ export function ModelDropdown({
                   {sec.kind === "cloud" ? <Cloud size={12} className="text-warn" /> : sec.kind === "fav" ? <Star size={12} /> : <Cpu size={12} />}
                   <span className="truncate">{sec.title}</span>
                   {sec.kind === "cloud" && <span className="rounded-pill bg-warns px-1.5 py-0.5 text-[9.5px] normal-case tracking-normal text-warn">Cloud</span>}
-                  {sec.kind === "local" && <span className="rounded-pill bg-oks px-1.5 py-0.5 text-[9.5px] normal-case tracking-normal text-ok">On this PC</span>}
+                  {sec.kind === "local" && <span className="rounded-pill bg-oks px-1.5 py-0.5 text-[9.5px] normal-case tracking-normal text-ok">Local</span>}
                 </div>
                 {sec.items.map((m) => {
                   const idx = rows.findIndex((r) => r.sec === sec.key && r.m.name === m.name);

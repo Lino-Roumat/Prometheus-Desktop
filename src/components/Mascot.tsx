@@ -1,57 +1,23 @@
-import { useEffect, useState } from "react";
-import manifest from "../lib/mascot-manifest.json";
+import { Companion, type CompanionMotion } from "./comet";
 
 export type MascotState = "idle" | "thinking" | "speaking" | "coding" | "error" | "sleeping" | "celebrate";
 
-type Anim = { frames: number; durations_ms: number[] };
-const ANIMS = manifest.animations as Record<string, Anim>;
-
-// Which of the designer's animations acts out each state.
-const STRIP: Record<Exclude<MascotState, "error">, string> = {
-  idle: "idle",
-  thinking: "thinking",
-  speaking: "talking",
-  coding: "searching",
-  sleeping: "sleeping",
-  celebrate: "celebrate",
+// Comet: the companion only moves while the AI is working, never while you read.
+const MOTION: Record<MascotState, CompanionMotion> = {
+  idle: "none",
+  sleeping: "none",
+  thinking: "bob",
+  speaking: "bob",
+  coding: "bob",
+  celebrate: "float",
+  error: "shake",
 };
 
-/** Prometheus' little flame (designer's pixel art, 24x24 frames). It acts out what the AI is doing. */
+/** The selected Comet companion, drawn small (beside answers, in banners). It acts out what the AI is doing. */
 export function Mascot({ state = "idle", size = 32, className = "" }: { state?: MascotState; size?: number; className?: string }) {
-  const name = state === "error" ? null : STRIP[state];
-  const anim = name ? ANIMS[name] : null;
-  const [frame, setFrame] = useState(0);
-
-  useEffect(() => {
-    setFrame(0);
-    if (!anim || anim.frames < 2) return;
-    let i = 0;
-    let t: ReturnType<typeof setTimeout>;
-    const step = () => {
-      t = setTimeout(() => {
-        i = (i + 1) % anim.frames;
-        setFrame(i);
-        step();
-      }, anim.durations_ms[i] ?? 200);
-    };
-    step();
-    return () => clearTimeout(t);
-  }, [name]);
-
-  const frames = anim?.frames ?? 1;
   return (
-    <span
-      className={`mascot relative inline-block shrink-0 ${className}`}
-      style={{
-        width: size,
-        height: size,
-        imageRendering: "pixelated",
-        backgroundImage: `url(/mascot/${name ? `mascot-${name}-strip` : "mascot-error"}.png)`,
-        backgroundSize: `${frames * size}px ${size}px`,
-        backgroundPosition: `${-frame * size}px 0`,
-        backgroundRepeat: "no-repeat",
-      }}
-      aria-hidden
-    />
+    <span className={`mascot relative inline-flex shrink-0 items-center justify-center ${className}`} style={{ width: size, height: size }} data-state={state} aria-hidden>
+      <Companion size={size} motion={MOTION[state]} />
+    </span>
   );
 }

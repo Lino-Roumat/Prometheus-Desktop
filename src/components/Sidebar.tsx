@@ -6,7 +6,6 @@ import {
   FolderInput,
   FolderPlus,
   Library,
-  MessageSquare,
   Download,
   MoreHorizontal,
   Pencil,
@@ -21,18 +20,21 @@ import {
   Trash2,
   X,
   Sparkles,
+  SquarePen,
 } from "./icons";
 import type { Chat, Folder, Project } from "../lib/types";
 import { ContextMenu, type CtxItem } from "./ContextMenu";
 import { IconPicker } from "./IconPicker";
 import type { NavProps } from "./TopBar";
 import { Mascot } from "./Mascot";
+import { BrandLockup, CollapseIcon, ExpandIcon, OrbitMark, ProjectsIcon } from "./comet";
+import { IconBtn } from "./ui";
 
 type MenuTarget = { kind: "chat"; chat: Chat } | { kind: "folder"; folder: Folder } | { kind: "project"; project: Project } | { kind: "bg" };
 
 const rowCls = (active: boolean) =>
-  `group relative flex h-8 cursor-pointer select-none items-center gap-2 rounded-item pl-3 pr-1 text-[13.5px] transition-colors duration-100 ${
-    active ? "bg-active font-medium text-tx" : "text-tx/90 hover:bg-hover"
+  `group relative flex h-8 cursor-pointer select-none items-center gap-2 rounded-ctl pl-2.5 pr-1 text-[13.5px] transition-colors duration-100 ${
+    active ? "bg-active font-medium text-tx" : "text-tx/85 hover:bg-hover hover:text-tx"
   }`;
 
 const inputRowCls = "h-8 w-full rounded-item border border-ac bg-el px-3 text-[13.5px] outline-none shadow-ring";
@@ -43,27 +45,52 @@ function NavItem({
   active,
   onClick,
   trailing,
+  testId,
 }: {
   icon: React.ReactNode;
   label: string;
   active?: boolean;
   onClick: () => void;
   trailing?: React.ReactNode;
+  testId?: string;
 }) {
   return (
     <button
       onClick={onClick}
       aria-current={active ? "page" : undefined}
-      className={`group flex h-9 w-full items-center gap-3 rounded-item px-3 text-[14px] transition-colors duration-100 ${
+      data-testid={testId}
+      className={`group flex h-9 w-full items-center gap-3 rounded-ctl px-2.5 text-[14px] transition-colors duration-150 ${
         active ? "bg-active font-semibold text-tx" : "text-tx hover:bg-hover"
       }`}
     >
-      <span className="flex h-[18px] w-[18px] items-center justify-center text-ac transition-transform duration-200 group-active:scale-90">{icon}</span>
+      <span className={`flex h-5 w-5 items-center justify-center ${active ? "text-tx" : "text-mu group-hover:text-tx"}`}>{icon}</span>
       <span className="flex-1 truncate text-left">{label}</span>
       {trailing}
     </button>
   );
 }
+
+/** Collapsed sidebar: a 64 px rail of icons with names and tooltips. */
+function RailButton({ icon, label, active, onClick, kbd, testId }: { icon: React.ReactNode; label: string; active?: boolean; onClick: () => void; kbd?: string; testId?: string }) {
+  return (
+    <button
+      onClick={onClick}
+      aria-label={label}
+      aria-current={active ? "page" : undefined}
+      data-testid={testId}
+      className={`group relative flex h-10 w-10 items-center justify-center rounded-ctl transition-colors duration-150 ${active ? "bg-active text-tx" : "text-mu hover:bg-hover hover:text-tx"}`}
+    >
+      {icon}
+      <span role="tooltip" className="pointer-events-none absolute left-full top-1/2 z-50 ml-2 -translate-y-1/2 whitespace-nowrap rounded-item bg-inv px-2 py-1 text-[12px] font-medium text-invt opacity-0 shadow-pop transition-opacity duration-150 group-hover:opacity-100 group-focus-visible:opacity-100">
+        {label}{kbd ? <span className="ml-1.5 opacity-70">{kbd}</span> : null}
+      </span>
+    </button>
+  );
+}
+
+const SectionTitle = ({ children }: { children: React.ReactNode }) => (
+  <div className="px-2.5 pb-1 pt-3 text-[12px] font-semibold text-fa">{children}</div>
+);
 
 export function Sidebar(props: {
   chats: Chat[];
@@ -101,6 +128,10 @@ export function Sidebar(props: {
   updateVersion: string | null;
   onUpdate: () => void;
   onShowChats: () => void;
+  /** 64 px icon rail instead of the full sidebar */
+  collapsed?: boolean;
+  onCollapse: () => void;
+  onExpand: () => void;
 }) {
   const [newFolder, setNewFolder] = useState<{ chatId: string | null; name: string } | null>(null);
   const [renamingFolder, setRenamingFolder] = useState<string | null>(null);
@@ -120,25 +151,6 @@ export function Sidebar(props: {
   const pinned = scoped.filter((c) => c.pinned);
   const folderIds = new Set(props.folders.map((f) => f.id));
   const loose = scoped.filter((c) => !c.pinned && (!c.folder_id || !folderIds.has(c.folder_id)));
-  const groups = useMemo(() => {
-    const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
-    const today = startOfDay(new Date());
-    const DAY = 86400000;
-    const out: { label: string; items: Chat[] }[] = [];
-    const add = (label: string, c: Chat) => {
-      let g = out.find((x) => x.label === label);
-      if (!g) out.push((g = { label, items: [] }));
-      g.items.push(c);
-    };
-    for (const c of loose) {
-      const raw = (c as unknown as { updated_at?: number | string }).updated_at;
-      const t = raw == null ? today : typeof raw === "number" ? (raw < 1e12 ? raw * 1000 : raw) : new Date(raw).getTime();
-      const age = today - startOfDay(new Date(t));
-      add(age <= 0 ? "Today" : age <= DAY ? "Yesterday" : age <= 7 * DAY ? "Last 7 days" : "Older", c);
-    }
-    return out;
-  }, [loose]);
-
   const openMenu = (e: React.MouseEvent, target: MenuTarget) => {
     e.preventDefault();
     e.stopPropagation();
@@ -206,7 +218,7 @@ export function Sidebar(props: {
     <button
       aria-label="More"
       title="More"
-      className={`press flex h-6 w-6 shrink-0 items-center justify-center rounded-pill text-mu hover:bg-active hover:text-tx ${show ? "" : "opacity-0 group-hover:opacity-100 focus-visible:opacity-100"}`}
+      className={`press flex h-6 w-6 shrink-0 items-center justify-center rounded-item text-mu hover:bg-active hover:text-tx ${show ? "" : "absolute right-1 bg-hover opacity-0 group-hover:opacity-100 focus-visible:opacity-100"}`}
       onClick={(e) => {
         e.stopPropagation();
         const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
@@ -281,38 +293,64 @@ export function Sidebar(props: {
     );
   };
 
+  const projectsActive = props.view === "projects" || props.view === "project" || (props.view === "chat" && !!props.activeProjectId);
+  const knowledgeActive = props.view === "notes" || props.view === "knowledge";
+
+  if (props.collapsed) {
+    return (
+      <aside aria-label="Sidebar" data-testid="sidebar-rail" className="flex h-full w-full select-none flex-col items-center bg-side pb-3 text-tx">
+        <div data-tauri-drag-region className="flex h-12 w-full shrink-0 items-center justify-center">
+          <OrbitMark size={28} className="text-tx" />
+        </div>
+        <RailButton icon={<ExpandIcon size={19} />} label="Expand sidebar" kbd="Ctrl B" onClick={props.onExpand} testId="sidebar-expand" />
+        <div className="my-2 h-px w-8 bg-line" />
+        <nav className="flex flex-col items-center gap-1" aria-label="Main">
+          <RailButton icon={<SquarePen size={19} />} label={activeProject ? `New chat in ${activeProject.name}` : "New chat"} kbd="Ctrl N" onClick={props.onNewChat} />
+          <RailButton icon={<Search size={19} />} label="Search" kbd="Ctrl K" onClick={props.onOpenSearch} />
+          <RailButton icon={<ProjectsIcon size={19} />} label="Projects" active={projectsActive} onClick={props.onOpenProjects} />
+          <RailButton icon={<Library size={19} />} label="Knowledge" active={knowledgeActive} onClick={props.onOpenKnowledge} />
+          <RailButton icon={<Sparkles size={19} />} label="Creations" active={props.view === "creations"} onClick={props.onOpenCreations} />
+        </nav>
+        <div className="flex-1" data-tauri-drag-region />
+        {props.updateVersion && <RailButton icon={<Download size={19} />} label={`Update ready: v${props.updateVersion}`} onClick={props.onUpdate} />}
+        {props.engine.tone !== "ok" && (
+          <RailButton icon={<span className={`h-2 w-2 rounded-pill ${props.engine.tone === "busy" ? "animate-pulse bg-fa" : "bg-warn"}`} />} label={props.engine.label} onClick={props.onOpenEngines} testId="engine-status" />
+        )}
+        <RailButton icon={<Settings2 size={19} />} label="Settings" active={props.view === "settings"} onClick={props.onOpenSettings} />
+      </aside>
+    );
+  }
+
   return (
-    <aside className="flex h-full w-full select-none flex-col bg-side text-tx" onContextMenu={(e) => openMenu(e, { kind: "bg" })}>
-      <div className="flex h-14 shrink-0 items-center gap-2.5 px-6">
-        <img src="/app-icons/mascot-clear.png" alt="" className="h-[22px] w-[22px] [image-rendering:pixelated]" draggable={false} />
-        <span className="text-[15px] font-bold tracking-[-0.01em]">Prometheus</span>
+    <aside aria-label="Sidebar" className="flex h-full w-full select-none flex-col bg-side text-tx" onContextMenu={(e) => openMenu(e, { kind: "bg" })}>
+      <div data-tauri-drag-region className="flex h-12 shrink-0 items-center gap-2 pl-4 pr-2" data-testid="sidebar-header">
+        <BrandLockup />
+        <div className="flex-1 self-stretch" data-tauri-drag-region />
+        <IconBtn label="Collapse sidebar" tip="bottom" onClick={props.onCollapse} testId="sidebar-collapse">
+          <CollapseIcon size={18} />
+        </IconBtn>
       </div>
 
-      <div className="space-y-0.5 px-3">
-        <button
-          onClick={props.onNewChat}
-          className="press group mb-2.5 flex h-10 w-full items-center justify-center gap-2 rounded-pill bg-ac px-4 text-[14px] font-semibold text-act shadow-[inset_0_1px_0_rgb(255_255_255/0.14),0_1px_2px_rgb(0_0_0/0.08)] hover:bg-ac2"
-        >
-          <Plus size={17} className="shrink-0 transition-transform duration-200 group-hover:rotate-90" />
-          <span className="truncate">{activeProject ? `New chat in ${activeProject.name}` : "New chat"}</span>
-        </button>
-        <NavItem icon={<Search size={17} />} label="Search" onClick={props.onOpenSearch} trailing={<kbd>Ctrl K</kbd>} />
-        <NavItem icon={<MessageSquare size={17} />} label="Chats" active={props.view === "chat" && !props.activeProjectId} onClick={props.onShowChats} />
-        <NavItem icon={<Library size={17} />} label="Knowledge" active={props.view === "notes" || props.view === "knowledge"} onClick={props.onOpenKnowledge} />
-        <NavItem icon={<Sparkles size={17} />} label="Creations" active={props.view === "creations"} onClick={props.onOpenCreations} />
-        <NavItem icon={<Briefcase size={17} />} label="Projects" active={props.view === "projects" || props.view === "project" || (props.view === "chat" && !!props.activeProjectId)} onClick={props.onOpenProjects} />
-      </div>
+      <nav className="space-y-0.5 px-3 pt-1" aria-label="Main">
+        <NavItem icon={<SquarePen size={18} />} label={activeProject ? `New chat in ${activeProject.name}` : "New chat"} onClick={props.onNewChat} testId="nav-new-chat" />
+        <NavItem icon={<Search size={18} />} label="Search" onClick={props.onOpenSearch} trailing={<kbd>Ctrl K</kbd>} />
+        <NavItem icon={<ProjectsIcon size={18} />} label="Projects" active={projectsActive} onClick={props.onOpenProjects} />
+        <NavItem icon={<Library size={18} />} label="Knowledge" active={knowledgeActive} onClick={props.onOpenKnowledge} />
+        <NavItem icon={<Sparkles size={18} />} label="Creations" active={props.view === "creations"} onClick={props.onOpenCreations} />
+      </nav>
 
-      <div className="mt-2 flex-1 space-y-0.5 overflow-y-auto px-3 pb-3 [scrollbar-gutter:stable]">
+      <div className="mx-5 mt-3 h-px shrink-0 bg-line" />
+
+      <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-3 [scrollbar-width:thin]" data-testid="chat-history">
         {activeProject && (
-          <div className="mb-1 flex h-9 animate-fade-in items-center gap-2 rounded-item bg-acs pl-3 pr-1 text-[13px] text-ac" data-testid="project-scope">
-            {activeProject.icon ? <span className="flex w-4 justify-center text-[14px] leading-none">{activeProject.icon}</span> : <Briefcase size={15} className="shrink-0" />}
+          <div className="mt-3 flex h-9 animate-fade-in items-center gap-2 rounded-ctl border border-line bg-el pl-2.5 pr-1 text-[13px] text-tx" data-testid="project-scope">
+            {activeProject.icon ? <span className="flex w-5 justify-center text-[14px] leading-none">{activeProject.icon}</span> : <ProjectsIcon size={16} className="text-ac" />}
             <span className="min-w-0 flex-1 truncate font-semibold">{activeProject.name}</span>
             <button
               onClick={() => props.onSelectProject(null)}
               aria-label="Show all chats"
               title="Show all chats"
-              className="press flex h-7 w-7 shrink-0 items-center justify-center rounded-pill text-ac hover:bg-ac/15"
+              className="press flex h-7 w-7 shrink-0 items-center justify-center rounded-item text-mu hover:bg-hover hover:text-tx"
             >
               <X size={14} />
             </button>
@@ -330,17 +368,25 @@ export function Sidebar(props: {
               if (e.key === "Escape") setNewFolder(null);
             }}
             placeholder="Folder name"
-            className={inputRowCls}
+            className={inputRowCls + " mt-3"}
           />
         )}
-        {pinned.length > 0 && <div className="space-y-0.5 pb-1">{pinned.map(chatRow)}</div>}
-        {props.folders.map(folderBlock)}
-        {groups.map((g) => (
-          <div key={g.label}>
-            <div className="px-3 pb-1.5 pt-4 text-[11px] font-semibold uppercase tracking-[0.07em] text-fa">{g.label}</div>
-            <div className="space-y-0.5">{g.items.map(chatRow)}</div>
-          </div>
-        ))}
+        {pinned.length > 0 && (
+          <section aria-label="Pinned chats">
+            <SectionTitle>Pinned</SectionTitle>
+            <div className="space-y-0.5">{pinned.map(chatRow)}</div>
+          </section>
+        )}
+        {(props.folders.length > 0 || loose.length > 0) && (
+          <section aria-label="Recent chats">
+            {pinned.length > 0 && <div className="mx-2 mt-3 h-px bg-line" />}
+            <SectionTitle>Recent</SectionTitle>
+            <div className="space-y-0.5">
+              {props.folders.map(folderBlock)}
+              {loose.map(chatRow)}
+            </div>
+          </section>
+        )}
         {scoped.length === 0 && (
           <div className="px-3 py-8 text-center text-[12.5px] leading-relaxed text-fa">
             {activeProject ? "No chats in this project yet." : "No chats yet."}
@@ -350,32 +396,34 @@ export function Sidebar(props: {
         )}
       </div>
 
-      <div className="space-y-0.5 border-t border-line px-3 pb-3 pt-2.5">
+      <div className="space-y-0.5 border-t border-line px-3 pb-3 pt-2">
         {props.updateVersion && (
           <button
             onClick={props.onUpdate}
-            className="press group mb-1.5 flex h-11 w-full animate-rise-in items-center gap-2.5 rounded-ctl bg-acs pl-2 pr-3 text-left text-[13px] font-semibold text-ac hover:bg-ac hover:text-act"
+            className="press group mb-1.5 flex h-11 w-full animate-rise-in items-center gap-2.5 rounded-ctl border border-line bg-el pl-2 pr-3 text-left text-[13px] font-semibold text-tx hover:bg-hover"
           >
             <Mascot state="celebrate" size={28} />
             <span className="min-w-0 flex-1 truncate">Update ready: v{props.updateVersion}</span>
             <Download size={15} className="shrink-0 transition-transform duration-200 group-hover:translate-y-0.5" />
           </button>
         )}
-        <button
-          type="button"
-          onClick={props.onOpenEngines}
-          title="Engines on this PC"
-          className="flex h-7 w-full items-center gap-2.5 rounded-item px-3 text-left text-[12px] text-mu hover:bg-hover hover:text-tx"
-          data-testid="engine-status"
-          data-tone={props.engine.tone}
-        >
-          <span className="relative flex h-2 w-2 items-center justify-center">
-            {props.engine.tone === "ok" && <span className="absolute h-2 w-2 animate-ping rounded-pill bg-ok opacity-40 [animation-duration:2.4s] [animation-iteration-count:2]" />}
-            <span className={`relative h-2 w-2 rounded-pill ${props.engine.tone === "ok" ? "bg-ok" : props.engine.tone === "busy" ? "animate-pulse bg-fa" : "bg-line2"}`} />
-          </span>
-          <span className="truncate">{props.engine.label}</span>
-        </button>
-        <NavItem icon={<Settings2 size={17} />} label="Settings" active={props.view === "settings"} onClick={props.onOpenSettings} />
+        {props.engine.tone !== "ok" ? (
+          // Only shown when there is something to do: no permanent connection status row.
+          <button
+            type="button"
+            onClick={props.onOpenEngines}
+            title="Engines on this PC"
+            className="flex h-8 w-full items-center gap-2.5 rounded-ctl px-2.5 text-left text-[12.5px] text-mu hover:bg-hover hover:text-tx"
+            data-testid="engine-status"
+            data-tone={props.engine.tone}
+          >
+            <span className={`h-2 w-2 shrink-0 rounded-pill ${props.engine.tone === "busy" ? "animate-pulse bg-fa" : "bg-warn"}`} />
+            <span className="truncate">{props.engine.label}</span>
+          </button>
+        ) : (
+          <span role="status" className="sr-only" data-testid="engine-status" data-tone="ok">{props.engine.label}</span>
+        )}
+        <NavItem icon={<Settings2 size={18} />} label="Settings" active={props.view === "settings"} onClick={props.onOpenSettings} />
       </div>
 
       {menu && <ContextMenu x={menu.x} y={menu.y} items={menuItems(menu.target)} onClose={() => setMenu(null)} />}

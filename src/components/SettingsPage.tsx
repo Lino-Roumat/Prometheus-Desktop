@@ -2,6 +2,8 @@ import { Brain, Check, Cpu, Database, Download, Globe, Info, Palette, RefreshCw,
 import { Badge, Button, Segmented, Spinner, Switch } from "./ui";
 import { preview } from "../lib/sound";
 import type { ModelInfo, Settings } from "../lib/types";
+import { COMPANIONS } from "../lib/companions";
+import { Companion } from "./comet";
 import { ACCENTS, APP_ICONS, FONTS, THEMES, resolveTheme, systemIsDark } from "../lib/appearance";
 import type { UpdateState } from "../lib/updater";
 import type { LlamaEngine } from "../lib/useLlamaEngine";
@@ -168,6 +170,26 @@ export function SettingsPage({
                   />
                   {s.colorMode === "system" && <span className="text-[12.5px] text-mu">Follows Windows (now {systemIsDark() ? "dark" : "light"}).</span>}
                 </div>
+                <Label>Companion</Label>
+                <div className="grid grid-cols-5 gap-2.5" role="group" aria-label="Companion">
+                  {COMPANIONS.map((c) => {
+                    const on = (s.companion ?? "violet") === c.id;
+                    return (
+                      <button
+                        key={c.id}
+                        onClick={() => onChange({ companion: c.id })}
+                        aria-pressed={on}
+                        title={c.cue}
+                        data-testid={`companion-${c.id}`}
+                        className={`${card(on)} flex flex-col items-center gap-1.5 px-2 pb-2.5 pt-3`}
+                      >
+                        <Companion id={c.id} size={64} />
+                        <span className={`text-[12.5px] ${on ? "font-semibold text-tx" : "text-mu"}`}>{c.name}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+                <p className="mt-2 text-[12.5px] text-mu">Your companion greets you on Home and sits beside answers. In the Comet theme, its colour is the accent.</p>
                 <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-3">
                   {THEMES.map((f) => {
                     const th = resolveTheme(f.id, s.colorMode);
@@ -193,6 +215,7 @@ export function SettingsPage({
                   })}
                 </div>
 
+                {s.themeId !== "comet" && (<>
                 <Label>Icon style</Label>
                 <div className="grid grid-cols-2 gap-3">
                   {([
@@ -211,6 +234,7 @@ export function SettingsPage({
                   ))}
                 </div>
                 <p className="mt-2 text-[12.5px] text-mu">Used for the sidebar, buttons and menus everywhere in the app.</p>
+                </>)}
 
                 <Label>Accent colour</Label>
                 <div className="flex flex-wrap items-center gap-3">
