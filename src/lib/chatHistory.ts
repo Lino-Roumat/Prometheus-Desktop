@@ -49,3 +49,32 @@ export function historyFrom(items: Item[], uptoUserId?: string): Message[] {
   }
   return out;
 }
+
+/** Linked-chat context follows the same turn order and selected versions as normal inference. */
+export function linkedChatTranscript(messages: Message[], maxChars = 6000): string {
+  return historyFrom(buildItems(messages))
+    .map((m) => `${m.role === "user" ? "User" : "Assistant"}: ${m.content}`)
+    .join("\n\n")
+    .slice(-maxChars);
+}
+
+/** Regeneration must never use turns that appear after the answer being regenerated.
+ * This also handles legacy/orphaned answers whose reply_to is missing or invalid. */
+export function historyBeforeAnswer(items: Item[], answer: AnswerItem): Message[] {
+  const index = items.findIndex((it) => it.kind === "answer" && it.key === answer.key);
+  if (index < 0) throw new Error("This answer is no longer in the conversation.");
+  return historyFrom(items.slice(0, index));
+}
+
+/** The most recent recorded usage is valid only for the final, unchanged turn on the same model.
+ * Otherwise estimate from the active history, not every stored alternative. */
+export function contextUsage(items: Item[], model: string): { used: number; estimated: boolean } {
+  const history = historyFrom(items);
+  const last = items[items.length - 1];
+  if (last?.kind === "answer" && !last.active.error && last.active.model === model
+      && last.active.prompt_tokens != null && last.active.output_tokens != null
+      && history.every((m) => m.created_at <= last.active.created_at)) {
+    return { used: last.active.prompt_tokens + last.active.output_tokens, estimated: false };
+  }
+  return { used: Math.ceil(history.reduce((n, m) => n + m.content.length, 0) / 4), estimated: true };
+}
