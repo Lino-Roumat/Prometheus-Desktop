@@ -672,8 +672,8 @@ export default function App() {
       sources: sources.length && content ? JSON.stringify(sources) : null,
       ...stats,
     });
+    // Inserting the answer also selects its version in the same database statement.
     await db.insertMessage(msg);
-    if (replyTo) await db.setActiveVersion(chat.id, replyTo, msg.id);
     if (content && !msg.error && cr.hasCreationBlock(content)) {
       try {
         const made = await cr.saveCreationsFromAnswer(chat.id, msg.id, content);

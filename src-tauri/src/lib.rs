@@ -76,6 +76,12 @@ fn migrations() -> Vec<Migration> {
             sql: include_str!("../migrations/011_creations.sql"),
             kind: MigrationKind::Up,
         },
+        Migration {
+            version: 12,
+            description: "atomic message insertion metadata",
+            sql: include_str!("../migrations/012_message_insert.sql"),
+            kind: MigrationKind::Up,
+        },
     ]
 }
 
