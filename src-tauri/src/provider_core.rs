@@ -301,18 +301,26 @@ pub async fn stream_chat(p: &ChatParams<'_>, cancel: &AtomicBool, emit: &mut (dy
     let mut first_token: Option<Instant> = None;
     let (mut prompt_tokens, mut output_tokens) = (None, None);
     let mut approx_out: u64 = 0;
+    let mut finished = false;
     let (mut llama_eval_ns, mut llama_prompt_ns): (Option<u64>, Option<u64>) = (None, None);
     'outer: loop {
         let next = select(Box::pin(stream.next()), Box::pin(cancelled(cancel))).await;
-        let chunk = match next {
-            Either::Left((Some(c), _)) => c.map_err(|e| format!("The connection was interrupted. ({})", strip_url(&e)))?,
-            Either::Left((None, _)) => break,
+        let eof = match next {
+            Either::Left((Some(c), _)) => {
+                let chunk = c.map_err(|e| format!("The connection was interrupted. ({})", strip_url(&e)))?;
+                buf.extend_from_slice(&chunk);
+                false
+            }
+            Either::Left((None, _)) => {
+                // Some compatible servers omit the newline on their final SSE record.
+                if !buf.is_empty() { buf.push(b'\n'); }
+                true
+            },
             Either::Right(_) => {
                 emit(StreamEvent::Cancelled);
                 return Ok(());
             }
         };
-        buf.extend_from_slice(&chunk);
         while let Some(pos) = buf.iter().position(|&b| b == b'\n') {
             let line: Vec<u8> = buf.drain(..=pos).collect();
             let line = String::from_utf8_lossy(&line);
@@ -320,6 +328,7 @@ pub async fn stream_chat(p: &ChatParams<'_>, cancel: &AtomicBool, emit: &mut (dy
             let Some(data) = line.strip_prefix("data:") else { continue };
             let data = data.trim();
             if data == "[DONE]" {
+                finished = true;
                 break 'outer;
             }
             let Ok(v) = serde_json::from_str::<Value>(data) else { continue };
@@ -347,7 +356,12 @@ pub async fn stream_chat(p: &ChatParams<'_>, cancel: &AtomicBool, emit: &mut (dy
                     llama_prompt_ns = Some((ms * 1e6) as u64);
                 }
             }
-            let Some(delta) = v.get("choices").and_then(|c| c.get(0)).and_then(|c| c.get("delta")) else { continue };
+            let Some(choice) = v.get("choices").and_then(|c| c.get(0)) else { continue };
+            // A finish_reason is also a valid completion signal for servers that omit [DONE].
+            if choice.get("finish_reason").and_then(|r| r.as_str()).is_some_and(|r| !r.is_empty()) {
+                finished = true;
+            }
+            let Some(delta) = choice.get("delta") else { continue };
             let reasoning = delta
                 .get("reasoning_content")
                 .and_then(|x| x.as_str())
@@ -364,6 +378,14 @@ pub async fn stream_chat(p: &ChatParams<'_>, cancel: &AtomicBool, emit: &mut (dy
                 emit(StreamEvent::Token { text: t.to_string() });
             }
         }
+        if eof { break; }
+    }
+    if cancel.load(Ordering::Relaxed) {
+        emit(StreamEvent::Cancelled);
+        return Ok(());
+    }
+    if !finished {
+        return Err("The connection closed before the model finished its answer. Try again.".into());
     }
     let gen_ns = first_token.map(|t| t.elapsed().as_nanos() as u64);
     emit(StreamEvent::Done {
@@ -469,6 +491,29 @@ mod tests {
         assert!(req.contains("authorization: bearer sk-secret"));
         assert!(req.contains("x-title: prometheus"));
         assert!(req.contains("/v1/chat/completions"));
+    }
+
+    #[tokio::test]
+    async fn premature_eof_preserves_partial_text_but_is_not_success() {
+        let sse = "data: {\"choices\":[{\"delta\":{\"content\":\"partial\"}}]}\n\n";
+        let (url, _) = mock(vec![(200, sse.into(), "text/event-stream")]).await;
+        let m = msgs();
+        let p = ChatParams { kind: "custom", base_url: &url, key: None, model: "x", messages: &m, temperature: None };
+        let (evs, r) = run(&p).await;
+        assert!(r.unwrap_err().contains("before the model finished"));
+        assert_eq!(evs, vec![StreamEvent::Token { text: "partial".into() }]);
+    }
+
+    #[tokio::test]
+    async fn finish_reason_without_done_or_final_newline_is_supported() {
+        let sse = "data: {\"choices\":[{\"delta\":{\"content\":\"complete\"},\"finish_reason\":\"stop\"}]}";
+        let (url, _) = mock(vec![(200, sse.into(), "text/event-stream")]).await;
+        let m = msgs();
+        let p = ChatParams { kind: "custom", base_url: &url, key: None, model: "x", messages: &m, temperature: None };
+        let (evs, r) = run(&p).await;
+        assert!(r.is_ok());
+        assert_eq!(evs[0], StreamEvent::Token { text: "complete".into() });
+        assert!(matches!(evs.last(), Some(StreamEvent::Done { .. })));
     }
 
     #[tokio::test]
