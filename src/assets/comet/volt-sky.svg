@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 900" preserveAspectRatio="none">
+<g opacity=".35"><circle cx="55" cy="55" r="2"/><circle cx="288" cy="126" r="3"/><circle cx="521" cy="339" r="4"/><circle cx="754" cy="224" r="5"/><circle cx="987" cy="251" r="2"/><circle cx="1220" cy="420" r="3"/><circle cx="113" cy="261" r="4"/><circle cx="346" cy="244" r="5"/><circle cx="579" cy="369" r="2"/><circle cx="812" cy="166" r="3"/><circle cx="1045" cy="105" r="4"/><circle cx="1278" cy="186" r="5"/><circle cx="171" cy="409" r="2"/><circle cx="404" cy="304" r="3"/><circle cx="637" cy="341" r="4"/><circle cx="870" cy="520" r="5"/><circle cx="1103" cy="371" r="2"/></g>
+<path opacity=".65" d="M1184 234l-108 161 63-14-36 103 110-151-68 12zM257 351l-64 91 39-9-28 73 79-107-49 14Z"/>
+<path opacity=".32" d="M0 170Q144 105 209 222Q334 202 365 271H0ZM1440 104Q1332 107 1308 168Q1150 106 1081 231Q990 230 971 267H1440Z"/>
+<path opacity=".33" d="M0 481Q125 481 136 605Q242 535 339 674Q568 621 704 767Q963 638 1119 695Q1163 563 1314 605Q1339 481 1440 509V900H0Z"/>
+</svg>

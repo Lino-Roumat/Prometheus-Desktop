@@ -376,3 +376,15 @@ html[data-theme="comet"] .prose :where(h1, h2, h3, h4) { font-weight: 700; lette
   background: var(--pm-ac);
   mask: url("./assets/comet/horizon.svg") center / 100% 100% no-repeat;
 }
+
+html[data-companion="violet"] .home-sky { mask-image: url("./assets/comet/violet-sky.svg"); }
+
+html[data-companion="ember"] .home-sky { mask-image: url("./assets/comet/ember-sky.svg"); }
+
+html[data-companion="volt"] .home-sky { mask-image: url("./assets/comet/volt-sky.svg"); }
+
+html[data-companion="frost"] .home-sky { mask-image: url("./assets/comet/frost-sky.svg"); }
+
+html[data-companion="bloom"] .home-sky { mask-image: url("./assets/comet/bloom-sky.svg"); }
+
+html[data-companion="volt"] .home-sky { background: var(--pm-seed); }

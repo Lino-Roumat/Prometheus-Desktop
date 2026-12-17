@@ -200,7 +200,7 @@ export function SettingsPage({
                   <Button size="sm" variant="secondary" disabled={!s.customAccent} onClick={() => onChange({ customAccent: "" })}>Reset</Button>
                 </Row>
                 <Label>New chat background</Label>
-                <Row title="Show landscape" desc="Display the night sky and mountains on the welcome screen.">
+                <Row title="Show landscape" desc="The welcome scene changes with your companion.">
                   <Switch label="Show landscape" on={s.homeBackground !== false} onChange={(v) => onChange({ homeBackground: v })} />
                 </Row>
                 <Row title="Opacity">

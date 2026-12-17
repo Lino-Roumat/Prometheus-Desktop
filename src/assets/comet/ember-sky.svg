@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 900" preserveAspectRatio="none">
+<g opacity=".35"><circle cx="55" cy="55" r="2"/><circle cx="288" cy="126" r="3"/><circle cx="521" cy="339" r="4"/><circle cx="754" cy="224" r="5"/><circle cx="987" cy="251" r="2"/><circle cx="1220" cy="420" r="3"/><circle cx="113" cy="261" r="4"/><circle cx="346" cy="244" r="5"/><circle cx="579" cy="369" r="2"/><circle cx="812" cy="166" r="3"/><circle cx="1045" cy="105" r="4"/><circle cx="1278" cy="186" r="5"/><circle cx="171" cy="409" r="2"/><circle cx="404" cy="304" r="3"/><circle cx="637" cy="341" r="4"/><circle cx="870" cy="520" r="5"/><circle cx="1103" cy="371" r="2"/></g>
+<circle opacity=".54" cx="1130" cy="521" r="115"/>
+<path opacity=".25" d="M0 476Q240 522 423 652C758 846 840 454 1440 570V900H0Z"/>
+<path opacity=".24" d="M0 597Q300 557 704 748T1440 625V900H0Z"/>
+<path opacity=".28" d="M0 685Q119 772 490 801T1440 690V900H0Z"/>
+</svg>

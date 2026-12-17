@@ -104,6 +104,7 @@ export interface Settings {
   responseStyle: "balanced" | "concise" | "detailed";
   /** Comet companion shown on Home, beside answers and in Appearance; its colour is the Comet accent */
   companion: "violet" | "ember" | "volt" | "frost" | "bloom" | "mono";
+  modelAliases?: Record<string, string>;
   customAccent?: string;
   homeBackground?: boolean;
   backgroundOpacity?: number;

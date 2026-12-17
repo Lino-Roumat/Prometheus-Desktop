@@ -5,7 +5,6 @@ import {
   Folder as FolderIcon,
   FolderInput,
   FolderPlus,
-  Library,
   Download,
   MoreHorizontal,
   Pencil,
@@ -15,18 +14,16 @@ import {
   Plus,
   Search,
   Settings as SettingsIcon,
-  Settings2,
   Smile,
   Trash2,
   X,
-  Sparkles,
-  SquarePen,
 } from "./icons";
 import type { Chat, Folder, Project } from "../lib/types";
 import { ContextMenu, type CtxItem } from "./ContextMenu";
 import { IconPicker } from "./IconPicker";
 import type { NavProps } from "./TopBar";
 import { Mascot } from "./Mascot";
+import { NavGlyph } from "./NavGlyph";
 import { BrandLockup, CollapseIcon, ExpandIcon, OrbitMark, ProjectsIcon } from "./comet";
 import { IconBtn } from "./ui";
 
@@ -303,20 +300,19 @@ export function Sidebar(props: {
           <OrbitMark size={28} className="text-tx" />
         </div>
         <RailButton icon={<ExpandIcon size={19} />} label="Expand sidebar" kbd="Ctrl B" onClick={props.onExpand} testId="sidebar-expand" />
-        <div className="my-2 h-px w-8 bg-line" />
         <nav className="flex flex-col items-center gap-1" aria-label="Main">
-          <RailButton icon={<SquarePen size={19} />} label={activeProject ? `New chat in ${activeProject.name}` : "New chat"} kbd="Ctrl N" onClick={props.onNewChat} />
-          <RailButton icon={<Search size={19} />} label="Search" kbd="Ctrl K" onClick={props.onOpenSearch} />
-          <RailButton icon={<ProjectsIcon size={19} />} label="Projects" active={projectsActive} onClick={props.onOpenProjects} />
-          <RailButton icon={<Library size={19} />} label="Knowledge" active={knowledgeActive} onClick={props.onOpenKnowledge} />
-          <RailButton icon={<Sparkles size={19} />} label="Creations" active={props.view === "creations"} onClick={props.onOpenCreations} />
+          <RailButton icon={<NavGlyph name="SquarePen" />} label={activeProject ? `New chat in ${activeProject.name}` : "New chat"} kbd="Ctrl N" onClick={props.onNewChat} />
+          <RailButton icon={<NavGlyph name="Search" />} label="Search" kbd="Ctrl K" onClick={props.onOpenSearch} />
+          <RailButton icon={<NavGlyph name="ProjectsIcon" />} label="Projects" active={projectsActive} onClick={props.onOpenProjects} />
+          <RailButton icon={<NavGlyph name="Library" />} label="Knowledge" active={knowledgeActive} onClick={props.onOpenKnowledge} />
+          <RailButton icon={<NavGlyph name="Sparkles" />} label="Creations" active={props.view === "creations"} onClick={props.onOpenCreations} />
         </nav>
         <div className="flex-1" data-tauri-drag-region />
         {props.updateVersion && <RailButton icon={<Download size={19} />} label={`Update ready: v${props.updateVersion}`} onClick={props.onUpdate} />}
         {props.engine.tone !== "ok" && (
           <RailButton icon={<span className={`h-2 w-2 rounded-pill ${props.engine.tone === "busy" ? "animate-pulse bg-fa" : "bg-warn"}`} />} label={props.engine.label} onClick={props.onOpenEngines} testId="engine-status" />
         )}
-        <RailButton icon={<Settings2 size={19} />} label="Settings" active={props.view === "settings"} onClick={props.onOpenSettings} />
+        <RailButton icon={<NavGlyph name="Settings2" />} label="Settings" active={props.view === "settings"} onClick={props.onOpenSettings} />
       </aside>
     );
   }
@@ -332,14 +328,13 @@ export function Sidebar(props: {
       </div>
 
       <nav className="space-y-0.5 px-3 pt-1" aria-label="Main">
-        <NavItem active={props.view === "chat" && !props.activeChatId} icon={<SquarePen size={18} />} label={activeProject ? `New chat in ${activeProject.name}` : "New chat"} onClick={props.onNewChat} testId="nav-new-chat" />
-        <NavItem icon={<Search size={18} />} label="Search" onClick={props.onOpenSearch} trailing={<kbd>Ctrl K</kbd>} />
-        <NavItem icon={<ProjectsIcon size={18} />} label="Projects" active={projectsActive} onClick={props.onOpenProjects} />
-        <NavItem icon={<Library size={18} />} label="Knowledge" active={knowledgeActive} onClick={props.onOpenKnowledge} />
-        <NavItem icon={<Sparkles size={18} />} label="Creations" active={props.view === "creations"} onClick={props.onOpenCreations} />
+        <NavItem active={props.view === "chat" && !props.activeChatId} icon={<NavGlyph name="SquarePen" />} label={activeProject ? `New chat in ${activeProject.name}` : "New chat"} onClick={props.onNewChat} testId="nav-new-chat" />
+        <NavItem icon={<NavGlyph name="Search" />} label="Search" onClick={props.onOpenSearch} trailing={<kbd>Ctrl K</kbd>} />
+        <NavItem icon={<NavGlyph name="ProjectsIcon" />} label="Projects" active={projectsActive} onClick={props.onOpenProjects} />
+        <NavItem icon={<NavGlyph name="Library" />} label="Knowledge" active={knowledgeActive} onClick={props.onOpenKnowledge} />
+        <NavItem icon={<NavGlyph name="Sparkles" />} label="Creations" active={props.view === "creations"} onClick={props.onOpenCreations} />
       </nav>
 
-      <div className="mx-5 mt-3 h-px shrink-0 bg-line" />
 
       <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-3 [scrollbar-width:thin]" data-testid="chat-history">
         {activeProject && (
@@ -379,7 +374,6 @@ export function Sidebar(props: {
         )}
         {(props.folders.length > 0 || loose.length > 0) && (
           <section aria-label="Recent chats">
-            {pinned.length > 0 && <div className="mx-2 mt-3 h-px bg-line" />}
             <SectionTitle>Recent</SectionTitle>
             <div className="space-y-0.5">
               {props.folders.map(folderBlock)}
@@ -396,7 +390,7 @@ export function Sidebar(props: {
         )}
       </div>
 
-      <div className="space-y-0.5 border-t border-line px-3 pb-3 pt-2">
+      <div className="space-y-0.5 px-3 pb-3 pt-2">
         {props.updateVersion && (
           <button
             onClick={props.onUpdate}
@@ -423,7 +417,7 @@ export function Sidebar(props: {
         ) : (
           <span role="status" className="sr-only" data-testid="engine-status" data-tone="ok">{props.engine.label}</span>
         )}
-        <NavItem icon={<Settings2 size={18} />} label="Settings" active={props.view === "settings"} onClick={props.onOpenSettings} />
+        <NavItem icon={<NavGlyph name="Settings2" />} label="Settings" active={props.view === "settings"} onClick={props.onOpenSettings} />
       </div>
 
       {menu && <ContextMenu x={menu.x} y={menu.y} items={menuItems(menu.target)} onClose={() => setMenu(null)} />}

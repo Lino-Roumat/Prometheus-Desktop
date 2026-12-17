@@ -1,1 +1,13 @@
-<svg xmlns="http://www.w3.org/2000/svg" class="pet" aria-label="Violet" width="148" viewBox="0 0 150 100"><defs><radialGradient id="fillViolet" cx=".68" cy=".4" r=".83"><stop stop-color="#f5edff"/><stop offset="1" stop-color="#b28ad9"/></radialGradient></defs><path fill="url(#fillViolet)" d="M4 86Q28 67 47 50Q36 56 23 51C50 49 63 13 98 16C135 18 143 61 108 80C67 102 49 76 4 86"/><path fill="#9369bb" opacity=".27" d="M4 86Q32 76 56 81Q74 84 85 76L79 81Q112 78 125 55C104 114 44 75 4 86"/><path fill="#ffe09b" d="M137 0Q138 11 149 12Q138 13 137 25Q136 14 125 12Q136 11 137 0"/><g transform="translate(98 48) rotate(-6)"><circle r="24" fill="#fff" opacity=".48"/><g fill="#302b3d"><ellipse cx="-8" rx="3" ry="6.5"/><ellipse cx="9" rx="3" ry="6.5"/></g></g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 150 100">
+  <defs>
+    <radialGradient id="fillViolet" cx=".62" cy=".27" r=".76">
+      <stop stop-color="#d4b8ff"/><stop offset=".58" stop-color="#9872e2"/><stop offset="1" stop-color="#553497"/>
+    </radialGradient>
+  </defs>
+  <path fill="url(#fillViolet)" d="M37 50Q39 39 44 34Q38 22 42 10Q57 16 62 21Q77 16 89 21Q99 12 110 9Q114 23 108 35Q116 44 115 56Q114 69 124 76Q112 82 104 78Q103 89 90 91Q78 81 67 92Q54 93 47 84Q32 90 21 82Q35 75 37 50Z"/>
+  <path fill="#48267c" opacity=".28" d="M37 52Q40 77 63 77Q94 77 114 60Q115 70 124 76Q112 82 104 78Q103 89 90 91Q78 81 67 92Q54 93 47 84Q32 90 21 82Q35 75 37 52Z"/>
+  <path fill="#382052" d="M55 39Q65 44 70 44C70 59 55 58 55 39M97 39Q88 44 83 44C83 59 97 58 97 39"/>
+  <path fill="#fff5ff" d="M59 58Q76 66 95 56Q80 82 59 58Z"/>
+  <path fill="#b191ff" d="M21 32C25 43 12 43 16 53C5 49 12 39 21 32M130 41C131 51 142 47 137 61Q151 53 130 41"/>
+  <path fill="#e2cbff" d="M50 24Q57 26 60 29L51 34ZM103 23Q96 26 94 29L102 34Z"/>
+</svg>

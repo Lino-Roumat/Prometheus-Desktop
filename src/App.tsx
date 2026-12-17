@@ -36,7 +36,7 @@ import { CreationsPage } from "./components/CreationsPage";
 import * as cr from "./lib/creations";
 import * as db from "./lib/db";
 import { play, setSoundsEnabled } from "./lib/sound";
-import { setKnownProviders, providerModelInfos, privacyOf, displayModel, parseCloud, type ProviderKind } from "./lib/providers";
+import { setModelAliases, setKnownProviders, providerModelInfos, privacyOf, displayModel, parseCloud, type ProviderKind } from "./lib/providers";
 import { ollamaCancel, ollamaChat, ollamaGenerate, ollamaModels, ollamaPull, ollamaStatus, type ChatMsg } from "./lib/ollama";
 import { parseAttachments, toPayload, type Attachment } from "./lib/attachments";
 import { awaitChatTerminal, STOPPED_RESPONSE } from "./lib/chatStream";
@@ -151,6 +151,7 @@ export default function App() {
   const [ollamaList, setModels] = useState<ModelInfo[]>([]);
   // Cloud models come from the providers the person connected in Settings. They are added to Ollama's models.
   setKnownProviders(settings.providers);
+  setModelAliases(settings.modelAliases);
   const allModels = useMemo(() => [...ollamaList, ...providerModelInfos(settings.providers)], [ollamaList, settings.providers]);
   // Search models (embeddings) are used by the knowledge base and never offered for chatting.
   const models = useMemo(() => allModels.filter((m) => !kb.isEmbedModel(m)), [allModels]);
@@ -1666,6 +1667,12 @@ export default function App() {
               onToggleCollection={toggleCollection}
               modelPicker={
                 <ModelDropdown
+                  aliases={settings.modelAliases}
+                  onRename={(id, alias) => {
+                    const names = { ...settings.modelAliases, [id]: alias };
+                    if (!alias) delete names[id];
+                    void updateSettings({ modelAliases: names });
+                  }}
                   compact
                   models={models}
                   value={currentModel}

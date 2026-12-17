@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Brain, Check, ChevronDown, Cloud, Cpu, Download, Eye, Plus, Search, Settings2, Star, Wrench, X } from "./icons";
+import { Modal } from "./Modal";
+import { Pencil, Brain, Check, ChevronDown, Cloud, Cpu, Download, Eye, Plus, Search, Settings2, Star, Wrench, X } from "./icons";
 import type { ModelInfo } from "../lib/types";
 import { formatSize } from "../lib/ollama";
 import { fmtCtx } from "../lib/llamacpp";
-import { Popover } from "./ui";
-import { displayModel, getFavs, getRecent, prettyModelId, pushRecent, toggleFav } from "../lib/providers";
+import { Button, Popover } from "./ui";
+import { modelAlias, displayModel, getFavs, getRecent, prettyModelId, pushRecent, toggleFav } from "../lib/providers";
 
 export function CapabilityBadges({ caps, compact }: { caps: string[]; compact?: boolean }) {
   if (compact)
@@ -77,8 +78,10 @@ interface Section {
   items: ModelInfo[];
 }
 
-const rowTitle = (m: ModelInfo) => (m.cloud ? prettyModelId(m.cloud.label || m.cloud.modelId) : m.name);
+const originalTitle = (m: ModelInfo) => (m.cloud ? prettyModelId(m.cloud.label || m.cloud.modelId) : m.name);
+const rowTitle = (m: ModelInfo) => modelAlias(m.name) || originalTitle(m);
 const rowSub = (m: ModelInfo) => {
+  if (modelAlias(m.name)) return m.cloud?.modelId || m.name;
   if (!m.cloud) return modelMeta(m);
   const id = prettyModelId(m.cloud.modelId);
   return [id !== rowTitle(m) ? id : null, m.context_length ? `${fmtCtx(m.context_length)} context` : null].filter(Boolean).join(" · ") || (m.cloud.local ? "Runs on this PC" : `Runs at ${m.cloud.providerName}`);
@@ -86,6 +89,8 @@ const rowSub = (m: ModelInfo) => {
 
 /** The model menu shown in the message box: search, favourites, recent, one group per place the models run. */
 export function ModelDropdown({
+  aliases,
+  onRename,
   models,
   value,
   defaultModel,
@@ -99,6 +104,8 @@ export function ModelDropdown({
   onManage,
   compact,
 }: {
+  aliases?: Record<string, string>;
+  onRename: (id: string, alias: string) => void;
   models: ModelInfo[];
   value: string;
   defaultModel: string;
@@ -116,6 +123,8 @@ export function ModelDropdown({
   onManage?: () => void;
   compact?: boolean;
 }) {
+  const [editing, setEditing] = useState<ModelInfo | null>(null);
+  const [draft, setDraft] = useState("");
   const [q, setQ] = useState("");
   const [filter, setFilter] = useState("all");
   const [active, setActive] = useState(0);
@@ -142,7 +151,7 @@ export function ModelDropdown({
   }, [models]);
 
   const needle = q.trim().toLowerCase();
-  const match = (m: ModelInfo) => !needle || `${m.name} ${m.cloud?.label ?? ""} ${m.cloud?.providerName ?? ""}`.toLowerCase().includes(needle);
+  const match = (m: ModelInfo) => !needle || `${rowTitle(m)} ${m.name} ${m.cloud?.label ?? ""} ${m.cloud?.providerName ?? ""}`.toLowerCase().includes(needle);
 
   const sections = useMemo(() => {
     const out: Section[] = [];
@@ -162,7 +171,7 @@ export function ModelDropdown({
     }
     return out;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [groups, needle, filter, favs, recent, models]);
+  }, [groups, needle, filter, favs, recent, models, aliases]);
 
   const rows: Row[] = useMemo(() => sections.flatMap((s) => s.items.map((m) => ({ m, sec: s.key }))), [sections]);
   useEffect(() => {
@@ -188,6 +197,7 @@ export function ModelDropdown({
   };
 
   return (
+    <>
     <Popover
       className="w-[420px] max-w-[calc(100vw-32px)] overflow-hidden !p-0"
       side={compact ? "top" : "bottom"}
@@ -207,7 +217,7 @@ export function ModelDropdown({
           aria-haspopup="listbox"
           data-testid="model-menu"
           aria-label="Choose model"
-          className={`press flex h-9 min-w-0 items-center gap-1.5 rounded-btn pl-2.5 pr-2 text-[13.5px] font-medium text-tx hover:bg-hover ${open ? "bg-active" : ""}`}
+          className={`press flex h-9 min-w-0 items-center gap-1.5 rounded-btn border border-line2 hover:border-ac aria-expanded:border-ac pl-2.5 pr-2 text-[13.5px] font-medium text-tx hover:bg-hover ${open ? "bg-active" : ""}`}
         >
           {selected?.cloud && !selected.cloud.local && <Cloud size={15} className="shrink-0 text-warn" aria-label="Cloud model" />}
           <span className="max-w-[220px] truncate">{value ? (selected ? rowTitle(selected) : displayModel(value)) : "Choose a model"}</span>
@@ -394,6 +404,21 @@ export function ModelDropdown({
                       </div>
                       <CapabilityBadges caps={m.capabilities} compact />
                       <button
+                        type="button"
+                        title="Rename model"
+                        aria-label={"Rename " + rowTitle(m)}
+                        data-testid="rename-model"
+                        className="press flex h-7 w-7 shrink-0 items-center justify-center rounded-btn text-mu hover:bg-el hover:text-ac focus-visible:opacity-100 group-hover/row:opacity-100"
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          close();
+                          setDraft(rowTitle(m));
+                          setEditing(m);
+                        }}
+                      >
+                        <Pencil size={14} />
+                      </button>
+                      <button
                         tabIndex={-1}
                         aria-label={fav ? `Remove ${rowTitle(m)} from favourites` : `Add ${rowTitle(m)} to favourites`}
                         title={fav ? "Remove from favourites" : "Add to favourites"}
@@ -448,5 +473,33 @@ export function ModelDropdown({
         </div>
       )}
     </Popover>
+    {editing && (
+      <Modal title="Rename model" desc="Only the display name changes on this device." onClose={() => setEditing(null)}>
+        <form onSubmit={(event) => {
+          event.preventDefault();
+          const name = draft.trim();
+          if (!name) return;
+          onRename(editing.name, name === originalTitle(editing) ? "" : name);
+          setEditing(null);
+        }}>
+          <label className="block text-[13px] font-medium">
+            Display name
+            <input autoFocus className="field mt-2 w-full" value={draft} maxLength={80}
+              onFocus={(event) => event.target.select()} onChange={(event) => setDraft(event.target.value)} />
+          </label>
+          <p className="mt-2 break-all text-xs text-mu">Model ID · {editing.cloud?.modelId || editing.name}</p>
+          <div className="mt-5 flex items-center gap-2">
+            <Button variant="ghost" disabled={!modelAlias(editing.name)} onClick={() => {
+              onRename(editing.name, "");
+              setEditing(null);
+            }}>Reset name</Button>
+            <div className="flex-1" />
+            <Button onClick={() => setEditing(null)}>Cancel</Button>
+            <Button type="submit" variant="primary" disabled={!draft.trim()}>Save</Button>
+          </div>
+        </form>
+      </Modal>
+    )}
+    </>
   );
 }

@@ -98,7 +98,21 @@ for (const mode of ["light", "dark"]) {
   await page.click('[data-testid="model-menu"]');
   check(`${M} model picker has search, Local label and a check`, await page.isVisible('input[placeholder="Search models"]') && (await page.locator('[role="listbox"] >> text=Local').count()) >= 1 && (await page.locator('[role="option"][aria-selected="true"]').count()) === 1);
   await shot(page, `02-model-picker-${mode}`);
-  await page.keyboard.press("Escape");
+  const rename = page.locator('[role="option"][aria-selected="true"] [data-testid="rename-model"]').first();
+  await rename.click();
+  await page.getByLabel("Display name", { exact: true }).fill("Studio assistant");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  const picker = page.getByTestId("model-menu");
+  check("Alias appears in the composer", (await picker.innerText()).includes("Studio assistant"));
+  await page.waitForTimeout(300);
+  await page.reload();
+  await picker.getByText("Studio assistant").waitFor();
+  await picker.click();
+  await page.getByPlaceholder("Search models").fill("Studio assistant");
+  check("Search finds the saved name", await rename.isVisible());
+  await rename.click();
+  await page.getByRole("button", { name: "Reset name" }).click();
+  check("Reset restores the original ID", (await picker.innerText()).includes("mock:1b"));
 
   // ---------- first send: the composer docks ----------
   await composer.fill("Tell me one fact about deserts");

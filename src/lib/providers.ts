@@ -91,8 +91,15 @@ export function parseCloud(name: string | null | undefined): { providerId: strin
 export const modelLabel = (m: ModelInfo) => (m.cloud ? `${m.cloud.label || m.cloud.modelId} · ${m.cloud.providerName}` : m.name);
 
 /** The short name to show people. */
+let aliases = new Map<string, string>();
+export const setModelAliases = (names?: Record<string, string>) => {
+  aliases = new Map(Object.entries(names ?? {}));
+};
+export const modelAlias = (name: string) => aliases.get(name);
 export const displayModel = (name: string | null | undefined) => {
   if (!name) return "";
+  const alias = modelAlias(name);
+  if (alias) return alias;
   const c = parseCloud(name);
   return c ? prettyModelId(c.modelId) : name;
 };
