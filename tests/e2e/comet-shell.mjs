@@ -265,6 +265,7 @@ for (const mode of ["light", "dark"]) {
   // ---------- other window sizes ----------
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.waitForTimeout(300);
+  check(`${M} home has no horizontal page overflow at 1280`, await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && document.body.scrollWidth <= innerWidth));
   await shot(page, `11-home-1280-${mode}`);
   await side.getByText("How camels survive without water", { exact: true }).click();
   await page.getByText("Camels do not store water").waitFor();
@@ -276,6 +277,7 @@ for (const mode of ["light", "dark"]) {
   check(`${M} narrow window collapses fully before squeezing`, narrowW === 0, String(narrowW));
   const colW = await page.locator('[data-testid="assistant-message"]').last().evaluate((el) => el.getBoundingClientRect().width);
   check(`${M} reading column keeps a usable width when narrow`, colW > 600, String(colW));
+  check(`${M} narrow conversation has no horizontal page overflow`, await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && document.body.scrollWidth <= innerWidth));
   await shot(page, `13-conversation-narrow-${mode}`);
   await page.click('[data-testid="sidebar-expand"]');
   await page.waitForTimeout(350);
@@ -287,6 +289,7 @@ for (const mode of ["light", "dark"]) {
   await page.click('[data-testid="sidebar-expand"]');
   await page.click('[data-testid="nav-new-chat"]');
   await page.waitForTimeout(300);
+  check(`${M} narrow home has no horizontal page overflow`, await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && document.body.scrollWidth <= innerWidth));
   await shot(page, `15-home-narrow-${mode}`);
   await page.keyboard.press("Control+k");
   await page.keyboard.type("camel");
