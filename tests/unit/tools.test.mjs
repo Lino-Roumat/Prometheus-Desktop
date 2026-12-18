@@ -1,0 +1,50 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { ToolSession, parseToolCall, isToolCandidate, boundedInt } from "../../src/lib/toolCore.ts";
+const call = { name: "test", arguments: { query: "hello" } };
+function setup({enabled = true, approved = true, risk = "external", execute = async () => ({text:"ok"}), signal = new AbortController().signal} = {}) {
+  const events = [];
+  let runs = 0;
+  const tool = {name:"test", description:"test", risk, validate: a => {if(typeof a.query !== "string") throw Error("bad query"); return a;}, approval: a => a.query, execute: async (...a) => {runs++; return execute(...a);}};
+  const session = new ToolSession([tool], () => enabled, async () => approved, e => events.push(e.status), signal, 1000);
+  return {session, events, runs:()=>runs};
+}
+test("only complete, exact, bounded calls are parsed", () => {
+  assert.deepEqual(parseToolCall('<tool_call>{"name":"test","arguments":{"query":"hello"}}</tool_call>'), call);
+  assert.equal(parseToolCall('Example <tool_call>{"name":"test","arguments":{}}</tool_call>'), null);
+  assert.equal(parseToolCall('<tool_call>{"name":"test","arguments":[]}</tool_call>'), null);
+  assert.equal(parseToolCall('<tool_call>{"name":"test","arguments":{},"extra":1}</tool_call>'), null);
+  assert.equal(isToolCandidate("  <tool_"), true);
+  assert.equal(isToolCandidate("ordinary answer"), false);
+  assert.equal(boundedInt(Infinity, 5, 1, 8), 5);
+});
+test("permission and denial prevent execution", async () => {
+  const disabled = setup({enabled:false});
+  await assert.rejects(disabled.session.run(call), /disabled/);
+  assert.equal(disabled.runs(), 0);
+  const denied = setup({approved:false});
+  assert.match((await denied.session.run(call)).text, /declined/);
+  assert.deepEqual(denied.events, ["approval","denied"]);
+  assert.equal(denied.runs(),0);
+});
+test("validation and single-call budget", async () => {
+  const a = setup();
+  assert.equal((await a.session.run(call)).text, "ok");
+  assert.deepEqual(a.events, ["approval","running","done"]);
+  await assert.rejects(a.session.run(call), /limit/);
+  assert.equal(a.runs(),1);
+  const b = setup();
+  await assert.rejects(b.session.run({name:"test",arguments:{}}), /bad query/);
+  assert.equal(b.runs(),0);
+});
+test("cancellation actually aborts execution", async () => {
+  const controller = new AbortController();
+  let active;
+  const a = setup({signal:controller.signal, execute: async (_, signal) => {active=signal; return new Promise(()=>{});}});
+  const work = a.session.run(call);
+  await new Promise(resolve => setTimeout(resolve, 10));
+  controller.abort();
+  await assert.rejects(work, /cancelled/);
+  assert.equal(active.aborted,true);
+  assert.equal(a.events.at(-1), "cancelled");
+});
