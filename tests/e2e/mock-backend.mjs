@@ -108,6 +108,17 @@ export const initScript = (port) => `
       }
       if (cmd === "plugin:dialog|save") return "/tmp/prometheus-test/" + String(a.options?.defaultPath ?? "file").split(/[\\/]/).pop();
       if (cmd === "write_text_file" || cmd === "write_binary_file") { (window.__writes = window.__writes || []).push({ cmd, ...a }); return null; }
+      if (cmd === "connector_test") {
+        if (window.__connectorFault) throw "Connector credential expired";
+        (window.__connectorTests = window.__connectorTests || []).push({kind:a.kind,address:a.address});
+        return [{name:"search_repositories",description:"Find repositories",schema:{type:"object",properties:{query:{type:"string"}},required:["query"]}}];
+      }
+      if (cmd === "connector_disconnect") { (window.__connectorDisconnects = window.__connectorDisconnects || []).push(a.kind); return null; }
+      if (cmd === "connector_call") {
+        (window.__connectorCalls = window.__connectorCalls || []).push(a);
+        if (window.__connectorFault) throw "Connector credential expired";
+        return "Repository: Prometheus Desktop";
+      }
       if (cmd === "web_search") {
         (window.__searchReqs = window.__searchReqs || []).push(a);
         if (window.__searchFault) throw "Mock search service unavailable";
