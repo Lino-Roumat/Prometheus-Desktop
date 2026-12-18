@@ -108,6 +108,17 @@ export const initScript = (port) => `
       }
       if (cmd === "plugin:dialog|save") return "/tmp/prometheus-test/" + String(a.options?.defaultPath ?? "file").split(/[\\/]/).pop();
       if (cmd === "write_text_file" || cmd === "write_binary_file") { (window.__writes = window.__writes || []).push({ cmd, ...a }); return null; }
+      if (cmd === "web_search") {
+        (window.__searchReqs = window.__searchReqs || []).push(a);
+        if (window.__searchFault) throw "Mock search service unavailable";
+        if (window.__searchSlow) {
+          for (let i=0; i<100; i++) {
+            if (cancelled.has(a.requestId)) throw "Search cancelled";
+            await sleep(50);
+          }
+        }
+        return [{ title: "Test source", url: "https://example.org/source", snippet: "Verified example" }];
+      }
       if (cmd === "ollama_cancel") { cancelled.add(a.requestId); (window.__aborts || {})[a.requestId]?.abort(); return null; }
       if (cmd === "ollama_generate") return "Chat " + (a.messages.filter((m) => m.role === "user").pop()?.content ?? "").split(" ")[0];
       if (cmd === "ollama_chat") {

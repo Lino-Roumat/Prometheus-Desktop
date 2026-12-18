@@ -109,6 +109,10 @@ export interface Settings {
   responseStyle: "balanced" | "concise" | "detailed";
   memoryEnabled: boolean;
   memoryAllowRemote: boolean;
+  webSearchEnabled?: boolean;
+  webSearchUrl?: string;
+  webSearchResults?: number;
+  toolTimeoutMs?: number;
   /** Comet companion shown on Home, beside answers and in Appearance; its colour is the Comet accent */
   companion: "violet" | "ember" | "volt" | "frost" | "bloom" | "mono";
   modelAliases?: Record<string, string>;
@@ -153,6 +157,10 @@ export const DEFAULT_SETTINGS: Settings = {
   responseStyle: "balanced",
   memoryEnabled: false,
   memoryAllowRemote: false,
+  webSearchEnabled: false,
+  webSearchUrl: "",
+  webSearchResults: 5,
+  toolTimeoutMs: 15000,
   providers: [],
   llamacpp: DEFAULT_LLAMACPP,
 };
