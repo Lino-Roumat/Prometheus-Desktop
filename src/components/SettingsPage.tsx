@@ -286,10 +286,19 @@ export function SettingsPage({
                 <Row title="Allow memory with remote models" desc="Only relevant saved facts are sent to the remote model you select. Off by default.">
                   <Switch label="Allow memory with remote models" on={s.memoryAllowRemote} disabled={!s.memoryEnabled} onChange={(v) => onChange({ memoryAllowRemote: v })} />
                 </Row>
-                <Row title="What Prometheus remembers" desc="Manage memories in chat with /remember, /forget and /memory. A dedicated manager will come later.">
+                <Row title="How memories are saved" desc="Smart: after an answer, your model takes a short note of useful facts (only when you talk about yourself). Basic: only clear sentences like “My name is…”, no extra model work.">
+                  <Segmented
+                    size="sm"
+                    testIdPrefix="memory-learning"
+                    value={s.memoryLearning ?? "smart"}
+                    options={[{ value: "smart", label: "Smart" }, { value: "basic", label: "Basic" }]}
+                    onChange={(v) => onChange({ memoryLearning: v })}
+                  />
+                </Row>
+                <Row title="What Prometheus remembers" desc="In any chat, ask “What do you remember about me?”, or say “Remember that…” / “Forget…”. A page to browse and edit memories is coming.">
                   <Soon />
                 </Row>
-                <p className="mt-4 text-[13px] leading-relaxed text-mu">Memory is stored on this device. Use /memory off to disable memory for a conversation, or /memory on to re-enable it. Turning memory off keeps saved memories but stops saving and retrieving them.</p>
+                <p className="mt-4 text-[13px] leading-relaxed text-mu">Memory is stored on this computer. To turn it off for one chat, right-click the chat in the sidebar and choose “Memory in this chat”, or type /memory off. Turning memory off keeps saved memories but stops saving and using them.</p>
               </>
             )}
 

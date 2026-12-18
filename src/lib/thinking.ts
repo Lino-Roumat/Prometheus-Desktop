@@ -31,3 +31,9 @@ export function thinkingOptions(model?: ModelInfo): ThinkingOption[] {
 export function resolveThinking(model?: ModelInfo, preference?: string): ThinkingValue | undefined {
   return thinkingOptions(model).find(o => o.id === preference)?.wire;
 }
+
+/** The cheapest thinking setting a model offers (off, else low), for small background jobs such as memory notes. */
+export function quickThinking(model?: ModelInfo): ThinkingValue | undefined {
+  const opts = thinkingOptions(model);
+  return (opts.find((o) => o.id === "off" || o.id === "level:none") ?? opts.find((o) => o.id === "level:low"))?.wire;
+}

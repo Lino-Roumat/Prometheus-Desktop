@@ -109,6 +109,8 @@ export interface Settings {
   responseStyle: "balanced" | "concise" | "detailed";
   memoryEnabled: boolean;
   memoryAllowRemote: boolean;
+  /** smart: the chat model also takes short notes after answers; basic: instant rules only */
+  memoryLearning?: "smart" | "basic";
   /** Comet companion shown on Home, beside answers and in Appearance; its colour is the Comet accent */
   companion: "violet" | "ember" | "volt" | "frost" | "bloom" | "mono";
   modelAliases?: Record<string, string>;
@@ -151,8 +153,9 @@ export const DEFAULT_SETTINGS: Settings = {
   backgroundOpacity: 35,
   displayName: "",
   responseStyle: "balanced",
-  memoryEnabled: false,
+  memoryEnabled: true,
   memoryAllowRemote: false,
+  memoryLearning: "smart",
   providers: [],
   llamacpp: DEFAULT_LLAMACPP,
 };

@@ -1,40 +1,77 @@
-# Persistent memory
+# Persistent memory (v2)
 
-Prometheus stores memory in the existing local SQLite database. Migration 013 is additive: it introduces the `memories` table and two opt-out/local-command flags, without replacing existing chats, projects, settings or the database file.
+Prometheus remembers useful things about the person across chats: name, age, where they live, job, family and pets, preferences, interests, goals and ongoing work. Everything is stored on this PC in the app's existing SQLite file (`camelai.db`).
 
-## How to use it
+## For the person using the app
 
-Memory is off by default. Enable **Remember across chats** in Settings > Memory. The separate remote-model permission is also off by default.
-
-- Say **Remember that my name is Alex**, **Can you save to persistent memory that I am 22 years old?**, or use `/remember my name is Alex`. The app confirms the actual saved facts locally without calling the selected model.
-- Age is a named slot; a new age replaces the previous one in retrieval. Older recognizable named age records are retained but shadowed, and forgetting age removes them too. Multiple clearly stated facts can be saved together. Asking to save your name or age without supplying it uses only your authored statements, saved memory, or your configured display name (for name); otherwise the app asks for clarification.
-- Ask **What do you remember about me?** to see saved facts for the current scope.
-- `/remember hobby: chess` sets a named slot; use the same label to update it.
-- `/forget hobby` deletes a matching slot; ambiguous matches are not deleted.
-- `/memory list` shows up to 30 recent memories in the current scope.
-- `/forget all memories` clears the current scope only.
-- `/memory off` and `/memory on` set the persistent conversation-specific permission; global Settings permission still takes precedence.
-- `/remember global ...`, `/forget global ...`, and `/memory list global` target global personal memory even in a project.
-
-Local memory commands and their acknowledgments stay in the local chat history for review; they are marked so that normal inference, title generation, linked-chat context and summarization do not send them to a model. Translation of these messages is also blocked. Forgetting removes the saved memory; it does not rewrite existing chat messages. Users may delete chat messages through the existing controls.
+- Memory is **on by default for models on this PC**. Remote models never see saved memories unless **Settings > Memory > Allow memory with remote models** is on.
+- Just talk normally. "Hi, I'm Lino, I'm 19 and I live in Paris" is remembered.
+- **Remember that …** / **Forget …** / **What do you remember about me?** are handled by the app itself, never by the model. `/remember`, `/forget`, `/memory list`, `/memory on|off` still work. Add "global" (`/remember global …`) inside a project to target personal memory.
+- Right-click a chat in the sidebar and untick **Memory in this chat** to switch it off for that chat (or type `/memory off`).
+- **Settings > Memory > How memories are saved**: *Smart* (default) also lets the model take short notes after answers; *Basic* uses only the instant rules.
+- Passwords, API keys, card numbers and similar secrets are never saved.
 
 ## Architecture
 
-- `memoryCore.ts`: deterministic extraction of short first-person user statements, normalized slots, exact forgetting, scope and permission policy, lightweight relevance ranking and bounded prompt formatting.
-- `memoryStore.ts`: dependency-injected SQLite CRUD API. `list`, `candidates`, `save` (upsert), `remove`, and `clear` are available for the future Settings manager. The unique (scope,key) primary key prevents duplicate slots; a timestamp guard prevents older evidence overwriting newer values. Editing a source removes obsolete automatic memories derived from that source only.
-- `memory.ts`: bridges storage, current chat/project, selected inference endpoint and commands. No background model calls. The chat lifecycle invokes it for new user messages and edits; regeneration does not learn again.
-- `013_memory.sql`: stores global and project-specific records separately. Project deletion removes its memories, never global personal records. Branching/continuation inherits the conversation opt-out.
+Three small parts, each in its own file:
 
-Retrieval searches only global and current project records, prefers project-specific values for matching slots, excludes source messages already in inference history, and includes at most four relevant records in an 800-character context budget (smaller for small configured contexts). General language and answer-style preferences can apply across requests. No embedding model or extra inference request is needed.
+| Part | File | Job |
+|---|---|---|
+| Notebook | `src/lib/memoryStore.ts`, migration `015_memory_v2.sql` | Storage and the full CRUD API |
+| Policy | `src/lib/memoryCore.ts` | Pure functions: rules, commands, consent, duplicates, the model note-taker's prompt and parser, recall ranking and the prompt note. No I/O, fully unit tested |
+| Bridge | `src/lib/memory.ts` | Connects the policy and the store to chats, settings and the model engines |
 
-## Privacy and limitations
+### Saving
 
-Only authored user text is automatically considered, not assistant responses, attached files, linked transcripts, or quoted/multiline text. Known credential patterns are rejected. This is conservative pattern matching, not full natural-language understanding: arbitrary facts, multiple concurrent goals, or nuanced contradictions should be stored in explicit named slots. There is no claim of perfect semantic deduplication.
+1. **Instant rules** (`extractMemories`) run on every new or edited user message before the answer. The message is split into clauses (greetings dropped, questions skipped) and each clause is judged on its own, so one unclear part never throws away the clear ones. Facts are stored as short third-person lines ("Name: Lino", "Lives in Paris", "Has a dog named Rex").
+2. **Smart notes** (`learnWithModel`) run *after* the answer, only when the message talks about the person (`looksPersonal`) and the model is allowed to see memory. The model that is already loaded gets one short request (temperature 0, thinking off or low, same context size so Ollama doesn't reload) with the message plus up to 12 related memories, and must answer with JSON operations: `add`, `update` (by short id) or `delete`. The answer is parsed strictly (`parseExtraction`): unknown ids, secrets and malformed items are dropped; pinned or hand-written memories can't be changed by the model. The request is cancelled as soon as the person sends anything else, cut off after 2,500 characters and timed out after 60 s, so it never slows the chat. Saved facts are shown in a small notice under the composer.
+3. **Explicit commands** (`parseMemoryCommand`, `executeMemoryCommand`) are answered locally without a model.
 
-Saved memory is stored locally in the same SQLite file as chats, not separately encrypted. Remote inference receives no additional saved-memory context unless the remote permission is enabled. Explicit Ollama cloud model tags are treated as remote. A locally configured model server could itself route requests elsewhere; Prometheus cannot inspect its internal routing. Ordinary chat history is still sent to the model the user selects, including normal statements or past answers that may mention remembered facts. Global or per-chat disabling prevents new automatic saves and retrieval, not deletion or explicit local review.
+### Duplicates, outdated and contradictory facts
 
-The memory manager UI is intentionally deferred. Existing Settings components and chat commands are reused without a visual redesign.
+- Every memory has a **slot** (`key`, e.g. `name`, `location`, `pet:rex`). One active memory per slot per scope is enforced by a unique partial index.
+- Before saving, `findDuplicate` matches the same slot, the same words, or nearly the same words (word overlap ≥ 0.75 in the same category). A match is an **update**: the old row becomes `superseded` (kept as history, up to 5 per slot) and the new row is active.
+- Older evidence never overwrites newer (`updated_at` guard). Automatic model notes never overwrite pinned memories or ones the person stated explicitly.
+- Forgetting deletes the memory *and* its history.
+
+### Scopes
+
+- `global` = personal memory, used everywhere.
+- `project:<id>` = facts about one project. In a project chat, personal facts still go to `global`; only work facts (or ones the model marks `"about":"project"`) go to the project. A project value hides the personal value for the same slot inside that project. Other projects' memories are never read. Deleting a project deletes its memories (trigger).
+
+### Recall
+
+`relevantMemories` scores active memories against the latest user message (plus the one before, for short follow-ups) using word matching with a light stemmer and per-slot synonyms ("recipe" finds the diet, "weather" finds the city). The name, preferred language and answer style are always included when there is room; pinned memories are preferred; broad requests ("recommend…", "about me") may add at most two loosely related facts. Memories whose source message is already in the chat aren't repeated.
+
+`memoryContext` writes them as a short bullet list. Its budget is about a tenth of the model's context in characters, between 240 and 900 characters (≈ 60 to 225 tokens), at most 6 facts. No embeddings or extra model calls are needed for recall, so it is instant on modest hardware and works the same with Ollama, llama.cpp and cloud providers.
+
+### Consent
+
+- `settings.memoryEnabled` (global switch, on by default; a one-time `memoryV2` settings flag turns it on for existing installs).
+- `chats.memory_disabled` (per-chat switch).
+- `settings.memoryAllowRemote` (remote models may see memory; also governs whether the model note-taker runs with a remote model, since it sees saved facts).
+- Local means `localhost`, `127.0.0.1` or `::1` only. Ollama `…cloud` model tags count as remote.
+
+## API for a future Settings > Memory page
+
+`memoryStore` (from `src/lib/memory.ts`):
+
+- `list(scope?)`, `get(id)`, `search(text, scope?)`, `candidates(projectId)`, `stats()`
+- `remember(scope, {key, category, value}, {source, messageId, chatId, timestamp})` → `added | updated | unchanged | skipped`
+- `update(id, {value?, category?, pinned?, key?, scope?})` (keeps history), `setPinned(id, bool)`, `history(id)`
+- `remove(id)`, `removeKey(scope, key)`, `clear(scope)`, `clearAll()`
+- `exportAll()` / `importAll(data)`
+- `markUsed(ids)` updates `last_used_at` / `use_count` (shown as "last used" later)
+
+Each row: `id, scope, key, category, value, status, pinned, source (explicit|auto|model|manual), source_message_id, source_chat_id, created_at, updated_at, last_used_at, use_count, superseded_by`.
 
 ## Tests
 
-`npm run test:unit` covers extraction, key replacement, consent, relevance, scope isolation, bounded context, deletion and an upgrade/reopen of a disposable SQLite database. `npm run test:e2e` exercises the existing app and Settings with the mock inference engine to verify opt-in, new-chat retrieval, replacement, explicit commands and conversation opt-out.
+- `npm run test:unit` → `tests/unit/memory.test.mjs`: rules on real phrasing (English and French), commands, consent, recall and budget, duplicates, the note-taker prompt and parser, and the store on a real SQLite file upgraded from version 1 (update, history, pin, edit, search, export/import, forget, project deletion, reopen).
+- `npm run test:e2e` → `tests/e2e/memory.mjs`: the real app with a fake engine: on by default, multi-fact message, recall in a new chat, smart note and model update, commands, sidebar per-chat switch, Basic mode, remote consent and restart.
+
+## Limits
+
+- Rules cover common phrasing in English and French; Smart notes cover the rest but depend on the model's quality (small models may miss things or answer with invalid JSON, which is then ignored).
+- Memory is stored in the same SQLite file as chats, not separately encrypted.
+- A local model server could itself forward requests elsewhere; Prometheus can't see that.

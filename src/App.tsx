@@ -14,7 +14,7 @@ import { PageHeader } from "./components/PageHeader";
 import { Companion, CompanionContext, ProjectsIcon } from "./components/comet";
 import { companionOf } from "./lib/companions";
 import { type MascotState } from "./lib/mascotMotion";
-import { resolveThinking, thinkingOptions } from "./lib/thinking";
+import { quickThinking, resolveThinking, thinkingOptions } from "./lib/thinking";
 import { ThinkingPicker } from "./components/ThinkingPicker";
 import { Mascot } from "./components/Mascot";
 import { applyAppearance } from "./lib/appearance";
@@ -38,7 +38,7 @@ import { CreationPanel } from "./components/CreationPanel";
 import { CreationsPage } from "./components/CreationsPage";
 import * as cr from "./lib/creations";
 import * as db from "./lib/db";
-import { canInjectMemory, collectMemoryContext, executeMemoryCommand, rememberStatement } from "./lib/memory";
+import { canInjectMemory, cancelMemoryLearning, collectMemoryContext, executeMemoryCommand, learnWithModel, rememberStatement } from "./lib/memory";
 import { inferenceHistory, parseMemoryCommand } from "./lib/memoryCore";
 import { play, setSoundsEnabled } from "./lib/sound";
 import { setModelAliases, setKnownProviders, providerModelInfos, privacyOf, displayModel, parseCloud, type ProviderKind } from "./lib/providers";
@@ -212,7 +212,11 @@ export default function App() {
   };
   const setLinkedChatIds = (change: (ids: string[]) => string[]) =>
     changeComposer(composerScope, (d) => ({ ...d, linkedChatIds: change(d.linkedChatIds) }));
-  const showChatNotice = (scope: string, message: string) => setChatNotices((all) => ({ ...all, [scope]: message }));
+  const [noticeTones, setNoticeTones] = useState<Record<string, "warn" | "info">>({});
+  const showChatNotice = (scope: string, message: string, tone: "warn" | "info" = "warn") => {
+    setChatNotices((all) => ({ ...all, [scope]: message }));
+    setNoticeTones((all) => ({ ...all, [scope]: tone }));
+  };
   const updateRun = (run: ChatRun, patch: Partial<ChatRun>) => {
     if (runRef.current !== run) return;
     Object.assign(run, patch);
@@ -222,6 +226,8 @@ export default function App() {
     if (runRef.current) return null;
     let signalStop!: () => void;
     const stopSignal = new Promise<void>((resolve) => { signalStop = resolve; });
+    // A background memory note must never hold up the next answer.
+    cancelMemoryLearning();
     const run: ChatRun = { requestId: db.uid(), scope: composerScope, chatId, phase: "preparing", stopped: false, stopSignal, signalStop };
     runRef.current = run;
     setRunState({ ...run });
@@ -632,12 +638,13 @@ export default function App() {
           content = memoryCommand && memoryAction === "new"
             ? await executeMemoryCommand(memoryCommand, settingsRef.current, chat, lastUser, history.filter(m => m.id !== lastUser.id), showActivity)
             : "Memory commands are handled locally once. Send a new command to make another change.";
+          if (memoryCommand?.kind === "mode") void reloadChats().catch(() => {});
         }
       } else {
-        let savedFactCount = 0;
+        let savedFacts: string[] = [];
         if (lastUser && memoryAction && !run.stopped) {
           try {
-            savedFactCount = await rememberStatement(settingsRef.current, chat, lastUser, memoryAction === "edit", showActivity);
+            savedFacts = await rememberStatement(settingsRef.current, chat, lastUser, memoryAction === "edit", showActivity);
           } catch {
             showChatNotice(chat.id, "Could not save memory. Your conversation will continue normally.");
           } finally { showActivity(undefined); }
@@ -672,11 +679,11 @@ export default function App() {
           } catch { /* Memory is optional: never break inference if storage is unavailable. */ }
           const available = canInjectMemory(memorySettings(), chat, model);
           if (available) {
-            sys += "\n\nPrometheus manages persistent memory locally. Explicit remember/forget requests are handled by the app, not by you. Use relevant saved facts below when provided. Never claim you personally wrote or deleted a memory. If the user asks how to save a fact, suggest saying ‘Remember that ...’ or /remember followed by the fact. If no relevant fact was supplied, say you don't know instead of guessing.";
-            if (savedFactCount) sys += "\n\nPrometheus saved " + savedFactCount + " fact(s) from the current user message in its local memory. You may accurately tell the user the app saved them, but do not claim you performed the write.";
+            sys += "\n\nPrometheus has a local long-term memory. It notices useful facts the user shares and saves them on its own, and handles \"remember ...\" / \"forget ...\" requests itself. Use the facts below naturally when they help. If asked about something not listed, say you don't know rather than guessing. If the user asks how memory works: they can say \"Remember that ...\", \"Forget ...\" or \"What do you remember about me?\".";
+            if (savedFacts.length) sys += "\n\nPrometheus just saved from this message: " + savedFacts.join("; ") + ". You may briefly acknowledge it if natural.";
             if (savedContext) sys += "\n\n" + savedContext;
           } else {
-            sys += "\n\nPersistent saved-memory context is unavailable for this request. Do not claim to remember facts from other chats or to save/delete memories yourself. Prometheus handles explicit memory commands locally.";
+            sys += "\n\nLong-term memory is not available for this request (it is off, or this model is remote and not allowed to see it). Do not claim to remember facts from other chats or to save or delete memories yourself.";
           }
         }
         if (!run.stopped) {
@@ -781,6 +788,18 @@ export default function App() {
       releaseRun(run);
     }
     if (title !== undefined) void autoTitle(chat, title, model, success && !history[history.length - 1]?.memory_local).catch(() => {});
+    const last = history[history.length - 1];
+    if (success && memoryAction && last?.role === "user" && !last.memory_local) void learnInBackground(chat, last, model, memoryAction);
+  };
+
+  /** After the answer, let the model take notes about the person. Cancelled by the next send. */
+  const learnInBackground = async (chat: Chat, msg: Message, model: string, action: "new" | "edit") => {
+    try {
+      const current = { ...chat, memory_disabled: (await db.getChat(chat.id))?.memory_disabled ?? chat.memory_disabled };
+      const project = projects.find((p) => p.id === chat.project_id)?.name ?? null;
+      const saved = await learnWithModel(settingsRef.current, current, msg, model, project, { numCtx: settingsRef.current.numCtx, baseUrl: settings.ollamaUrl, thinking: quickThinking(models.find((m) => m.name === model)), already: action === "edit" ? [] : undefined });
+      if (saved.length && !runRef.current) showChatNotice(chat.id, "Saved to memory: " + saved.slice(0, 3).join(" · ") + (saved.length > 3 ? ` (+${saved.length - 3})` : ""), "info");
+    } catch { /* memory is optional */ }
   };
 
   const send = async (text: string, attachments: Attachment[] = []): Promise<boolean> => {
@@ -1205,6 +1224,12 @@ export default function App() {
         }}
         onNewProject={() => setProjectDialog({ project: null })}
         onEditProject={(p) => setProjectDialog({ project: p })}
+        onToggleMemory={settings.memoryEnabled ? async (c) => {
+          const off = c.memory_disabled === 1 ? 0 : 1;
+          await db.updateChat({ id: c.id, memory_disabled: off });
+          setChats((all) => all.map((x) => x.id === c.id ? { ...x, memory_disabled: off } : x));
+          if (activeChatRef.current === c.id && !runRef.current) showChatNotice(c.id, off ? "Memory is off for this chat. Nothing new is saved or used here." : "Memory is on for this chat.", "info");
+        } : null}
         onRenameChat={async (c, title) => {
           await db.updateChat({ id: c.id, title });
           reloadChats();
@@ -1710,6 +1735,7 @@ export default function App() {
               onSend={send}
               blockedReason={blockedReason}
               operationNotice={chatNotices[composerScope]}
+              operationTone={noticeTones[composerScope]}
               stopDisabled={runState?.stopped || runState?.phase === "saving"}
               stopLabel={runState?.phase === "saving" ? "Saving answer…" : runState?.stopped ? "Stopping…" : undefined}
               canSeeImages={!!currentModelInfo?.capabilities?.includes("vision")}
