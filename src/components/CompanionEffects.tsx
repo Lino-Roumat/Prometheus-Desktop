@@ -13,6 +13,9 @@ export function CompanionEffects({ state }: { state?: MascotState }) {
   );
   const spark = (x: number,y: number,r: number, cls: string) => <g transform={`translate(${x} ${y})`}><path className={cls} d={`M0 ${-r}Q1 -1 ${r} 0Q1 1 0 ${r}Q-1 1 ${-r} 0Q-1 -1 0 ${-r}Z`} fill="currentColor"/></g>;
   return <g className="companion-effects" fill="none" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    {state === "loading" && badge(125,74,<><circle r="8" opacity=".25"/><g className="load-arc"><path d="M0-8a8 8 0 0 1 8 8"/></g></>)}
+    {state === "running" && badge(125,74,<g className="run-glyph"><path d="M-9-6 -3 0 -9 6"/><path className="run-caret" d="M0 7H9"/></g>)}
+    {state === "creating" && <g stroke="none"><g className="create-orbit">{spark(26,22,5,"create-spark")}{spark(122,26,6,"create-spark")}{spark(120,86,4.5,"create-spark")}</g><g transform="translate(130 58)">{spark(0,0,9,"create-star")}</g></g>}
     {state === "thinking" && <g className="think-dots" fill="currentColor" stroke="none"><circle cx="116" cy="13" r="3.8"/><circle cx="129" cy="9" r="4.3"/><circle cx="141" cy="14" r="3.8"/></g>}
     {state === "writing" && badge(125,75,<><path className="write-line" d="M-10 9H9"/><g className="write-pen"><path d="M-8 4 5-9 10-4-3 9-9 10Z" fill="var(--pm-el)"/><path d="m3-7 5 5"/></g></>)}
     {state === "speaking" && <g transform="translate(126 53)"><g className="speech-waves"><path d="M-6-7Q2 0-6 7"/><path d="M0-12Q13 0 0 12"/><path d="M6-17Q23 0 6 17"/></g></g>}

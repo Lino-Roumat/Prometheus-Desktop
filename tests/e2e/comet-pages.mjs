@@ -162,7 +162,7 @@ for (const mode of ["light", "dark"]) {
   check(`${M} companion saved`, JSON.parse(db.prepare("SELECT value FROM settings WHERE key='companion'").get()?.value ?? "null") === "tide");
   await shot(page, `${mode}-wide-12-settings-frost`);
   const preview = page.getByTestId("motion-preview");
-  for (const [label, activity] of [["Thinking","thinking"],["Writing","writing"],["Speaking","speaking"],["Coding","coding"],["Searching","searching"],["Memory","memory"],["Saving","saving"],["Sleeping","sleeping"],["Success","celebrate"],["Error","error"],["Idle","idle"]]) {
+  for (const [label, activity] of [["Loading model","loading"],["Thinking","thinking"],["Writing","writing"],["Speaking","speaking"],["Writing code","coding"],["Running code","running"],["Creating","creating"],["Searching","searching"],["Memory","memory"],["Saving","saving"],["Sleeping","sleeping"],["Success","celebrate"],["Error","error"],["Idle","idle"]]) {
     await preview.getByRole("button", { name: label, exact: true }).click();
     check(M + " companion preview: " + label, await preview.locator('svg[data-companion="tide"][data-activity="' + activity + '"]').count() === 1);
   }

@@ -1184,7 +1184,7 @@ export default function App() {
     return (
       <AssistantMessage
         key="draft"
-        activity={runState?.requestId === d.requestId ? (runState.stopped ? "idle" : runState.activity) : undefined}
+        activity={runState?.requestId === d.requestId ? (runState.stopped ? "idle" : runState.activity ?? (!d.content && !d.thinking && !d.model?.startsWith("cloud:") && (llama.status === "starting" || llama.status === "loading") ? "loading" : undefined)) : undefined}
         streaming
         busy
         speaking={false}

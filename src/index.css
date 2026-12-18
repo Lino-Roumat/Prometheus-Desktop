@@ -407,44 +407,119 @@ html[data-companion="honey"] .home-sky { background: var(--pm-seed); }
 .home-suggestion:is(:hover, :focus-visible, [aria-expanded="true"], [data-selected="true"]) svg {
   color: var(--pm-ac);
 }
-/* Companion motion: independent facial, body and activity layers. The original illustrations stay unchanged at rest. */
-.companion-body,.companion-eye,.companion-mouth,.companion-cue,.write-pen,.write-line,.code-glyph,.search-lens,.memory-glyph,.save-glyph,.celebrate-spark,.speech-waves path,.think-dots circle,.sleep-z { transform-box: fill-box; transform-origin: center; }
+/* Companion motion: independent face, body, signature-part and activity layers. At rest the drawings stay still.
+   Each state has its own body move, gaze and cue; --pd sets how fast the companion's signature part moves
+   (Kit's tail, Nova's wings, Tide's tail and spout, Sprout's seedling, Mochi's gills, Honey's wings). */
+.companion-body,.companion-eye,.companion-gaze,.companion-part,.companion-spout,.companion-mouth,.companion-cue,.write-pen,.write-line,.code-glyph,.search-lens,.memory-glyph,.save-glyph,.celebrate-spark,.speech-waves path,.think-dots circle,.sleep-z,.load-arc,.run-caret,.create-spark,.create-star { transform-box: fill-box; transform-origin: center; }
 .companion-effects { color: var(--pm-ac); }
 .companion-cue-surface { fill: var(--pm-el); stroke: var(--pm-line); stroke-width: 1.4; }
+.companion { --pd: 3.2s; }
+.companion[data-activity="thinking"] { --pd: 4.4s; }
+.companion[data-activity="loading"] { --pd: 2.4s; }
+.companion[data-activity="writing"] { --pd: 1.7s; }
+.companion[data-activity="speaking"] { --pd: 1.05s; }
+.companion[data-activity="coding"] { --pd: 1.4s; }
+.companion[data-activity="running"] { --pd: .55s; }
+.companion[data-activity="searching"] { --pd: .95s; }
+.companion[data-activity="memory"],.companion[data-activity="saving"] { --pd: 1.8s; }
+.companion[data-activity="creating"] { --pd: .85s; }
+.companion[data-activity="celebrate"] { --pd: .4s; }
+
+/* signature parts move whenever the companion is alive (Home float or any activity), except asleep or upset */
+.companion:is([data-motion="float"],[data-activity]:not([data-activity="idle"],[data-activity="sleeping"],[data-activity="error"])) :is(.companion-part,.companion-spout) { animation-duration: var(--pd); animation-timing-function: ease-in-out; animation-iteration-count: infinite; }
+.companion[data-companion="kit"] .companion-part { transform-origin: 0% 100%; animation-name: part-wag; }
+.companion[data-companion="tide"] .companion-part { transform-origin: 0% 100%; animation-name: part-wag; }
+.companion[data-companion="tide"] .companion-spout { transform-origin: 50% 100%; animation-name: part-spout; }
+.companion[data-companion="sprout"] .companion-part { transform-origin: 50% 100%; animation-name: part-sway; }
+.companion[data-companion="nova"] .part-l { transform-origin: 100% 0%; animation-name: part-flap-l; }
+.companion[data-companion="nova"] .part-r { transform-origin: 0% 0%; animation-name: part-flap-r; }
+.companion[data-companion="mochi"] .part-l { transform-origin: 100% 50%; animation-name: part-flap-r; }
+.companion[data-companion="mochi"] .part-r { transform-origin: 0% 50%; animation-name: part-flap-l; }
+.companion[data-companion="honey"] .companion-part { transform-origin: 50% 100%; animation-name: part-buzz; }
+.companion[data-companion="honey"]:is([data-motion="float"],[data-activity]) .companion-part { animation-duration: calc(var(--pd) / 9); }
+.companion[data-activity="sleeping"] .companion-part { transform: rotate(-6deg); }
+.companion[data-activity="sleeping"][data-companion="honey"] .companion-part { transform: scale(.92); }
+
 .companion[data-motion="float"] .companion-eye { animation: companion-blink 5.2s ease-in-out infinite; }
+/* thinking: tilts, looks up and away, dots rise */
 .companion[data-activity="thinking"] .companion-body { animation: companion-ponder 2.8s ease-in-out infinite; }
+.companion[data-activity="thinking"] .companion-gaze { animation: gaze-up 4.4s ease-in-out infinite; }
 .companion[data-activity="thinking"] .companion-eye { animation: companion-blink 4.2s ease-in-out infinite; }
 .think-dots circle { animation: companion-dot 1.6s ease-in-out infinite; }
 .think-dots circle:nth-child(2) { animation-delay: .18s; }
 .think-dots circle:nth-child(3) { animation-delay: .36s; }
+/* loading the model: sleepy eyes waking up, a slow stretch, a spinner */
+.companion[data-activity="loading"] .companion-body { animation: companion-stretch 2.4s ease-in-out infinite; }
+.companion[data-activity="loading"] .companion-gaze { animation: gaze-wake 2.4s ease-in-out infinite; }
+.load-arc { animation: companion-spin 1.1s linear infinite; }
+/* writing the answer: little nods with a pen */
 .companion[data-activity="writing"] .companion-body { animation: companion-write 1.9s ease-in-out infinite; }
+.companion[data-activity="writing"] .companion-gaze { animation: gaze-read 1.9s ease-in-out infinite; }
 .write-pen { animation: companion-pen .95s ease-in-out infinite; }
 .write-line { transform-origin: left center; animation: companion-line 1.9s ease-in-out infinite; }
+/* reading aloud: mouth moves, sound waves */
 .companion[data-activity="speaking"] .companion-body { animation: companion-talk 1.25s ease-in-out infinite; }
 .companion[data-activity="speaking"] .companion-smile { opacity: 0; }
 .companion[data-activity="speaking"] .companion-mouth { opacity: 1; animation: companion-mouth .72s ease-in-out infinite; }
 .speech-waves path { animation: companion-wave 1.2s ease-in-out infinite; }
 .speech-waves path:nth-child(2) { animation-delay: .15s; }
 .speech-waves path:nth-child(3) { animation-delay: .3s; }
+/* writing code: focused squint, typing sway */
 .companion[data-activity="coding"] .companion-body { animation: companion-code 2.1s ease-in-out infinite; }
+.companion[data-activity="coding"] .companion-gaze { transform: translate(1.5px,1px) scale(1,.72); }
 .code-glyph { animation: companion-code-glyph 1.05s ease-in-out infinite; }
+/* running code: wide eyes on the terminal, quick buzz, blinking caret */
+.companion[data-activity="running"] .companion-body { animation: companion-buzz .5s linear infinite; }
+.companion[data-activity="running"] .companion-gaze { transform: translateX(3px) scale(1.06); }
+.run-caret { animation: companion-caret .8s steps(1) infinite; }
+.run-glyph { animation: companion-code-glyph .55s ease-in-out infinite; }
+/* searching: eyes dart left and right with the lens */
 .companion[data-activity="searching"] .companion-body { animation: companion-scan 2.45s ease-in-out infinite; }
+.companion[data-activity="searching"] .companion-gaze { animation: gaze-dart 2.45s ease-in-out infinite; }
 .search-lens { animation: companion-lens 2.45s ease-in-out infinite; }
-.companion[data-activity="memory"] .companion-body { animation: companion-memory 1.75s ease-in-out infinite; }
+/* saving to memory: a nod and a bookmark tick */
+.companion[data-activity="memory"] .companion-body { animation: companion-nod 1.75s ease-in-out infinite; }
+.companion[data-activity="memory"] .companion-gaze { animation: gaze-nod 1.75s ease-in-out infinite; }
 .memory-glyph { animation: companion-bookmark 1.75s ease-in-out infinite; }
 .memory-check { stroke-dasharray: 14; animation: companion-check 1.75s ease-in-out infinite; }
+/* saving an answer */
 .companion[data-activity="saving"] .companion-body { animation: companion-memory 1.8s ease-in-out infinite; }
 .save-glyph { animation: companion-bookmark 1.8s ease-in-out infinite; }
+/* creating: bouncy sway, eyes up on a growing star, sparks orbit */
+.companion[data-activity="creating"] .companion-body { animation: companion-create 1.7s ease-in-out infinite; }
+.companion[data-activity="creating"] .companion-gaze { transform: translate(2px,-2px); }
+.create-orbit { transform-box: view-box; transform-origin: 72px 56px; animation: companion-spin 3.4s linear infinite; }
+.create-spark { animation: companion-twinkle 1.1s ease-in-out infinite; }
+.create-orbit > g:nth-child(2) .create-spark { animation-delay: .35s; }
+.create-orbit > g:nth-child(3) .create-spark { animation-delay: .7s; }
+.create-star { animation: companion-grow 1.7s ease-in-out infinite; }
+/* resting, problems, success */
 .companion[data-activity="sleeping"] .companion-body { animation: companion-breathe 3.4s ease-in-out infinite; }
 .companion[data-activity="sleeping"] .companion-eye { transform: scaleY(.18); }
 .sleep-z { animation: companion-z 2.4s ease-in-out infinite; }
 .companion[data-activity="error"] .companion-body { animation: companion-nudge .38s ease-in-out 2; }
+.companion[data-activity="error"] .companion-gaze { transform: translateY(2px) scale(1,.85); }
 .companion[data-activity="celebrate"] .companion-body { animation: companion-celebrate 1.25s cubic-bezier(.25,.7,.25,1) both; }
+.companion[data-activity="celebrate"] .companion-gaze { animation: gaze-happy 1.25s ease-out both; }
 .celebrate-spark { animation: companion-spark 1.2s ease-out both; }
 .celebrate-spark:nth-child(2) { animation-delay: .08s; }
+@keyframes part-wag { 0%,100% { transform: rotate(0); } 50% { transform: rotate(9deg); } }
+@keyframes part-sway { 0%,100% { transform: rotate(-9deg); } 50% { transform: rotate(9deg); } }
+@keyframes part-spout { 0%,100% { transform: scale(.85,.7); opacity: .75; } 45% { transform: scale(1.05,1.1); opacity: 1; } }
+@keyframes part-flap-l { 0%,100% { transform: rotate(0); } 50% { transform: rotate(14deg); } }
+@keyframes part-flap-r { 0%,100% { transform: rotate(0); } 50% { transform: rotate(-14deg); } }
+@keyframes part-buzz { 0%,100% { transform: scaleX(1); } 50% { transform: scaleX(.72) rotate(4deg); } }
+@keyframes gaze-up { 0%,100% { transform: translate(-2px,-2.5px); } 50% { transform: translate(2px,-3px); } }
+@keyframes gaze-wake { 0%,15% { transform: scale(1,.3); } 45%,70% { transform: scale(1,1); } 85%,100% { transform: scale(1,.45); } }
+@keyframes gaze-read { 0%,100% { transform: translate(-2px,1px); } 50% { transform: translate(2px,1px); } }
+@keyframes gaze-dart { 0%,100% { transform: translateX(-3px); } 20%,30% { transform: translateX(3px); } 60%,70% { transform: translateX(-3px) translateY(1px); } }
+@keyframes gaze-nod { 0%,100% { transform: translateY(0); } 35% { transform: translateY(2px); } }
+@keyframes gaze-happy { 0% { transform: scale(1); } 30%,80% { transform: scale(1.1,.55); } 100% { transform: scale(1); } }
 @keyframes companion-blink { 0%,42%,47%,100% { transform: scaleY(1); } 44%,45% { transform: scaleY(.09); } }
 @keyframes companion-ponder { 0%,100% { transform: translateY(0) rotate(0); } 48% { transform: translateY(-2px) rotate(-5deg); } 68% { transform: translateY(-1px) rotate(-3deg); } }
 @keyframes companion-dot { 0%,65%,100% { opacity: .4; transform: translateY(0) scale(.8); } 30% { opacity: 1; transform: translateY(-4px) scale(1.05); } }
+@keyframes companion-stretch { 0%,100% { transform: scale(1,1); } 40% { transform: translateY(-2px) scale(.97,1.05); } 60% { transform: translateY(-2px) scale(.98,1.04); } 80% { transform: scale(1.03,.97); } }
+@keyframes companion-spin { to { transform: rotate(360deg); } }
 @keyframes companion-write { 0%,100% { transform: rotate(0); } 24% { transform: translate(1px,1px) rotate(2deg); } 50% { transform: translate(-1px,-1px) rotate(-2deg); } 75% { transform: translate(1px,1px) rotate(2deg); } }
 @keyframes companion-pen { 0%,100% { transform: translate(-2px,0) rotate(-12deg); } 48% { transform: translate(3px,-1px) rotate(4deg); } }
 @keyframes companion-line { 0% { transform: scaleX(.24); opacity: .6; } 80%,100% { transform: scaleX(1); opacity: 1; } }
@@ -453,11 +528,17 @@ html[data-companion="honey"] .home-sky { background: var(--pm-seed); }
 @keyframes companion-wave { 0%,100% { opacity:.25; transform: scale(.85); } 44% { opacity:1; transform: scale(1.04); } }
 @keyframes companion-code { 0%,100% { transform: rotate(-2deg); } 20%,46% { transform: rotate(2deg) translateY(-1px); } 68% { transform: rotate(-1deg); } }
 @keyframes companion-code-glyph { 0%,100% { opacity:.68; } 50% { opacity:1; transform: scale(1.1); } }
+@keyframes companion-buzz { 0%,100% { transform: translate(0,0); } 25% { transform: translate(-.8px,.4px); } 50% { transform: translate(.6px,-.6px); } 75% { transform: translate(.8px,.5px); } }
+@keyframes companion-caret { 50% { opacity: 0; } }
 @keyframes companion-scan { 0%,100% { transform: translateX(-3px) rotate(-4deg); } 50% { transform: translateX(3px) rotate(4deg); } }
 @keyframes companion-lens { 0%,100% { transform: translate(-2px,-1px) rotate(-9deg); } 50% { transform: translate(2px,1px) rotate(10deg); } }
+@keyframes companion-nod { 0%,100% { transform: rotate(0); } 30% { transform: translateY(2px) rotate(3deg) scale(1.02,.97); } 55% { transform: translateY(-1px); } }
 @keyframes companion-memory { 0%,100% { transform: translateY(0); } 26% { transform: translateY(1px) scale(1.025,.97); } 58% { transform: translateY(-2px) scale(.99,1.015); } }
 @keyframes companion-bookmark { 0%,100% { transform: translateY(-2px); } 37%,75% { transform: translateY(1px); } }
 @keyframes companion-check { 0%,20% { stroke-dashoffset:14; } 55%,100% { stroke-dashoffset:0; } }
+@keyframes companion-create { 0%,100% { transform: rotate(-3deg); } 25% { transform: translateY(-4px) rotate(0) scale(.98,1.03); } 50% { transform: rotate(3deg); } 75% { transform: translateY(-4px) rotate(0) scale(.98,1.03); } }
+@keyframes companion-twinkle { 0%,100% { opacity: .3; transform: scale(.6); } 50% { opacity: 1; transform: scale(1.15); } }
+@keyframes companion-grow { 0%,100% { transform: scale(.7) rotate(0); } 50% { transform: scale(1.1) rotate(45deg); } }
 @keyframes companion-breathe { 0%,100% { transform: translateY(1px) scale(1,.98); } 50% { transform: translateY(-2px) scale(1.015,1.02); } }
 @keyframes companion-z { 0%,100% { opacity:.5; transform:translateY(2px); } 50% { opacity:1; transform:translateY(-3px); } }
 @keyframes companion-nudge { 0%,100% { transform:translateX(0); } 25% { transform:translateX(-2px) rotate(-3deg); } 75% { transform:translateX(2px) rotate(3deg); } }

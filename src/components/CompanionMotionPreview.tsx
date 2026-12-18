@@ -4,8 +4,8 @@ import type { CompanionId } from "../lib/companions";
 import { MASCOT_LABELS, type MascotState } from "../lib/mascotMotion";
 
 const states: [MascotState, string][] = [
-  ["idle", "Idle"], ["thinking", "Thinking"], ["writing", "Writing"], ["speaking", "Speaking"],
-  ["coding", "Coding"], ["searching", "Searching"], ["memory", "Memory"], ["saving", "Saving"],
+  ["idle", "Idle"], ["loading", "Loading model"], ["thinking", "Thinking"], ["writing", "Writing"], ["speaking", "Speaking"],
+  ["coding", "Writing code"], ["running", "Running code"], ["searching", "Searching"], ["memory", "Memory"], ["saving", "Saving"], ["creating", "Creating"],
   ["sleeping", "Sleeping"], ["celebrate", "Success"], ["error", "Error"],
 ];
 
