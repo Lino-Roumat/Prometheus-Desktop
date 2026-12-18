@@ -295,7 +295,7 @@ export function SettingsPage({
 
             {section === "tools" && (
               <>
-                <Heading title="Tools & Connectors" desc="What models can use besides their own knowledge. Everything listed as available works on this PC." />
+                <Heading title="Tools & Connectors" desc="What models can use besides their own knowledge. External tools require permission." />
                 <Label>Tools</Label>
                 <div className="overflow-hidden rounded-card border border-line bg-el">
                   {([
@@ -342,8 +342,8 @@ export function SettingsPage({
 
             {section === "privacy" && (
               <>
-                <Heading title="Privacy & Security" desc="Everything stays on your computer unless you pick a cloud model." />
-                <Row title="Where answers come from" desc="Models on this PC (llama.cpp or Ollama) never send your words anywhere">
+                <Heading title="Privacy & Security" desc="Your data stays on this computer unless you use a remote model or approve an external tool." />
+                <Row title="Where answers come from" desc="Model inference on this PC stays local. Approved web searches may send a query to the search service.">
                   <PrivacyBadge privacy={privacyOf(null, s.ollamaUrl)} />
                 </Row>
                 <Row title="Cloud providers" desc="Chats with a cloud model are sent to that provider. Prometheus never moves a chat to the cloud by itself.">

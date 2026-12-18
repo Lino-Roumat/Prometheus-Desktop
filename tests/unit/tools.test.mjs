@@ -48,3 +48,18 @@ test("cancellation actually aborts execution", async () => {
   assert.equal(active.aborted,true);
   assert.equal(a.events.at(-1), "cancelled");
 });
+
+test("timeout aborts the tool and returns a recoverable error", async () => {
+  let signal;
+  const a = setup({execute: async (_, s) => { signal = s; return new Promise(()=>{}); }});
+  await assert.rejects(a.session.run(call), /timed out/);
+  assert.equal(signal.aborted, true);
+  assert.equal(a.events.at(-1), "error");
+});
+test("approval is rechecked before execution", async () => {
+  let enabled = true, ran = false;
+  const tool = {name:"test", description:"test", risk:"destructive", validate:a=>a, approval:()=>"delete?", execute:async()=>{ran=true; return {text:"ok"};}};
+  const session = new ToolSession([tool], ()=>enabled, async()=>{enabled=false; return true;}, ()=>{}, new AbortController().signal, 1000);
+  await assert.rejects(session.run(call), /disabled/);
+  assert.equal(ran,false);
+});

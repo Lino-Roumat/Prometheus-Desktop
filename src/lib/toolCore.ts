@@ -93,8 +93,9 @@ export class ToolSession {
       emit("done");
       return { text: output.text.slice(0, 8000), sources: output.sources?.slice(0, 8) };
     } catch (e) {
-      emit(this.signal.aborted ? "cancelled" : "error", String(e));
-      throw e;
+      const error = controller.signal.aborted && !this.signal.aborted ? new Error("Tool execution timed out.") : e;
+      emit(this.signal.aborted ? "cancelled" : "error", String(error));
+      throw error;
     } finally {
       clearTimeout(timer);
       this.signal.removeEventListener("abort", abort);
