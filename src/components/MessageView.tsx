@@ -23,7 +23,8 @@ import {
   X,
 } from "./icons";
 import { Markdown } from "./Markdown";
-import { play } from "../lib/sound";
+import { play, playCompanion, type CompanionSound } from "../lib/sound";
+import { useCompanion } from "./comet";
 import { CreationCard, type CreationUi } from "./CreationCard";
 import { parseSegments } from "../lib/creations";
 import { Button, IconBtn, MenuItem, MenuLabel, Popover, Divider, SectionLabel } from "./ui";
@@ -241,6 +242,13 @@ export function AssistantMessage({
   const openFence = ((msg.content.match(/```/g) ?? []).length % 2) === 1;
   const stopped = msg.error === STOPPED_RESPONSE;
   const mascotState = messageMascotState({ failed: !!msg.error, stopped, speaking, streaming: !!streaming, content: msg.content, activity });
+  const companion = useCompanion();
+  useEffect(() => {
+    // Only the states worth hearing: the start of a step, not every word of the answer.
+    const audible: Partial<Record<MascotState, CompanionSound>> = { loading: "loading", coding: "coding", running: "running", searching: "searching", memory: "memory", saving: "saving", creating: "creating" };
+    const s = streaming ? audible[mascotState] : undefined;
+    if (s) playCompanion(companion, s);
+  }, [mascotState, streaming, companion]);
   const thoughtLabel = thinkingNow
     ? MASCOT_LABELS[mascotState] + "…"
     : msg.thinking_ms

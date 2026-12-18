@@ -77,7 +77,10 @@ for (const mode of ["light", "dark"]) {
   check(`${M} pinned, then recent, Settings anchored at the bottom`, order.nav < order.pinned && order.pinned < order.recent && order.settings > order.h - 60, JSON.stringify(order));
   check(`${M} history scrolls on its own`, await page.locator('[data-testid="chat-history"]').evaluate((el) => getComputedStyle(el).overflowY === "auto"));
   const bg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
-  check(`${M} Comet surface colour`, bg === (mode === "light" ? "rgb(250, 250, 250)" : "rgb(24, 24, 24)"), bg);
+  // Kit (the default companion) tints the neutral Comet surface slightly warm.
+  const [r, g, b] = bg.match(/\d+/g).map(Number);
+  const base = mode === "light" ? 250 : 24;
+  check(`${M} Comet surface colour`, Math.abs(r - base) < 14 && Math.abs(b - base) < 14 && r > b, bg);
   const sideW = await page.locator('[data-testid="sidebar-pane"]').evaluate((el) => el.getBoundingClientRect().width);
   check(`${M} 256 px sidebar at 1440`, Math.abs(sideW - 256) < 2, String(sideW));
 

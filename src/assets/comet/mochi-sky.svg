@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 900" preserveAspectRatio="none">
+<g opacity=".35"><circle cx="55" cy="55" r="2"/><circle cx="288" cy="126" r="3"/><circle cx="521" cy="339" r="4"/><circle cx="754" cy="224" r="5"/><circle cx="987" cy="251" r="2"/><circle cx="1220" cy="420" r="3"/><circle cx="113" cy="261" r="4"/><circle cx="346" cy="244" r="5"/><circle cx="579" cy="369" r="2"/><circle cx="812" cy="166" r="3"/><circle cx="1045" cy="105" r="4"/><circle cx="1278" cy="186" r="5"/><circle cx="171" cy="409" r="2"/><circle cx="404" cy="304" r="3"/><circle cx="637" cy="341" r="4"/><circle cx="870" cy="520" r="5"/><circle cx="1103" cy="371" r="2"/></g>
+<g opacity=".5"><circle cx="320" cy="300" r="20" fill="none" stroke="black" stroke-width="5"/><circle cx="360" cy="236" r="11" fill="none" stroke="black" stroke-width="5"/><circle cx="1130" cy="350" r="16" fill="none" stroke="black" stroke-width="5"/><circle cx="1090" cy="280" r="8" fill="none" stroke="black" stroke-width="5"/></g>
+<g opacity=".45"><path stroke="black" stroke-width="7" stroke-linecap="round" fill="none" d="M120 640Q110 520 140 420M160 650Q170 540 150 470M1320 640Q1330 520 1300 430M1360 650Q1350 560 1380 480"/><ellipse cx="140" cy="420" rx="12" ry="34"/><ellipse cx="1300" cy="430" rx="12" ry="34"/></g>
+<path opacity=".2" d="M0 600Q720 520 1440 600V900H0Z"/>
+<g opacity=".3"><path d="M420 690a90 26 0 1 0 1 0ZM980 740a70 20 0 1 0 1 0Z"/></g>
+<path opacity=".22" d="M0 760Q720 700 1440 760V900H0Z"/>
+</svg>

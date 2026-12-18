@@ -1,6 +1,7 @@
 import Database from "@tauri-apps/plugin-sql";
 import type { Chat, Folder, Message, Note, Project, SavedPrompt, Settings } from "./types";
 import { DEFAULT_SETTINGS } from "./types";
+import { companionOf } from "./companions";
 
 let dbPromise: Promise<Database> | null = null;
 export function db() {
@@ -75,6 +76,8 @@ export async function loadSettings(): Promise<Settings> {
   s.llamacpp = { ...DEFAULT_SETTINGS.llamacpp, ...((s.llamacpp as object) ?? {}) };
   s.themeId = "comet";
   s.accent = "theme";
+  // Dec 2026 companion rework: older companions (Violet, Ember, Volt, Frost, Bloom, Luna) move to the closest new one.
+  s.companion = companionOf(s.companion as string | undefined).id;
   // Spark is the permanent brand, replacing any previous icon choice.
   if (s.appIcon !== "spark") await saveSettingsPatch({ appIcon: "spark" });
   s.appIcon = "spark";

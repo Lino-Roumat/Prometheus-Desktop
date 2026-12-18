@@ -42,7 +42,7 @@ import * as cr from "./lib/creations";
 import * as db from "./lib/db";
 import { canInjectMemory, cancelMemoryLearning, collectMemoryContext, executeMemoryCommand, learnWithModel, rememberStatement } from "./lib/memory";
 import { detectMemoryRequest, inferenceHistory, mayUseMemory, parseMemoryCommand } from "./lib/memoryCore";
-import { play, setSoundsEnabled } from "./lib/sound";
+import { play, playCompanion, setCompanionSoundsEnabled, setSoundsEnabled } from "./lib/sound";
 import { setModelAliases, setKnownProviders, providerModelInfos, privacyOf, displayModel, parseCloud, type ProviderKind } from "./lib/providers";
 import { ollamaCancel, ollamaChat, ollamaGenerate, ollamaModels, ollamaPull, ollamaStatus, type ChatMsg } from "./lib/ollama";
 import { parseAttachments, toPayload, type Attachment } from "./lib/attachments";
@@ -379,6 +379,7 @@ export default function App() {
   }, [loaded, settings.ollamaUrl, refreshModels]);
 
   useEffect(() => setSoundsEnabled(settings.sounds !== false), [settings.sounds]);
+  useEffect(() => setCompanionSoundsEnabled(settings.companionSounds !== false), [settings.companionSounds]);
 
   useEffect(() => {
     const apply = () => applyAppearance(settings);
@@ -387,7 +388,7 @@ export default function App() {
     const mq = window.matchMedia("(prefers-color-scheme: dark)");
     mq.addEventListener("change", apply);
     return () => mq.removeEventListener("change", apply);
-  }, [settings.themeId, settings.colorMode, settings.accent, settings.font, settings.headingFont, settings.codeFont, settings.zoom, settings.chatWidth, settings.iconStyle, settings.animations, settings.companion, settings.customAccent]);
+  }, [settings.themeId, settings.colorMode, settings.accent, settings.font, settings.headingFont, settings.codeFont, settings.zoom, settings.chatWidth, settings.iconStyle, settings.animations, settings.companion, settings.customAccent, settings.companionTint]);
 
   // Window + taskbar icon, and the Desktop / Start menu / pinned shortcuts. Waits until the saved
   // choice is loaded, so the default icon can never overwrite it on start-up.
@@ -805,8 +806,10 @@ export default function App() {
     }
     await reloadMessages(chat.id);
     await reloadChats();
-    if (!msg.error) play("done");
-    else if (!run.stopped) play("error");
+    // The answer is ready: the companion's own happy sound, or the plain chime with companion sounds off.
+    const voice = companionOf(settingsRef.current.companion).id;
+    if (!msg.error) { if (settingsRef.current.companionSounds !== false) playCompanion(voice, "celebrate"); else play("done"); }
+    else if (!run.stopped) { if (settingsRef.current.companionSounds !== false) playCompanion(voice, "error"); else play("error"); }
     return !msg.error;
   };
 
@@ -1197,7 +1200,7 @@ export default function App() {
     return (
       <AssistantMessage
         key="draft"
-        activity={runState?.requestId === d.requestId ? (runState.stopped ? "idle" : runState.activity) : undefined}
+        activity={runState?.requestId === d.requestId ? (runState.stopped ? "idle" : runState.activity ?? (!d.content && !d.thinking && !d.model?.startsWith("cloud:") && (llama.status === "starting" || llama.status === "loading") ? "loading" : undefined)) : undefined}
         streaming
         busy
         speaking={false}
@@ -1388,7 +1391,7 @@ export default function App() {
       );
 
   return (
-    <CompanionContext.Provider value={settings.companion ?? "violet"}>
+    <CompanionContext.Provider value={companionOf(settings.companion).id}>
     <div className="flex h-full w-full min-w-0">
       <div
         style={{ width: pinned ? width : RAIL_W, transition: dragWidth != null ? "none" : "width 200ms cubic-bezier(0.3, 0.7, 0.2, 1)" }}
@@ -1735,7 +1738,8 @@ export default function App() {
                     el.classList.remove("mascot-hop");
                     void el.offsetWidth;
                     el.classList.add("mascot-hop");
-                    play("open");
+                    if (settings.companionSounds !== false) playCompanion(companionOf(settings.companion).id, "hello");
+                    else play("open");
                   }}
                   className="mb-6 rounded-card"
                 >
