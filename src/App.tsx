@@ -733,8 +733,8 @@ export default function App() {
               if (run.stopped) return;
               updateRun(run, { phase: "preparing", activity: "searching" });
               const web = event.name === "web_search";
-              if (event.status === "approval") { approvalIsWeb = web; showChatNotice(chat.id, web ? "Waiting for permission to search the web." : "Waiting for connector permission."); }
-              else if (event.status === "running") showChatNotice(chat.id, web ? "Searching the web." : "Running connector tool.");
+              if (event.status === "approval") { approvalIsWeb = web; showChatNotice(chat.id, web ? "Waiting for permission to search the web…" : "Waiting for connector permission…"); }
+              else if (event.status === "running") showChatNotice(chat.id, web ? "Searching the web…" : "Running connector tool…");
               else if (event.status === "done") showChatNotice(chat.id, "");
               else if (event.status === "denied") showChatNotice(chat.id, web ? "Web search was declined." : "Connector permission was declined.");
               else if (event.status === "error") showChatNotice(chat.id, web ? "Web search failed." : "Connector tool failed.");
@@ -768,7 +768,7 @@ export default function App() {
           const explicit = explicitSearch(lastQuestion);
           let call: ToolCall | null = null;
           let nativeCall: NativeCall | null = null;
-          if (directSearch || (explicit && webAvailable)) {
+          if (directSearch || explicit) {
             if (!webAvailable) throw Error(toolSettings.localToolsOnly ? "Web search is blocked in local-only tools mode." : toolSettings.webSearchEnabled ? "Finish setting up web search in Settings > Tools & Connectors." : "Enable Web search in Settings > Tools & Connectors.");
             const query = directSearch ? directSearch[1]?.trim() : explicit;
             if (!query) throw Error("Usage: /search followed by a search query.");
