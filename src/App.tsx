@@ -390,19 +390,12 @@ export default function App() {
     let stale = false;
     (async () => {
       try {
-        const img = new Image();
-        img.src = `/app-icons/${settings.appIcon}-512.png`;
-        await img.decode();
-        const c = document.createElement("canvas");
-        c.width = c.height = 256;
-        const ctx = c.getContext("2d")!;
-        ctx.imageSmoothingEnabled = false;
-        ctx.drawImage(img, 0, 0, 256, 256);
-        const blob: Blob = await new Promise((res, rej) => c.toBlob((b) => (b ? res(b) : rej()), "image/png"));
-        const png = new Uint8Array(await blob.arrayBuffer());
+        const response = await fetch("/app-icons/spark.png");
+        if (!response.ok) return;
+        const png = new Uint8Array(await response.arrayBuffer());
         if (stale) return;
-        await getCurrentWindow().setIcon(png);
-        await invoke("apply_shortcut_icon", { png: Array.from(png), size: 256, name: settings.appIcon + "-v4" });
+        await getCurrentWindow().setIcon(png).catch(() => {});
+        if (!stale) await invoke("apply_shortcut_icon");
       } catch {
         /* the icon is a nicety; ignore failures */
       }

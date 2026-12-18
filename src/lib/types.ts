@@ -133,7 +133,7 @@ export const DEFAULT_SETTINGS: Settings = {
   numCtx: 8192,
   themeId: "comet",
   colorMode: "system",
-  appIcon: "orbit-charcoal",
+  appIcon: "spark",
   autoUpdate: true,
   translateLang: "French",
   accent: "theme",

@@ -71,10 +71,9 @@ export const FONTS: Record<string, { label: string; css: string; pixel?: boolean
 const fontCss = (choice: string | undefined, themeCss: string) =>
   !choice || choice === "theme" || !FONTS[choice] ? themeCss : FONTS[choice].css;
 
-/** Window, taskbar and shortcut icon. Comet: always the Orbit logo, never a mascot. */
+/** Permanent Spark brand icon, independent of the selected companion. */
 export const APP_ICONS: { id: string; label: string; dark?: boolean }[] = [
-  { id: "orbit-charcoal", label: "Orbit, charcoal" },
-  { id: "orbit-light", label: "Orbit, light" },
+  { id: "spark", label: "Spark" },
 ];
 
 export const CHAT_WIDTHS: Record<Settings["chatWidth"], string> = {
