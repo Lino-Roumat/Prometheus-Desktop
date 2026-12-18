@@ -6,7 +6,8 @@ Prometheus remembers useful things about the person across chats: name, age, whe
 
 - Memory is **on by default for models on this PC**. Remote models never see saved memories unless **Settings > Memory > Allow memory with remote models** is on.
 - Just talk normally. "Hi, I'm Lino, I'm 19 and I live in Paris" is remembered.
-- **Remember that …** / **Forget …** / **What do you remember about me?** are handled by the app itself, never by the model. `/remember`, `/forget`, `/memory list`, `/memory on|off` still work. Add "global" (`/remember global …`) inside a project to target personal memory.
+- **Remember that …** / **Forget …** / **What do you remember about me?** in plain words go to the model, which answers normally (v0.6.14, Lino's request). Right after the reply, Prometheus saves or forgets what was asked and shows "Saved to memory: …". If the model can't produce a usable note, the app's own rules save it anyway, and if nothing could be saved it says so. `/remember`, `/forget`, `/memory list`, `/memory on|off` slash commands are still answered by the app itself.
+- **Settings > Memory** lists everything Prometheus remembers (personal and per project), with search, **Add memory**, edit, pin and delete, plus **Delete all memories**. Pinned and hand-written memories are never changed by automatic notes.
 - Right-click a chat in the sidebar and untick **Memory in this chat** to switch it off for that chat (or type `/memory off`).
 - **Settings > Memory > How memories are saved**: *Smart* (default) also lets the model take short notes after answers; *Basic* uses only the instant rules.
 - Passwords, API keys, card numbers and similar secrets are never saved.
@@ -25,7 +26,9 @@ Three small parts, each in its own file:
 
 1. **Instant rules** (`extractMemories`) run on every new or edited user message before the answer. The message is split into clauses (greetings dropped, questions skipped) and each clause is judged on its own, so one unclear part never throws away the clear ones. Facts are stored as short third-person lines ("Name: Lino", "Lives in Paris", "Has a dog named Rex").
 2. **Smart notes** (`learnWithModel`) run *after* the answer, only when the message talks about the person (`looksPersonal`) and the model is allowed to see memory. The model that is already loaded gets one short request (temperature 0, thinking off or low, same context size so Ollama doesn't reload) with the message plus up to 12 related memories, and must answer with JSON operations: `add`, `update` (by short id) or `delete`. The answer is parsed strictly (`parseExtraction`): unknown ids, secrets and malformed items are dropped; pinned or hand-written memories can't be changed by the model. The request is cancelled as soon as the person sends anything else, cut off after 2,500 characters and timed out after 60 s, so it never slows the chat. Saved facts are shown in a small notice under the composer.
-3. **Explicit commands** (`parseMemoryCommand`, `executeMemoryCommand`) are answered locally without a model.
+3. **Plain-words requests** (`detectMemoryRequest`) are answered by the model; the system prompt tells it Prometheus saves right after. The note-taker then always runs for them (even in Basic mode), with a hint that the user explicitly asked; saved facts get source `explicit`. With a remote model that may not see memory, the note-taker gets no saved facts (it can only add), and forgetting is matched locally. Fallbacks: `resolveFacts` for remember, `matchingMemories` for forget.
+4. **Slash commands** (`parseMemoryCommand`, `executeMemoryCommand`) are answered locally without a model.
+5. **"What do you remember about me?"** puts the full list (`memoryList`, bounded to a quarter of the context) in the prompt instead of the short relevant note.
 
 ### Duplicates, outdated and contradictory facts
 
@@ -52,7 +55,7 @@ Three small parts, each in its own file:
 - `settings.memoryAllowRemote` (remote models may see memory; also governs whether the model note-taker runs with a remote model, since it sees saved facts).
 - Local means `localhost`, `127.0.0.1` or `::1` only. Ollama `…cloud` model tags count as remote.
 
-## API for a future Settings > Memory page
+## API (used by Settings > Memory, `src/components/MemoryManager.tsx`)
 
 `memoryStore` (from `src/lib/memory.ts`):
 
