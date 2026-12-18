@@ -342,6 +342,11 @@ export function SettingsPage({
                     {[3, 5, 8].map(n => <option key={n} value={n}>{n}</option>)}
                   </select>
                 </Row>
+                <Row title="Maximum tools per response" desc="Limit repeat searches and connector actions. Each external action still requires approval.">
+                  <select aria-label="Maximum tools per response" value={s.toolMaxCalls ?? 3} onChange={e => onChange({ toolMaxCalls: Number(e.target.value) })}>
+                    {[1, 2, 3].map(n => <option key={n} value={n}>{n}</option>)}
+                  </select>
+                </Row>
                 <Row title="Tool time limit" desc="End a slow tool automatically.">
                   <select aria-label="Tool time limit" value={s.toolTimeoutMs ?? 15000} onChange={e => onChange({ toolTimeoutMs: Number(e.target.value) })}>
                     {[10000, 15000, 30000].map(n => <option key={n} value={n}>{n / 1000}s</option>)}

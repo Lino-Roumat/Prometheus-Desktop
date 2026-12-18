@@ -119,6 +119,7 @@ export interface Settings {
   webSearchKeySaved?: boolean;
   webSearchUrl?: string;
   webSearchResults?: number;
+  toolMaxCalls?: number;
   toolTimeoutMs?: number;
   connectors?: ConnectorConfig[];
   /** Blocks connector and online search calls, without changing the selected model. */
@@ -177,6 +178,7 @@ export const DEFAULT_SETTINGS: Settings = {
   webSearchKeySaved: false,
   webSearchUrl: "",
   webSearchResults: 5,
+  toolMaxCalls: 3,
   toolTimeoutMs: 15000,
   connectors: [],
   localToolsOnly: false,

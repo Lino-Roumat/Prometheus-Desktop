@@ -1,9 +1,11 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
+import type { NativeDelta, NativeTool } from "./nativeTools";
 import type { ThinkingValue } from "./thinking";
 import type { ModelInfo } from "./types";
 import { parseCloud, providerChat, providerGenerate } from "./providers";
 
 export type StreamEvent =
+  | NativeDelta
   | { type: "token"; text: string }
   | { type: "thinking"; text: string }
   | {
@@ -19,9 +21,12 @@ export type StreamEvent =
   | { type: "error"; message: string };
 
 export interface ChatMsg {
-  role: "system" | "user" | "assistant";
+  role: "system" | "user" | "assistant" | "tool";
   content: string;
   images?: string[];
+  tool_calls?: unknown[];
+  tool_call_id?: string;
+  tool_name?: string;
 }
 
 export const ollamaStatus = (baseUrl: string) =>
@@ -35,11 +40,11 @@ export const ollamaGenerate = (baseUrl: string, model: string, messages: ChatMsg
   parseCloud(model) ? providerGenerate(model, messages) : invoke<string>("ollama_generate", { baseUrl, model, messages });
 
 export function ollamaChat(
-  req: { requestId: string; baseUrl: string; model: string; messages: ChatMsg[]; temperature?: number; numCtx?: number; thinking?: ThinkingValue },
+  req: { requestId: string; baseUrl: string; model: string; messages: ChatMsg[]; temperature?: number; numCtx?: number; thinking?: ThinkingValue; tools?: NativeTool[] },
   onEvent: (e: StreamEvent) => void,
 ) {
   // Cloud models go to the provider layer; everything else is Ollama.
-  if (parseCloud(req.model)) return providerChat({ requestId: req.requestId, model: req.model, messages: req.messages, temperature: req.temperature, thinking: typeof req.thinking === "string" ? req.thinking : undefined }, onEvent);
+  if (parseCloud(req.model)) return providerChat({ requestId: req.requestId, model: req.model, messages: req.messages, tools: req.tools, temperature: req.temperature, thinking: typeof req.thinking === "string" ? req.thinking : undefined }, onEvent);
   const channel = new Channel<StreamEvent>();
   channel.onmessage = onEvent;
   return invoke<void>("ollama_chat", {
@@ -48,6 +53,7 @@ export function ollamaChat(
       base_url: req.baseUrl,
       model: req.model,
       messages: req.messages,
+      ...(req.tools?.length ? { tools: req.tools } : {}),
       temperature: req.temperature,
       num_ctx: req.numCtx,
       ...(req.thinking !== undefined ? { think: req.thinking } : {}),

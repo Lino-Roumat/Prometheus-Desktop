@@ -22,9 +22,11 @@ export function webSearchTool(settings: Settings, requestId: string): ToolDefini
   const endpoint = service === "searxng" ? settings.webSearchUrl?.trim() ?? "" : "";
   const destination = service === "searxng" ? endpoint : "Tavily (tavily.com)";
   const resultLimit = boundedInt(settings.webSearchResults, 5, 1, 8);
+  let sequence = 0;
   return {
     name: "web_search",
     description: 'Search current public information. Arguments: {"query":"short public search terms"}.',
+    schema: { type: "object", properties: { query: { type: "string", description: "Short public search terms", maxLength: 300 } }, required: ["query"], additionalProperties: false },
     risk: "external",
     validate(args) {
       if (Object.keys(args).length !== 1 || typeof args.query !== "string" ||
@@ -39,11 +41,12 @@ export function webSearchTool(settings: Settings, requestId: string): ToolDefini
     },
     approval: args => "Send this search query to " + destination + "?\n\n" + args.query + "\n\nThe search service may share it with its search engines. Results will be sent to your selected model.",
     async execute(args, signal) {
-      const cancel = () => { void invoke("ollama_cancel", {requestId}).catch(() => {}); };
+      const id = requestId + ":" + (++sequence);
+      const cancel = () => { void invoke("ollama_cancel", {requestId: id}).catch(() => {}); };
       signal.addEventListener("abort", cancel, {once:true});
       try {
         if (signal.aborted) throw Error("Search cancelled.");
-        const sources = await invoke<ToolSource[]>("web_search", {requestId, service, endpoint, query: args.query, limit: resultLimit});
+        const sources = await invoke<ToolSource[]>("web_search", {requestId: id, service, endpoint, query: args.query, limit: resultLimit});
         // Keep the evidence JSON whole and its numbering aligned with the actual citations.
         const selected: ToolSource[] = [];
         for (const source of sources) {
