@@ -112,6 +112,44 @@ try {
   const own = await page.evaluate(()=>window.__searchReqs.at(-1));
   assert.equal(own.service,"searxng");
   assert.equal(own.endpoint,"https://search.example.org");
+  // Explicit natural language is handled by the app without waiting for a model-generated call.
+  await newChat();
+  await page.evaluate(()=>window.__replies=["Natural search [1]."]);
+  await submit("Search the web for the latest local AI models");
+  await page.getByText("Allow web search?",{exact:true}).waitFor();
+  await allow();
+  await page.getByText("Natural search",{exact:false}).first().waitFor();
+  await stop.waitFor({state:"detached"});
+  assert.equal(await page.evaluate(()=>window.__searchReqs.at(-1).query),"the latest local AI models");
+  // A malformed request gets one correction, with no external action before approval.
+  await newChat();
+  await page.evaluate(()=>window.__replies=['<tool_call>{"name":"web_search","arguments":', '<tool_call>{"name":"web_search","arguments":{"query":"repaired query"}}</tool_call>',"Recovered [1]."]);
+  const before = await requests();
+  await submit("What changed today?");
+  await page.getByText("Allow web search?",{exact:true}).waitFor();
+  assert.equal(await requests(),before);
+  await allow();
+  await page.getByText("Recovered",{exact:false}).first().waitFor();
+  await stop.waitFor({state:"detached"});
+  // Native tool calls, two separate approvals and continuous citation numbering.
+  await newChat();
+  await page.evaluate(()=>window.__replies=[
+    [{type:"toolCalls",format:"ollama",calls:[{function:{name:"web_search",arguments:{query:"first topic"}}}]}],
+    [{type:"toolCalls",format:"ollama",calls:[{function:{name:"web_search",arguments:{query:"second topic"}}}]}],
+    "Compared [1] and [2]."
+  ]);
+  const start = await requests();
+  await submit("Compare these two recent topics");
+  await page.getByText("Allow web search?",{exact:true}).waitFor();
+  await allow();
+  await page.getByText("second topic",{exact:false}).first().waitFor();
+  await page.getByText("Allow web search?",{exact:true}).waitFor();
+  await allow();
+  await page.getByText("Compared",{exact:false}).first().waitFor();
+  await stop.waitFor({state:"detached"});
+  assert.equal(await requests(),start+2);
+  assert.equal(await page.evaluate(()=>window.__chatReqs.at(-1).messages.filter(m=>m.role==="tool").length),2);
+  assert.equal(await page.evaluate(()=>new Set(window.__searchReqs.slice(-2).map(r=>r.requestId)).size),2);
   assert.deepEqual(errors,[]);
   console.log("Tavily key setup, SearXNG option, tool permission, web search, citations, model calls and cancellation passed.");
 } finally { await browser.close(); await new Promise(resolve=>server.close(resolve)); }

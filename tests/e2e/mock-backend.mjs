@@ -43,7 +43,7 @@ export function startBackend(port = 5199) {
 export const initScript = (port) => `
 (() => {
   let cb = 1; const cancelled = new Set();
-  const models = [{ name: "mock:1b", size: 1e9, parameter_size: "1B", family: "mock", capabilities: [], quantization: null, context_length: 8192 }];
+  const models = [{ name: "mock:1b", size: 1e9, parameter_size: "1B", family: "mock", capabilities: ["tools"], quantization: null, context_length: 8192 }];
   models.push({ name: "vision:1b", size: 1e9, parameter_size: "1B", family: "mock", capabilities: ["vision"], quantization: null, context_length: 8192 });
   window.__models = models; window.__chatReqs = []; try { window.__ollamaDown = localStorage.getItem("mock.ollamaDown") === "1"; } catch { window.__ollamaDown = false; }
   const post = (op, query, values) => fetch("http://localhost:${port}/", { method: "POST", body: JSON.stringify({ op, query, values }) }).then((r) => r.json());
@@ -167,7 +167,11 @@ export const initScript = (port) => `
         if (window.__replies && window.__replies.length) {
           // a scripted answer (tests queue these), streamed in small pieces so newlines survive
           const text = window.__replies.shift();
-          for (let i = 0; i < text.length; i += 24) { await sleep(5); send({ type: "token", text: text.slice(i, i + 24) }); }
+          if (typeof text === "string") {
+            for (let i = 0; i < text.length; i += 24) { await sleep(5); send({ type: "token", text: text.slice(i, i + 24) }); }
+          } else {
+            for (const event of text) { await sleep(5); send(event); }
+          }
           send({ type: "done", promptTokens: 5, outputTokens: 5, evalDurationNs: 1e9, promptEvalDurationNs: 1, loadDurationNs: 1, totalDurationNs: 1e9 });
           return null;
         }

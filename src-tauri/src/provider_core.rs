@@ -17,6 +17,7 @@ use std::time::{Duration, Instant};
 pub enum StreamEvent {
     Token { text: String },
     Thinking { text: String },
+    ToolCalls { format: String, calls: Vec<Value> },
     Done {
         prompt_tokens: Option<u64>,
         output_tokens: Option<u64>,
@@ -36,6 +37,10 @@ pub struct ChatMsg {
     /// base64 pictures (no data: prefix)
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub images: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tool_calls: Option<Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tool_call_id: Option<String>,
 }
 
 #[derive(Serialize, Clone, Debug, PartialEq)]
@@ -249,7 +254,12 @@ pub fn build_messages(msgs: &[ChatMsg]) -> Value {
                     }
                     json!({ "role": m.role, "content": parts })
                 }
-                _ => json!({ "role": m.role, "content": m.content }),
+                _ => {
+                    let mut msg = json!({ "role": m.role, "content": m.content });
+                    if let Some(calls) = &m.tool_calls { msg["tool_calls"] = calls.clone(); }
+                    if let Some(id) = &m.tool_call_id { msg["tool_call_id"] = json!(id); }
+                    msg
+                },
             })
             .collect(),
     )
@@ -263,6 +273,7 @@ pub struct ChatParams<'a> {
     pub messages: &'a [ChatMsg],
     pub temperature: Option<f64>,
     pub reasoning_effort: Option<&'a str>,
+    pub tools: Option<&'a Value>,
 }
 
 pub(crate) async fn cancelled(flag: &AtomicBool) {
@@ -279,6 +290,9 @@ async fn send_with_fallbacks(
     stream: bool,
 ) -> Result<reqwest::Response, String> {
     let mut body = json!({ "model": p.model, "messages": build_messages(p.messages), "stream": stream });
+    if let Some(tools) = p.tools {
+        body["tools"] = tools.clone();
+    }
     if stream {
         body["stream_options"] = json!({ "include_usage": true });
     }
@@ -396,6 +410,11 @@ pub async fn stream_chat(p: &ChatParams<'_>, cancel: &AtomicBool, emit: &mut (dy
                 finished = true;
             }
             let Some(delta) = choice.get("delta") else { continue };
+            if p.tools.is_some() {
+                if let Some(calls) = delta.get("tool_calls").and_then(|v| v.as_array()).filter(|v| !v.is_empty()) {
+                    emit(StreamEvent::ToolCalls { format: "openai".into(), calls: calls.clone() });
+                }
+            }
             let reasoning = delta
                 .get("reasoning_content")
                 .and_then(|x| x.as_str())
@@ -493,7 +512,7 @@ mod tests {
     }
 
     fn msgs() -> Vec<ChatMsg> {
-        vec![ChatMsg { role: "user".into(), content: "hi".into(), images: None }]
+        vec![ChatMsg { role: "user".into(), content: "hi".into(), images: None, tool_calls: None, tool_call_id: None }]
     }
 
     async fn run(p: &ChatParams<'_>) -> (Vec<StreamEvent>, Result<(), String>) {
@@ -504,11 +523,28 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn native_tool_deltas_and_schema_are_forwarded() {
+        let first = json!({"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call_1","type":"function","function":{"name":"web_search","arguments":"{\"query\":"}}]}}]});
+        let second = json!({"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"arguments":"\"today\"}"}}]},"finish_reason":"tool_calls"}]});
+        let sse = format!("data: {first}\n\ndata: {second}\n\ndata: [DONE]\n\n");
+        let (url, seen) = mock(vec![(200, sse, "text/event-stream")]).await;
+        let m = msgs();
+        let tools = json!([{"type":"function","function":{"name":"web_search","parameters":{"type":"object"}}}]);
+        let p = ChatParams { kind:"custom", base_url:&url, key:None, model:"x", messages:&m, temperature:None, reasoning_effort:None, tools:Some(&tools) };
+        let (evs, result) = run(&p).await;
+        assert!(result.is_ok());
+        assert!(matches!(&evs[0], StreamEvent::ToolCalls { format, calls } if format == "openai" && calls.len() == 1));
+        assert!(matches!(&evs[1], StreamEvent::ToolCalls { .. }));
+        assert!(matches!(evs.last(), Some(StreamEvent::Done { .. })));
+        assert!(seen.lock().unwrap()[0].contains("\"tools\""));
+    }
+
+    #[tokio::test]
     async fn streams_text_reasoning_and_usage() {
         let sse = "data: {\"choices\":[{\"delta\":{\"reasoning\":\"hmm \"}}]}\n\n: keepalive\n\ndata: {\"choices\":[{\"delta\":{\"content\":\"Hel\"}}]}\n\ndata: {\"choices\":[{\"delta\":{\"content\":\"lo\"},\"finish_reason\":\"stop\"}]}\n\ndata: {\"choices\":[],\"usage\":{\"prompt_tokens\":7,\"completion_tokens\":3}}\n\ndata: [DONE]\n\n";
         let (url, seen) = mock(vec![(200, sse.into(), "text/event-stream")]).await;
         let m = msgs();
-        let p = ChatParams { kind: "openrouter", base_url: &url, key: Some("sk-secret"), model: "m/x", messages: &m, temperature: Some(0.5), reasoning_effort: Some("high") };
+        let p = ChatParams { kind: "openrouter", base_url: &url, key: Some("sk-secret"), model: "m/x", messages: &m, temperature: Some(0.5), reasoning_effort: Some("high"), tools: None };
         let (evs, r) = run(&p).await;
         assert!(r.is_ok());
         assert_eq!(evs[0], StreamEvent::Thinking { text: "hmm ".into() });
@@ -533,7 +569,7 @@ mod tests {
         let sse = "data: {\"choices\":[{\"delta\":{\"content\":\"partial\"}}]}\n\n";
         let (url, _) = mock(vec![(200, sse.into(), "text/event-stream")]).await;
         let m = msgs();
-        let p = ChatParams { kind: "custom", base_url: &url, key: None, model: "x", messages: &m, temperature: None, reasoning_effort: None };
+        let p = ChatParams { kind: "custom", base_url: &url, key: None, model: "x", messages: &m, temperature: None, reasoning_effort: None, tools: None };
         let (evs, r) = run(&p).await;
         assert!(r.unwrap_err().contains("before the model finished"));
         assert_eq!(evs, vec![StreamEvent::Token { text: "partial".into() }]);
@@ -544,7 +580,7 @@ mod tests {
         let sse = "data: {\"choices\":[{\"delta\":{\"content\":\"complete\"},\"finish_reason\":\"stop\"}]}";
         let (url, _) = mock(vec![(200, sse.into(), "text/event-stream")]).await;
         let m = msgs();
-        let p = ChatParams { kind: "custom", base_url: &url, key: None, model: "x", messages: &m, temperature: None, reasoning_effort: None };
+        let p = ChatParams { kind: "custom", base_url: &url, key: None, model: "x", messages: &m, temperature: None, reasoning_effort: None, tools: None };
         let (evs, r) = run(&p).await;
         assert!(r.is_ok());
         assert_eq!(evs[0], StreamEvent::Token { text: "complete".into() });
@@ -556,7 +592,7 @@ mod tests {
         let sse = "data: {\"choices\":[{\"delta\":{\"reasoning_content\":\"think\"}}]}\n\ndata: {\"choices\":[{\"delta\":{\"content\":\"Hi\"}}]}\n\ndata: {\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}],\"timings\":{\"cache_n\":10,\"prompt_n\":5,\"prompt_ms\":20.0,\"predicted_n\":40,\"predicted_ms\":500.0}}\n\ndata: [DONE]\n\n";
         let (url, _) = mock(vec![(200, sse.into(), "text/event-stream")]).await;
         let m = msgs();
-        let p = ChatParams { kind: "llamacpp", base_url: &url, key: None, model: "gemma", messages: &m, temperature: Some(0.7), reasoning_effort: None };
+        let p = ChatParams { kind: "llamacpp", base_url: &url, key: None, model: "gemma", messages: &m, temperature: Some(0.7), reasoning_effort: None, tools: None };
         let (evs, r) = run(&p).await;
         assert!(r.is_ok());
         assert_eq!(evs[0], StreamEvent::Thinking { text: "think".into() });
@@ -574,8 +610,8 @@ mod tests {
     #[tokio::test]
     async fn sends_pictures_as_data_urls() {
         let (url, seen) = mock(vec![(200, "data: [DONE]\n\n".into(), "text/event-stream")]).await;
-        let m = vec![ChatMsg { role: "user".into(), content: "what is this".into(), images: Some(vec!["iVBORw0KGgo".into()]) }];
-        let p = ChatParams { kind: "openai", base_url: &url, key: None, model: "gpt-4o", messages: &m, temperature: None, reasoning_effort: None };
+        let m = vec![ChatMsg { role: "user".into(), content: "what is this".into(), images: Some(vec!["iVBORw0KGgo".into()]), tool_calls: None, tool_call_id: None }];
+        let p = ChatParams { kind: "openai", base_url: &url, key: None, model: "gpt-4o", messages: &m, temperature: None, reasoning_effort: None, tools: None };
         let (_, r) = run(&p).await;
         assert!(r.is_ok());
         let req = seen.lock().unwrap()[0].clone();
@@ -588,7 +624,7 @@ mod tests {
         let err = "{\"error\":{\"message\":\"Unsupported value: 'temperature' does not support 0.7 with this model.\"}}";
         let (url, seen) = mock(vec![(400, err.into(), "application/json"), (200, "data: {\"choices\":[{\"delta\":{\"content\":\"ok\"}}]}\n\ndata: [DONE]\n\n".into(), "text/event-stream")]).await;
         let m = msgs();
-        let p = ChatParams { kind: "openai", base_url: &url, key: Some("k"), model: "o3", messages: &m, temperature: Some(0.7), reasoning_effort: None };
+        let p = ChatParams { kind: "openai", base_url: &url, key: Some("k"), model: "o3", messages: &m, temperature: Some(0.7), reasoning_effort: None, tools: None };
         let (evs, r) = run(&p).await;
         assert!(r.is_ok());
         assert_eq!(evs[0], StreamEvent::Token { text: "ok".into() });
@@ -601,7 +637,7 @@ mod tests {
     async fn explains_a_bad_key_without_repeating_it() {
         let (url, _) = mock(vec![(401, "{\"error\":{\"message\":\"Incorrect API key provided: sk-secret\"}}".into(), "application/json")]).await;
         let m = msgs();
-        let p = ChatParams { kind: "openai", base_url: &url, key: Some("sk-secret"), model: "gpt-4o", messages: &m, temperature: None, reasoning_effort: None };
+        let p = ChatParams { kind: "openai", base_url: &url, key: Some("sk-secret"), model: "gpt-4o", messages: &m, temperature: None, reasoning_effort: None, tools: None };
         let (_, r) = run(&p).await;
         let e = r.unwrap_err();
         assert!(e.contains("did not accept the API key"));
@@ -649,7 +685,7 @@ mod tests {
         let sse = "data: {\"error\":{\"message\":\"Rejected sk-secret\"}}\n\n";
         let (url, _) = mock(vec![(200, sse.into(), "text/event-stream")]).await;
         let m = msgs();
-        let p = ChatParams { kind: "openai", base_url: &url, key: Some("sk-secret"), model: "x", messages: &m, temperature: None, reasoning_effort: None };
+        let p = ChatParams { kind: "openai", base_url: &url, key: Some("sk-secret"), model: "x", messages: &m, temperature: None, reasoning_effort: None, tools: None };
         let (_, r) = run(&p).await;
         let error = r.unwrap_err();
         assert!(error.contains("[redacted]"));
@@ -673,7 +709,7 @@ mod tests {
             tokio::time::sleep(Duration::from_millis(300)).await;
             c2.store(true, Ordering::Relaxed);
         });
-        let p = ChatParams { kind: "custom", base_url: &url, key: None, model: "x", messages: &m, temperature: None, reasoning_effort: None };
+        let p = ChatParams { kind: "custom", base_url: &url, key: None, model: "x", messages: &m, temperature: None, reasoning_effort: None, tools: None };
         let mut evs = vec![];
         let r = stream_chat(&p, &cancel, &mut |e| evs.push(e)).await;
         assert!(r.is_ok());

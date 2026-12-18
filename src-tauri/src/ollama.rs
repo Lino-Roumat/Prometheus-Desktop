@@ -213,6 +213,10 @@ pub struct ChatMessage {
     /// base64 pictures for models that can see
     #[serde(default, skip_serializing_if = "Option::is_none")]
     images: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    tool_calls: Option<serde_json::Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    tool_name: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -224,6 +228,7 @@ pub struct ChatRequest {
     temperature: Option<f64>,
     num_ctx: Option<u64>,
     think: Option<serde_json::Value>,
+    tools: Option<serde_json::Value>,
 }
 
 pub use crate::provider_core::StreamEvent;
@@ -273,6 +278,7 @@ async fn run_chat(req: &ChatRequest, on_event: &Channel<StreamEvent>, cancel: &A
         "stream": true,
         "options": options,
     });
+    if let Some(tools) = &req.tools { body["tools"] = tools.clone(); }
     if let Some(think) = &req.think {
         if think.is_boolean() || think.is_string() { body["think"] = think.clone(); }
     }
@@ -316,6 +322,11 @@ async fn run_chat(req: &ChatRequest, on_event: &Channel<StreamEvent>, cancel: &A
                 return Err(err.to_string());
             }
             if let Some(msg) = v.get("message") {
+                if req.tools.is_some() {
+                    if let Some(calls) = msg.get("tool_calls").and_then(|v| v.as_array()).filter(|v| !v.is_empty()) {
+                        let _ = on_event.send(StreamEvent::ToolCalls { format: "ollama".into(), calls: calls.clone() });
+                    }
+                }
                 if let Some(t) = msg.get("thinking").and_then(|x| x.as_str()) {
                     if !t.is_empty() {
                         let _ = on_event.send(StreamEvent::Thinking { text: t.to_string() });

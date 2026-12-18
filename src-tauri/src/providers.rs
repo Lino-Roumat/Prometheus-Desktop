@@ -67,6 +67,7 @@ pub struct ProviderChatRequest {
     messages: Vec<ChatMsg>,
     temperature: Option<f64>,
     reasoning_effort: Option<String>,
+    tools: Option<serde_json::Value>,
 }
 
 #[tauri::command]
@@ -79,7 +80,7 @@ pub async fn provider_chat(req: ProviderChatRequest, on_event: Channel<StreamEve
             return Ok(());
         }
         let key = read_key(&req.provider_id)?;
-        let p = ChatParams { kind: &req.kind, base_url: &req.base_url, key: key.as_deref(), model: &req.model, messages: &req.messages, temperature: req.temperature, reasoning_effort: req.reasoning_effort.as_deref() };
+        let p = ChatParams { kind: &req.kind, base_url: &req.base_url, key: key.as_deref(), model: &req.model, messages: &req.messages, temperature: req.temperature, reasoning_effort: req.reasoning_effort.as_deref(), tools: req.tools.as_ref() };
         core::stream_chat(&p, &cancel, &mut |e| {
             let _ = on_event.send(e);
         })
@@ -97,6 +98,6 @@ pub async fn provider_chat(req: ProviderChatRequest, on_event: Channel<StreamEve
 #[tauri::command]
 pub async fn provider_generate(provider_id: String, kind: String, base_url: String, model: String, messages: Vec<ChatMsg>) -> Result<String, String> {
     let key = read_key(&provider_id)?;
-    let p = ChatParams { kind: &kind, base_url: &base_url, key: key.as_deref(), model: &model, messages: &messages, temperature: Some(0.2), reasoning_effort: None };
+    let p = ChatParams { kind: &kind, base_url: &base_url, key: key.as_deref(), model: &model, messages: &messages, temperature: Some(0.2), reasoning_effort: None, tools: None };
     core::generate(&p).await
 }

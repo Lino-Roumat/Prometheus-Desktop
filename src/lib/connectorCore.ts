@@ -79,6 +79,7 @@ export function connectorDefinitions(configs: ConnectorConfig[], localOnly: bool
       definitions.push({
         name: "connector_" + config.kind + "_" + tool.name,
         description: connectorLabel(config.kind) + " (external): " + describe(tool),
+        schema: tool.schema,
         risk: "sensitive",
         validate: args => validateConnectorArgs(tool.schema,args),
         approval: args => "Allow " + connectorLabel(config.kind) + " tool " + tool.name + " at " + address + "?\n\nArguments: " + JSON.stringify(args,null,2) +

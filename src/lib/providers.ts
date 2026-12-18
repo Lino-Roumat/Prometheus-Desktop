@@ -2,6 +2,7 @@
 // The API key is saved in the Windows credential store by the Rust side and can never be read back here.
 import { Channel, invoke } from "@tauri-apps/api/core";
 import type { ModelInfo } from "./types";
+import type { NativeTool } from "./nativeTools";
 import type { ChatMsg, StreamEvent } from "./ollama";
 
 export type ProviderKind = "llamacpp" | "lmstudio" | "openrouter" | "openai" | "gemini" | "groq" | "mistral" | "custom";
@@ -182,7 +183,7 @@ export const fetchModels = (kind: ProviderKind, baseUrl: string, providerId: str
   invoke<CloudModel[]>("provider_models", { kind, baseUrl, providerId, apiKey: apiKey ?? null });
 
 export function providerChat(
-  req: { requestId: string; model: string; messages: ChatMsg[]; temperature?: number; thinking?: string },
+  req: { requestId: string; model: string; messages: ChatMsg[]; temperature?: number; thinking?: string; tools?: NativeTool[] },
   onEvent: (e: StreamEvent) => void,
 ) {
   const c = parseCloud(req.model);
@@ -191,7 +192,7 @@ export function providerChat(
   const channel = new Channel<StreamEvent>();
   channel.onmessage = onEvent;
   return invoke<void>("provider_chat", {
-    req: { request_id: req.requestId, provider_id: p.id, kind: p.kind, base_url: p.baseUrl, model: c.modelId, messages: req.messages, temperature: req.temperature, ...(req.thinking ? { reasoning_effort: req.thinking } : {}) },
+    req: { request_id: req.requestId, provider_id: p.id, kind: p.kind, base_url: p.baseUrl, model: c.modelId, messages: req.messages, ...(req.tools?.length ? { tools: req.tools } : {}), temperature: req.temperature, ...(req.thinking ? { reasoning_effort: req.thinking } : {}) },
     onEvent: channel,
   });
 }
