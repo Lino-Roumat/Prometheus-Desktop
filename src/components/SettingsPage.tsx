@@ -4,6 +4,7 @@ import { Badge, Button, Segmented, Spinner, Switch } from "./ui";
 import { preview, previewCompanion } from "../lib/sound";
 import type { ModelInfo, Project, Settings } from "../lib/types";
 import { MemoryManager } from "./MemoryManager";
+import { WebSearchSettings } from "./WebSearchSettings";
 import { COMPANIONS, companionOf } from "../lib/companions";
 import { Companion } from "./comet";
 import { CompanionMotionPreview } from "./CompanionMotionPreview";
@@ -333,12 +334,8 @@ export function SettingsPage({
                     </div>
                   ))}
                 </div>
-                <Row title="Web search" desc="Allow the selected model to request public web searches. Off by default.">
-                  <Switch label="Web search" on={!!s.webSearchEnabled} onChange={(v) => onChange({ webSearchEnabled: v })} />
-                </Row>
-                <Row title="SearXNG server" desc="Enter a server with JSON search enabled. You can use /search followed by a query in chat.">
-                  <input aria-label="SearXNG server" className="w-56 rounded-ctl border border-line bg-bg px-3 py-2 text-sm" placeholder="https://search.example.org" value={s.webSearchUrl ?? ""} onChange={e => onChange({ webSearchUrl: e.target.value })} />
-                </Row>
+                <Label>Web search</Label>
+                <WebSearchSettings s={s} onChange={onChange} />
                 <Row title="Maximum search sources" desc="Fewer sources use less model context.">
                   <select aria-label="Maximum search sources" value={s.webSearchResults ?? 5} onChange={e => onChange({ webSearchResults: Number(e.target.value) })}>
                     {[3, 5, 8].map(n => <option key={n} value={n}>{n}</option>)}
@@ -350,7 +347,7 @@ export function SettingsPage({
                   </select>
                 </Row>
                 <Label>Permissions</Label>
-                <Row title="Ask before a tool sends anything off this PC" desc="Prometheus always asks before sending the exact search query to the configured service.">
+                <Row title="Ask before a tool sends anything off this PC" desc="Prometheus always asks before sending the exact search query to the search service.">
                   <Badge tone="ok">On</Badge>
                 </Row>
                 <Label>Connectors</Label>

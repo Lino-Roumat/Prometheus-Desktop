@@ -1,5 +1,5 @@
 import { ToolSession, parseToolCall, isToolCandidate, toolInstructions, type ToolCall } from "./lib/toolCore";
-import { webSearchTool, webSourceLinks } from "./lib/webSearch";
+import { sameSearchSetup, webSearchReady, webSearchTool, webSourceLinks } from "./lib/webSearch";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ChevronRight, Download, Lightbulb, Pencil, Plus, ScrollText, X } from "./components/icons";
 import { Button, Divider, IconBtn, MenuItem, MenuLabel, Popover, Progress } from "./components/ui";
@@ -696,9 +696,8 @@ export default function App() {
           ];
           const toolSettings = settingsRef.current;
           const webTool = webSearchTool(toolSettings, requestId + ":search");
-          const toolEnabled = () => !!settingsRef.current.webSearchEnabled &&
-            settingsRef.current.webSearchUrl === toolSettings.webSearchUrl;
-          const available = !!toolSettings.webSearchEnabled && !!toolSettings.webSearchUrl?.trim();
+          const toolEnabled = () => webSearchReady(settingsRef.current) && sameSearchSetup(settingsRef.current, toolSettings);
+          const available = webSearchReady(toolSettings);
           const directSearch = /^\/search(?:\s+([\s\S]+))?\s*$/i.exec(lastQuestion.trim());
           const abortTools = new AbortController();
           void run.stopSignal.then(() => abortTools.abort());
@@ -744,7 +743,7 @@ export default function App() {
           };
           let call: ToolCall | null = null;
           if (directSearch) {
-            if (!available) throw Error("Enable Web search and configure a SearXNG server in Settings → Tools & Connectors.");
+            if (!available) throw Error(toolSettings.webSearchEnabled ? "Finish setting up web search in Settings → Tools & Connectors." : "Enable Web search in Settings → Tools & Connectors.");
             if (!directSearch[1]?.trim()) throw Error("Usage: /search followed by a search query.");
             call = { name: "web_search", arguments: { query: directSearch[1].trim() } };
           } else {
