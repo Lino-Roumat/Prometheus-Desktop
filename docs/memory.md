@@ -6,7 +6,9 @@ Prometheus stores memory in the existing local SQLite database. Migration 013 is
 
 Memory is off by default. Enable **Remember across chats** in Settings > Memory. The separate remote-model permission is also off by default.
 
-- `/remember my name is Alex` saves or updates a recognizable fact locally.
+- Say **Remember that my name is Alex**, **Can you save to persistent memory that I am 22 years old?**, or use `/remember my name is Alex`. The app confirms the actual saved facts locally without calling the selected model.
+- Age is a named slot; a new age replaces the previous one in retrieval. Older recognizable named age records are retained but shadowed, and forgetting age removes them too. Multiple clearly stated facts can be saved together. Asking to save your name or age without supplying it uses only your authored statements, saved memory, or your configured display name (for name); otherwise the app asks for clarification.
+- Ask **What do you remember about me?** to see saved facts for the current scope.
 - `/remember hobby: chess` sets a named slot; use the same label to update it.
 - `/forget hobby` deletes a matching slot; ambiguous matches are not deleted.
 - `/memory list` shows up to 30 recent memories in the current scope.

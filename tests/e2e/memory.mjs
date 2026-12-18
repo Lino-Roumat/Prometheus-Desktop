@@ -3,10 +3,12 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { execSync } from "node:child_process";
 import { startBackend, initScript } from "./mock-backend.mjs";
+import { startMockOpenAI, KEY } from "./mock-openai.mjs";
 const require = createRequire(import.meta.url);
 let chromium;
 try { ({ chromium } = require("playwright")); } catch { ({ chromium } = createRequire(execSync("npm root -g").toString().trim() + "/")("playwright")); }
 const { server, db, port } = await startBackend(5192);
+const ai = await startMockOpenAI(5193);
 const browser = await chromium.launch();
 const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
 const errors = [];
@@ -71,9 +73,54 @@ try {
   await newChat();
   await normal("What is my name?");
   assert.match(await sys(),/My name is Marie/);
+  // Reproduce natural requests in ordinary language, without the model inventing acknowledgments.
+  await newChat();
+  const beforeNatural = await requests();
+  await send("Im good ! Can you save some info about me in your memory ?", "Tell me a short fact");
+  await send("Try to save my name and my age (37yo) to the persistent memory", "Saved or updated your personal memory locally.");
+  assert.equal(await requests(),beforeNatural);
+  assert.equal(all().find(m=>m.key==="age").value,"I am 37 years old");
+  assert.equal(all().find(m=>m.key==="name").value,"My name is Marie");
+  await newChat();
+  await normal("How old am I?");
+  assert.match(await sys(),/I am 37 years old/);
+  assert.match(await sys(),/Prometheus manages persistent memory locally/);
+  await send("Yo ! Can you save to the persistent memory that i am 38yo ?", "Saved or updated your personal memory locally.");
+  assert.equal(all().find(m=>m.key==="age").value,"I am 38 years old");
+  await send("What do you remember about me?", "Saved personal memories (2)");
+
+  // Run the same flow through the actual provider routing layer using a fake remote model.
+  // 127.0.0.2 is deliberately classified as remote by the app's strict loopback allowlist.
+  const provider = {id:"memory-test",kind:"openai",name:"Memory test cloud",baseUrl:"http://127.0.0.2:5193/v1",models:[{id:"gpt-4o",name:"gpt-4o",vision:false,thinking:false,context_length:8192}],enabled:["gpt-4o"]};
+  const pref=db.prepare("INSERT INTO settings (key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value");
+  pref.run("providers",JSON.stringify([provider]));
+  pref.run("defaultModel",JSON.stringify("cloud::memory-test::gpt-4o"));
+  pref.run("memoryAllowRemote","false");
+  await page.addInitScript(key=>{window.__keys={"memory-test":key}},KEY);
+  await page.reload();
+  await newChat();
+  const remoteCount=()=>page.evaluate(()=>window.__providerReqs?.length ?? 0);
+  const remoteSystem=()=>page.evaluate(()=>window.__providerReqs.at(-1).messages[0].content);
+  await send("Can you save to the persistent memory that I am 39yo?", "Saved or updated your personal memory locally.");
+  assert.equal(await remoteCount(),0);
+  assert.equal(all().find(m=>m.key==="age").value,"I am 39 years old");
+  await newChat();
+  await send("How old am I?", "Cloud answer to: How old am I?");
+  assert.doesNotMatch(await remoteSystem(),/I am 39 years old/);
+  await side.getByText("Settings",{exact:true}).click();
+  await page.getByRole("button",{name:"Memory",exact:true}).click();
+  await page.getByRole("switch",{name:"Allow memory with remote models"}).click();
+  await newChat();
+  await send("How old am I?", "Cloud answer to: How old am I?");
+  assert.match(await remoteSystem(),/I am 39 years old/);
+  assert.equal(await remoteCount(),2);
+  await send("Could you forget my age?", "Forgot that personal memory.");
+  assert.equal(all().some(m=>m.key==="age"),false);
+  assert.equal(await remoteCount(),2);
   assert.equal(errors.length,0,errors.join("\n"));
   console.log("PASS local memories persist, retrieve relevant facts, update, forget, opt out and keep commands out of inference");
 } finally {
   await browser.close();
   server.close();
+  ai.server.close();
 }
