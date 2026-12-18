@@ -134,7 +134,7 @@ function companionAccent(t: ThemeDef, companion: string | undefined, customAccen
   const c = t.colors;
   const dark = t.mode === "dark";
   const seed = (customAccent && /^#[0-9a-f]{6}$/i.test(customAccent) ? customAccent : companionOf(companion).seed).toLowerCase();
-  const sunny = companion === "volt" && !customAccent;
+  const sunny = companionOf(companion).id === "honey" && !customAccent;
   const acs = sunny ? mix(seed, c.bg, dark ? 0.82 : 0.64) : mix(readable(seed, c.bg, dark, 2), c.bg, dark ? 0.8 : 0.86);
   const ac = sunny ? (dark ? seed : "#292919") : readable(dark ? mix(seed, "#ffffff", 0.32) : seed, acs, dark);
   return {
@@ -156,11 +156,39 @@ function accentRamp(a: string): Record<number, string> {
 }
 
 /** The semantic colour set every component uses (see index.css). */
-export function themeVars(t: ThemeDef, accent: Settings["accent"] = "theme", companion?: string, customAccent?: string): Record<string, string> {
+/** Comet: each companion is its own theme. Backgrounds, sidebar, lines and bubbles lean slightly towards the
+ *  companion's colour, light enough that text contrast stays the same. */
+function companionTheme(t: ThemeDef, seed: string): ThemeDef {
   const c = t.colors;
   const dark = t.mode === "dark";
-  const comet = (t as ThemeDef & { family?: string }).family === "comet" || t.id.startsWith("comet");
+  const k = dark ? { bg: 0.06, side: 0.08, el: 0.07, hover: 0.1, active: 0.13, line: 0.12, line2: 0.12, bub: 0.14, mu: 0.05 }
+    : { bg: 0.04, side: 0.07, el: 0.012, hover: 0.09, active: 0.12, line: 0.1, line2: 0.1, bub: 0.11, mu: 0.06 };
+  const tint = (col: string | undefined, amt: number) => (col ? mix(col, seed, amt) : col);
+  return {
+    ...t,
+    colors: {
+      ...c,
+      bg: tint(c.bg, k.bg)!,
+      "bg-sidebar": tint(c["bg-sidebar"], k.side)!,
+      "bg-elevated": tint(c["bg-elevated"], k.el)!,
+      "bg-hover": tint(c["bg-hover"], k.hover)!,
+      "bg-active": tint(c["bg-active"], k.active)!,
+      border: tint(c.border, k.line)!,
+      ...(c.line2 ? { line2: mix(c.line2, seed, k.line2) } : {}),
+      "user-bubble": tint(c["user-bubble"], k.bub)!,
+      "text-muted": tint(c["text-muted"], k.mu)!,
+      "code-bg": dark ? tint(c["code-bg"], 0.05)! : c["code-bg"],
+    },
+  };
+}
+
+export function themeVars(t0: ThemeDef, accent: Settings["accent"] = "theme", companion?: string, customAccent?: string, tint = true): Record<string, string> {
+  const comet = (t0 as ThemeDef & { family?: string }).family === "comet" || t0.id.startsWith("comet");
   const own = accent === "theme" || !ACCENTS[accent as keyof typeof ACCENTS];
+  const tintSeed = customAccent && /^#[0-9a-f]{6}$/i.test(customAccent) ? customAccent : companionOf(companion).seed;
+  const t = comet && tint ? companionTheme(t0, tintSeed.toLowerCase()) : t0;
+  const c = t.colors;
+  const dark = t.mode === "dark";
   const pal = comet && own ? companionAccent(t, companion, customAccent) : null;
   const ac = pal ? pal.ac : own ? c.accent : ACCENTS[accent as keyof typeof ACCENTS][dark ? "dark" : "light"];
   const ac2 = pal ? pal.ac2 : own ? c["accent-hover"] : mix(ac, dark ? "#ffffff" : "#000000", 0.15);
@@ -205,7 +233,7 @@ export function themeVars(t: ThemeDef, accent: Settings["accent"] = "theme", com
   };
 }
 /** Applies theme, accent, font, zoom and width to the page. Returns the theme in use. */
-export function applyAppearance(s: Pick<Settings, "themeId" | "colorMode" | "headingFont" | "codeFont" | "accent" | "font" | "zoom" | "chatWidth" | "customAccent"> & { iconStyle?: Settings["iconStyle"]; animations?: boolean; companion?: string }): ThemeDef {
+export function applyAppearance(s: Pick<Settings, "themeId" | "colorMode" | "headingFont" | "codeFont" | "accent" | "font" | "zoom" | "chatWidth" | "customAccent"> & { iconStyle?: Settings["iconStyle"]; animations?: boolean; companion?: string; companionTint?: boolean }): ThemeDef {
   const t = resolveTheme(s.themeId, s.colorMode);
   const root = document.documentElement;
   const set = (k: string, v: string) => root.style.setProperty(k, v);
@@ -218,7 +246,7 @@ export function applyAppearance(s: Pick<Settings, "themeId" | "colorMode" | "hea
 
   for (const [shade, col] of Object.entries(greys(t))) set(`--color-zinc-${shade}`, col);
 
-  const v = themeVars(t, s.accent, s.companion, s.customAccent);
+  const v = themeVars(t, s.accent, s.companion, s.customAccent, s.companionTint !== false);
   for (const [k, col] of Object.entries(v)) set(`--pm-${k}`, col);
   for (const [shade, col] of Object.entries(accentRamp(v.ac))) set(`--color-ember-${shade}`, col);
   set("--pm-accent", v.ac);

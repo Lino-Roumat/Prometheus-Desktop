@@ -98,3 +98,115 @@ export function preview(name: SoundName) {
 export function resetSoundThrottle() {
   lastAt = {};
 }
+
+// ---------- Companion sounds ----------
+// Each companion has its own voice (wave, pitch and a little trait), and each state has its own short motif.
+// They play once when a state starts, never in a loop. Like the UI sounds, they are made on the fly.
+
+type A = { ctx: AudioContext; out: GainNode };
+type Voice = { wave: OscillatorType; base: number; vol: number; trait: (a: A, t: number, f: number) => void };
+
+/** A short filtered noise puff: Kit's crackle, Tide's splash. */
+function noise(a: A, start: number, dur: number, freq: number, vol: number) {
+  const c = a.ctx;
+  const t0 = c.currentTime + start;
+  const len = Math.max(1, Math.floor(c.sampleRate * dur));
+  const buf = c.createBuffer(1, len, c.sampleRate);
+  const d = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len);
+  const src = c.createBufferSource();
+  src.buffer = buf;
+  const bp = c.createBiquadFilter();
+  bp.type = "bandpass";
+  bp.frequency.value = freq;
+  bp.Q.value = 1.2;
+  const g = c.createGain();
+  g.gain.value = vol;
+  src.connect(bp).connect(g).connect(a.out);
+  src.start(t0);
+  src.stop(t0 + dur + 0.02);
+}
+
+/** Honey's buzz: a note with a fast wobble. */
+function buzz(a: A, freq: number, start: number, dur: number, vol: number) {
+  const c = a.ctx;
+  const t0 = c.currentTime + start;
+  const osc = c.createOscillator();
+  const lfo = c.createOscillator();
+  const depth = c.createGain();
+  const g = c.createGain();
+  osc.type = "sawtooth";
+  osc.frequency.value = freq;
+  lfo.frequency.value = 38;
+  depth.gain.value = freq * 0.03;
+  lfo.connect(depth).connect(osc.frequency);
+  g.gain.setValueAtTime(0.0001, t0);
+  g.gain.exponentialRampToValueAtTime(vol, t0 + 0.02);
+  g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  osc.connect(g).connect(a.out);
+  osc.start(t0); lfo.start(t0);
+  osc.stop(t0 + dur + 0.02); lfo.stop(t0 + dur + 0.02);
+}
+
+const VOICES: Record<string, Voice> = {
+  // Kit: a warm triangle with a little fire crackle
+  kit: { wave: "triangle", base: 660, vol: 0.13, trait: (a, t) => noise(a, t, 0.06, 2600, 0.05) },
+  // Nova: a soft round "hoo" that slides down
+  nova: { wave: "sine", base: 494, vol: 0.16, trait: (a, t, f) => note(a, f * 0.75, t, 0.22, { type: "sine", vol: 0.08, slideTo: f * 0.6 }) },
+  // Tide: low and bubbly, a quick "bloop" up
+  tide: { wave: "sine", base: 392, vol: 0.16, trait: (a, t, f) => note(a, f * 0.8, t, 0.09, { type: "sine", vol: 0.1, slideTo: f * 1.9 }) },
+  // Sprout: a soft double "rib-bit"
+  sprout: { wave: "square", base: 523, vol: 0.05, trait: (a, t, f) => { note(a, f * 0.5, t, 0.05, { type: "square", vol: 0.04 }); note(a, f * 0.56, t + 0.07, 0.06, { type: "square", vol: 0.04 }); } },
+  // Mochi: high and squishy, slides up
+  mochi: { wave: "sine", base: 880, vol: 0.13, trait: (a, t, f) => note(a, f, t, 0.12, { type: "sine", vol: 0.07, slideTo: f * 1.35 }) },
+  // Honey: a tiny buzz
+  honey: { wave: "triangle", base: 622, vol: 0.12, trait: (a, t, f) => buzz(a, f * 0.5, t, 0.16, 0.035) },
+};
+
+export type CompanionSound = "hello" | "loading" | "thinking" | "coding" | "running" | "searching" | "memory" | "saving" | "creating" | "celebrate" | "error" | "sleeping";
+
+/** Each motif: note steps (semitones from the voice's base), spacing, length, and where the trait goes. */
+const MOTIFS: Record<CompanionSound, { steps: number[]; gap: number; len: number; trait?: number; slide?: number }> = {
+  hello: { steps: [0, 7], gap: 0.09, len: 0.14, trait: 0.2 },
+  loading: { steps: [-5, 0, 4], gap: 0.16, len: 0.2 },
+  thinking: { steps: [0, 2], gap: 0.18, len: 0.22 },
+  coding: { steps: [12, 12, 7], gap: 0.06, len: 0.04 },
+  running: { steps: [0, 4, 7, 12], gap: 0.05, len: 0.05, trait: 0.22 },
+  searching: { steps: [0], gap: 0, len: 0.28, slide: 7 },
+  memory: { steps: [0, 5], gap: 0.12, len: 0.22 },
+  saving: { steps: [7, 0], gap: 0.08, len: 0.12 },
+  creating: { steps: [7, 12, 16, 19], gap: 0.07, len: 0.12, trait: 0.32 },
+  celebrate: { steps: [0, 4, 7], gap: 0.07, len: 0.18, trait: 0.24 },
+  error: { steps: [-3, -8], gap: 0.13, len: 0.2 },
+  sleeping: { steps: [0], gap: 0, len: 0.5, slide: -7 },
+};
+
+let companionSounds = true;
+export function setCompanionSoundsEnabled(on: boolean) {
+  companionSounds = on;
+}
+
+function companionMotif(a: A, id: string, sound: CompanionSound) {
+  const v = VOICES[id] ?? VOICES.kit;
+  const m = MOTIFS[sound];
+  const hz = (st: number) => v.base * 2 ** (st / 12);
+  m.steps.forEach((st, i) => note(a, hz(st), i * m.gap, m.len, { type: v.wave, vol: v.vol * (sound === "coding" ? 0.6 : 1), slideTo: m.slide ? hz(st + m.slide) : undefined }));
+  if (m.trait !== undefined) v.trait(a, m.trait, v.base);
+}
+
+/** The companion's sound for a state, if sounds and companion sounds are on. */
+export function playCompanion(id: string, sound: CompanionSound) {
+  if (!enabled || !companionSounds) return;
+  const now = performance.now();
+  const key = "companion:" + sound;
+  if (now - (lastAt[key] ?? 0) < 400) return;
+  lastAt[key] = now;
+  const a = audio();
+  if (a) companionMotif(a, id, sound);
+}
+
+/** Plays a companion sound even when sounds are off (Settings previews). */
+export function previewCompanion(id: string, sound: CompanionSound) {
+  const a = audio();
+  if (a) companionMotif(a, id, sound);
+}

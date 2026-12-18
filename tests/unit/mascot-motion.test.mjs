@@ -14,3 +14,9 @@ test("companion follows real answer states and rests after completion", () => {
   assert.equal(state({ failed:true, stopped:true }), "idle");
   for (const activity of ["searching","memory","saving"]) assert.equal(state({ streaming:true, activity }), activity);
 });
+test("an open creation block shows the creating animation, other open fences show coding", () => {
+  assert.equal(state({ streaming:true, content:"Here you go:\n```creation\ntitle: Poster" }), "creating");
+  assert.equal(state({ streaming:true, content:"```creation\nx\n```\nDone" }), "writing");
+  assert.equal(state({ streaming:true, content:"```python\nprint(1)" }), "coding");
+  for (const activity of ["loading","running","creating"]) assert.equal(state({ streaming:true, activity }), activity);
+});

@@ -149,7 +149,17 @@ export type MemoryCommand =
   | { kind: "list"; global: boolean }
   | { kind: "remember" | "forget"; text: string; global: boolean };
 
+/** Slash commands (/remember, /forget, /memory …) are handled by the app itself. Everything typed in plain
+ * words goes to the model, which answers normally; see detectMemoryRequest for what happens afterwards. */
 export function parseMemoryCommand(text: string): MemoryCommand | null {
+  return /^\s*\//.test(text) ? parseAnyMemoryCommand(text) : null;
+}
+/** A plain-words request to remember, forget or list memories ("Can you remember that I'm 22?").
+ * The model answers it; Prometheus then saves or forgets in the background and shows what changed. */
+export function detectMemoryRequest(text: string): MemoryCommand | null {
+  return /^\s*\//.test(text) ? null : parseAnyMemoryCommand(text);
+}
+function parseAnyMemoryCommand(text: string): MemoryCommand | null {
   const s = text.trim().replace(/^please\s+/i, "");
   if (/\n/.test(s) || s.length > 400) return null;
   if (/^\/memory\s+off$/i.test(s)) return { kind: "mode", enabled: false };
@@ -283,7 +293,7 @@ Existing memories are listed with ids. If the message changes or contradicts one
 Write each fact as a short third-person phrase without "The user", e.g. "Name: Lino", "Lives in Lyon", "Has a dog named Rex", "Prefers short answers". Keep the user's language for names and places.
 Reply with JSON only, no prose: {"ops":[{"op":"add","key":"short-topic","category":"personal|preference|interest|goal|work|other","fact":"..."%PROJECT%},{"op":"update","id":"m1","fact":"..."},{"op":"delete","id":"m2"}]}. Reply {"ops":[]} when there is nothing to remember. Most messages need nothing.`;
 
-export function extractionMessages(userText: string, related: Memory[], projectName: string | null): { system: string; user: string; ids: Map<string, string> } {
+export function extractionMessages(userText: string, related: Memory[], projectName: string | null, asked: "remember" | "forget" | null = null): { system: string; user: string; ids: Map<string, string> } {
   const ids = new Map<string, string>();
   const lines = related.slice(0, 12).map((m, i) => {
     ids.set("m" + (i + 1), m.id);
@@ -291,7 +301,9 @@ export function extractionMessages(userText: string, related: Memory[], projectN
   });
   const system = EXTRACTION_SYSTEM.replace("%PROJECT%", projectName ? `,"about":"user|project"` : "")
     + (projectName ? `\nThis chat is inside the project "${projectName}". Use "about":"project" only for facts about that project (its decisions, stack, deadlines); personal facts use "about":"user".` : "");
-  const user = `EXISTING MEMORIES:\n${lines.length ? lines.join("\n") : "(none)"}\n\nUSER MESSAGE:\n${userText.slice(0, 2000)}`;
+  const note = asked === "remember" ? "\n\nThe user explicitly asked to remember this: save every fact they asked for (update an existing memory instead of duplicating it)."
+    : asked === "forget" ? "\n\nThe user explicitly asked to forget something: delete the matching existing memories." : "";
+  const user = `EXISTING MEMORIES:\n${lines.length ? lines.join("\n") : "(none)"}\n\nUSER MESSAGE:\n${userText.slice(0, 2000)}${note}`;
   return { system, user, ids };
 }
 
@@ -400,6 +412,21 @@ export function memoryContext(memories: Memory[], budget = MAX_CONTEXT_CHARS): s
     size += line.length + 1;
   }
   return lines.length ? prefix + lines.join("\n") : "";
+}
+
+/** The full list for "what do you remember about me?", newest first, within a character budget. */
+export function memoryList(memories: Memory[], budget = 1600): string {
+  const prefix = "Everything saved about the user (list it when they ask what you remember; never invent more):\n";
+  const lines: string[] = [];
+  let size = prefix.length;
+  for (const m of [...memories].filter((m) => m.status === "active").sort((a, b) => b.pinned - a.pinned || b.updated_at - a.updated_at)) {
+    const line = "- " + m.value + (m.scope !== GLOBAL_SCOPE ? " (this project)" : "");
+    if (size + line.length + 1 > budget) break;
+    lines.push(line);
+    size += line.length + 1;
+  }
+  const more = memories.length - lines.length;
+  return prefix + lines.join("\n") + (more > 0 ? `\n- …and ${more} more, visible in Settings > Memory` : "");
 }
 
 /** Find what a "forget ..." request points at: a slot name, the exact words, or one clearly best match. */

@@ -42,8 +42,8 @@ import { CreationsPage } from "./components/CreationsPage";
 import * as cr from "./lib/creations";
 import * as db from "./lib/db";
 import { canInjectMemory, cancelMemoryLearning, collectMemoryContext, executeMemoryCommand, learnWithModel, rememberStatement } from "./lib/memory";
-import { inferenceHistory, parseMemoryCommand } from "./lib/memoryCore";
-import { play, setSoundsEnabled } from "./lib/sound";
+import { detectMemoryRequest, inferenceHistory, mayUseMemory, parseMemoryCommand } from "./lib/memoryCore";
+import { play, playCompanion, setCompanionSoundsEnabled, setSoundsEnabled } from "./lib/sound";
 import { setModelAliases, setKnownProviders, providerModelInfos, privacyOf, displayModel, parseCloud, type ProviderKind } from "./lib/providers";
 import { ollamaCancel, ollamaChat, ollamaGenerate, ollamaModels, ollamaPull, ollamaStatus, type ChatMsg } from "./lib/ollama";
 import { parseAttachments, toPayload, type Attachment } from "./lib/attachments";
@@ -380,6 +380,7 @@ export default function App() {
   }, [loaded, settings.ollamaUrl, refreshModels]);
 
   useEffect(() => setSoundsEnabled(settings.sounds !== false), [settings.sounds]);
+  useEffect(() => setCompanionSoundsEnabled(settings.companionSounds !== false), [settings.companionSounds]);
 
   useEffect(() => {
     const apply = () => applyAppearance(settings);
@@ -388,7 +389,7 @@ export default function App() {
     const mq = window.matchMedia("(prefers-color-scheme: dark)");
     mq.addEventListener("change", apply);
     return () => mq.removeEventListener("change", apply);
-  }, [settings.themeId, settings.colorMode, settings.accent, settings.font, settings.headingFont, settings.codeFont, settings.zoom, settings.chatWidth, settings.iconStyle, settings.animations, settings.companion, settings.customAccent]);
+  }, [settings.themeId, settings.colorMode, settings.accent, settings.font, settings.headingFont, settings.codeFont, settings.zoom, settings.chatWidth, settings.iconStyle, settings.animations, settings.companion, settings.customAccent, settings.companionTint]);
 
   // Window + taskbar icon, and the Desktop / Start menu / pinned shortcuts. Waits until the saved
   // choice is loaded, so the default icon can never overwrite it on start-up.
@@ -610,6 +611,8 @@ export default function App() {
     const lastUser = [...history].reverse().find((m) => m.role === "user");
     const replyTo = lastUser?.id ?? null;
     const memoryCommand = lastUser?.memory_local ? parseMemoryCommand(lastUser.content) : null;
+    // Plain-words "remember / forget / what do you remember" go to the model; Prometheus does the saving afterwards.
+    const memoryRequest = lastUser && !lastUser.memory_local && !lastUser.attachments ? detectMemoryRequest(lastUser.content) : null;
     const modelHistory = inferenceHistory(history);
     const requestId = run.requestId;
     const prepare = <T,>(work: Promise<T>) => Promise.race([work, run.stopSignal.then(() => undefined)]);
@@ -672,13 +675,17 @@ export default function App() {
           const memorySettings = () => ({ ...settingsRef.current, ollamaUrl: settings.ollamaUrl });
           let savedContext = "";
           try {
-            savedContext = await prepare(collectMemoryContext(memorySettings(), chat, model, modelHistory)) ?? "";
+            savedContext = await prepare(collectMemoryContext(memorySettings(), chat, model, modelHistory, memoryRequest?.kind === "list")) ?? "";
           } catch { /* Memory is optional: never break inference if storage is unavailable. */ }
           const available = canInjectMemory(memorySettings(), chat, model);
           if (available) {
-            sys += "\n\nPrometheus has a local long-term memory. It notices useful facts the user shares and saves them on its own, and handles \"remember ...\" / \"forget ...\" requests itself. Use the facts below naturally when they help. If asked about something not listed, say you don't know rather than guessing. If the user asks how memory works: they can say \"Remember that ...\", \"Forget ...\" or \"What do you remember about me?\".";
+            sys += "\n\nPrometheus has a local long-term memory. Right after you reply, it saves useful facts the user shares (and removes ones they ask to forget) and shows them what changed. Use the facts below naturally when they help. If asked about something not listed, say you don't know rather than guessing. The user can review and edit everything in Settings > Memory.";
             if (savedFacts.length) sys += "\n\nPrometheus just saved from this message: " + savedFacts.join("; ") + ". You may briefly acknowledge it if natural.";
             if (savedContext) sys += "\n\n" + savedContext;
+            if (memoryRequest?.kind === "remember") sys += "\n\nThe user is asking you to remember something. Answer naturally and briefly confirm what you'll remember (in your own words). Prometheus saves it right after your reply.";
+            if (memoryRequest?.kind === "forget") sys += "\n\nThe user is asking you to forget something. Answer naturally and confirm briefly. Prometheus deletes it right after your reply.";
+          } else if (memoryRequest && (memoryRequest.kind === "remember" || memoryRequest.kind === "forget") && mayUseMemory(settingsRef.current.memoryEnabled, chat.memory_disabled)) {
+            sys += "\n\nThe user is asking you to " + memoryRequest.kind + " something. Answer naturally and briefly confirm. Prometheus updates its memory on this computer right after your reply. You cannot see other saved memories in this chat.";
           } else {
             sys += "\n\nLong-term memory is not available for this request (it is off, or this model is remote and not allowed to see it). Do not claim to remember facts from other chats or to save or delete memories yourself.";
           }
@@ -818,8 +825,10 @@ export default function App() {
     }
     await reloadMessages(chat.id);
     await reloadChats();
-    if (!msg.error) play("done");
-    else if (!run.stopped) play("error");
+    // The answer is ready: the companion's own happy sound, or the plain chime with companion sounds off.
+    const voice = companionOf(settingsRef.current.companion).id;
+    if (!msg.error) { if (settingsRef.current.companionSounds !== false) playCompanion(voice, "celebrate"); else play("done"); }
+    else if (!run.stopped) { if (settingsRef.current.companionSounds !== false) playCompanion(voice, "error"); else play("error"); }
     return !msg.error;
   };
 
@@ -864,16 +873,23 @@ export default function App() {
     }
     if (title !== undefined) void autoTitle(chat, title, model, success && !history[history.length - 1]?.memory_local).catch(() => {});
     const last = history[history.length - 1];
-    if (success && memoryAction && last?.role === "user" && !last.memory_local) void learnInBackground(chat, last, model, memoryAction);
+    if (success && memoryAction && last?.role === "user" && !last.memory_local) void learnInBackground(chat, last, model, history.slice(0, -1));
   };
 
   /** After the answer, let the model take notes about the person. Cancelled by the next send. */
-  const learnInBackground = async (chat: Chat, msg: Message, model: string, action: "new" | "edit") => {
+  const learnInBackground = async (chat: Chat, msg: Message, model: string, previous: Message[]) => {
     try {
       const current = { ...chat, memory_disabled: (await db.getChat(chat.id))?.memory_disabled ?? chat.memory_disabled };
       const project = projects.find((p) => p.id === chat.project_id)?.name ?? null;
-      const saved = await learnWithModel(settingsRef.current, current, msg, model, project, { numCtx: settingsRef.current.numCtx, baseUrl: settings.ollamaUrl, thinking: quickThinking(models.find((m) => m.name === model)), already: action === "edit" ? [] : undefined });
-      if (saved.length && !runRef.current) showChatNotice(chat.id, "Saved to memory: " + saved.slice(0, 3).join(" · ") + (saved.length > 3 ? ` (+${saved.length - 3})` : ""), "info");
+      const request = msg.attachments ? null : detectMemoryRequest(msg.content);
+      const r = await learnWithModel(settingsRef.current, current, msg, model, project, { numCtx: settingsRef.current.numCtx, baseUrl: settings.ollamaUrl, thinking: quickThinking(models.find((m) => m.name === model)), request, history: previous });
+      if (runRef.current) return;
+      const parts = [...r.saved.slice(0, 3).map((v) => v), ...r.forgot.slice(0, 2).map((v) => "forgot " + v)];
+      const extra = r.saved.length + r.forgot.length - parts.length;
+      if (parts.length) showChatNotice(chat.id, (r.saved.length ? "Saved to memory: " : "Memory updated: ") + parts.join(" · ") + (extra > 0 ? ` (+${extra})` : ""), "info");
+      else if (r.failed) showChatNotice(chat.id, request?.kind === "forget"
+        ? "Nothing in memory matched that. You can delete memories in Settings > Memory."
+        : "That wasn't saved to memory. You can add it yourself in Settings > Memory.");
     } catch { /* memory is optional */ }
   };
 
@@ -1203,7 +1219,7 @@ export default function App() {
     return (
       <AssistantMessage
         key="draft"
-        activity={runState?.requestId === d.requestId ? (runState.stopped ? "idle" : runState.activity) : undefined}
+        activity={runState?.requestId === d.requestId ? (runState.stopped ? "idle" : runState.activity ?? (!d.content && !d.thinking && !d.model?.startsWith("cloud:") && (llama.status === "starting" || llama.status === "loading") ? "loading" : undefined)) : undefined}
         streaming
         busy
         speaking={false}
@@ -1394,7 +1410,7 @@ export default function App() {
       );
 
   return (
-    <CompanionContext.Provider value={settings.companion ?? "violet"}>
+    <CompanionContext.Provider value={companionOf(settings.companion).id}>
     <div className="flex h-full w-full min-w-0">
       <div
         style={{ width: pinned ? width : RAIL_W, transition: dragWidth != null ? "none" : "width 200ms cubic-bezier(0.3, 0.7, 0.2, 1)" }}
@@ -1476,6 +1492,7 @@ export default function App() {
             onOpenModels={() => setShowModels(true)}
             modelsIntent={modelsIntent}
             onRecheck={() => refreshModels(settings.ollamaUrl)}
+            projects={projects}
             onChange={(patch) => {
               updateSettings(patch);
               if (patch.ollamaUrl && patch.ollamaUrl !== settings.ollamaUrl) refreshModels(patch.ollamaUrl);
@@ -1740,7 +1757,8 @@ export default function App() {
                     el.classList.remove("mascot-hop");
                     void el.offsetWidth;
                     el.classList.add("mascot-hop");
-                    play("open");
+                    if (settings.companionSounds !== false) playCompanion(companionOf(settings.companion).id, "hello");
+                    else play("open");
                   }}
                   className="mb-6 rounded-card"
                 >

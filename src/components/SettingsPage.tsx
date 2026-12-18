@@ -2,8 +2,9 @@ import { Brain, Cpu, Database, Download, FileText, Info, Library, Palette, Refre
 import { useState } from "react";
 import { ConnectorSettings } from "./ConnectorSettings";
 import { Badge, Button, Segmented, Spinner, Switch } from "./ui";
-import { preview } from "../lib/sound";
-import type { ModelInfo, Settings } from "../lib/types";
+import { preview, previewCompanion } from "../lib/sound";
+import type { ModelInfo, Project, Settings } from "../lib/types";
+import { MemoryManager } from "./MemoryManager";
 import { COMPANIONS, companionOf } from "../lib/companions";
 import { Companion } from "./comet";
 import { CompanionMotionPreview } from "./CompanionMotionPreview";
@@ -58,6 +59,7 @@ export function SettingsPage({
   onOpenModels,
   modelsIntent,
   onRecheck,
+  projects = [],
 }: {
   section: SettingsSection;
   onSection: (s: SettingsSection) => void;
@@ -74,6 +76,7 @@ export function SettingsPage({
   onOpenModels: () => void;
   modelsIntent: ModelsIntent | null;
   onRecheck: () => void;
+  projects?: Project[];
 }) {
   const s = settings;
 
@@ -141,6 +144,12 @@ export function SettingsPage({
                   </Button>
                   <Switch label="Sound effects" on={s.sounds !== false} onChange={(v) => onChange({ sounds: v })} />
                 </Row>
+                <Row title="Companion sounds" desc="Your companion makes its own little sound when it loads a model, searches, writes code, saves a memory or creates something">
+                  <Button variant="ghost" size="sm" icon={<Volume2 size={14} />} onClick={() => previewCompanion(companionOf(s.companion).id, "hello")}>
+                    Preview
+                  </Button>
+                  <Switch label="Companion sounds" disabled={s.sounds === false} on={s.sounds !== false && s.companionSounds !== false} onChange={(v) => onChange({ companionSounds: v })} />
+                </Row>
                 <Label>Keyboard shortcuts</Label>
                 <div className="overflow-hidden rounded-card border border-line bg-el">
                   {SHORTCUTS.map(([a, k]) => (
@@ -177,10 +186,10 @@ export function SettingsPage({
                     );
                   })}
                 </div>
-                <Label>Companion theme</Label>
+                <Label>Companion and theme</Label>
                 <div className="grid grid-cols-[repeat(auto-fit,minmax(86px,1fr))] gap-2.5" role="group" aria-label="Companion">
                   {COMPANIONS.map((c) => {
-                    const on = (s.companion ?? "violet") === c.id;
+                    const on = companionOf(s.companion).id === c.id;
                     return (
                       <button
                         key={c.id}
@@ -192,11 +201,15 @@ export function SettingsPage({
                       >
                         <Companion id={c.id} size={64} />
                         <span className={`text-[12.5px] ${on ? "font-semibold text-tx" : "text-mu"}`}>{c.name}</span>
+                        <span className="-mt-1 text-[11px] text-fa">{c.theme}</span>
                       </button>
                     );
                   })}
                 </div>
-                <p className="mt-2 text-[12.5px] text-mu">Choosing a companion also sets its accent colour.</p>
+                <p className="mt-2 text-[12.5px] text-mu">Each companion comes with its own theme: its colour tints the accent, backgrounds and lines.</p>
+                <Row title="Tint the app" desc="Off keeps neutral grey backgrounds and only colours the accent.">
+                  <Switch label="Tint the app" on={s.companionTint !== false} onChange={(v) => onChange({ companionTint: v })} />
+                </Row>
                 <Row title="Accent colour" desc="Used for selections, icons and focus. Text adjusts for contrast.">
                   <input aria-label="Accent colour" type="color" className="accent-swatch h-8 w-12 cursor-pointer rounded-ctl bg-el" value={s.customAccent || companionOf(s.companion).seed} onChange={(e) => onChange({ customAccent: e.target.value })} />
                   <Button size="sm" variant="secondary" disabled={!s.customAccent} onClick={() => onChange({ customAccent: "" })}>Reset</Button>
@@ -296,10 +309,8 @@ export function SettingsPage({
                     onChange={(v) => onChange({ memoryLearning: v })}
                   />
                 </Row>
-                <Row title="What Prometheus remembers" desc="In any chat, ask “What do you remember about me?”, or say “Remember that…” / “Forget…”. A page to browse and edit memories is coming.">
-                  <Soon />
-                </Row>
-                <p className="mt-4 text-[13px] leading-relaxed text-mu">Memory is stored on this computer. To turn it off for one chat, right-click the chat in the sidebar and choose “Memory in this chat”, or type /memory off. Turning memory off keeps saved memories but stops saving and using them.</p>
+                <p className="mt-4 text-[13px] leading-relaxed text-mu">Memory is stored on this computer. In any chat you can just say “Remember that…” or “Forget…”. To turn memory off for one chat, right-click the chat in the sidebar and untick “Memory in this chat”.</p>
+                <MemoryManager projects={projects} enabled={s.memoryEnabled} />
               </>
             )}
 
