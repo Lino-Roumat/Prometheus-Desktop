@@ -3,7 +3,7 @@ import { FileText, MessageSquare, NotebookPen, Search, Sparkles, X } from "./ico
 import { ProjectsIcon } from "./comet";
 import type { Chat, Note, Project } from "../lib/types";
 import type { Creation } from "../lib/creations";
-import * as db from "../lib/db";
+import { searchWorkspace, type SearchKind, type SearchResult } from "../lib/search";
 import { searchDocuments } from "../lib/knowledge";
 
 type Group = "Chats" | "Projects" | "Documents" | "Creations";
@@ -44,7 +44,7 @@ export function SearchModal({
   projects: Project[];
   creations: Creation[];
   onClose: () => void;
-  onOpenChat: (c: Chat) => void;
+  onOpenChat: (c: Chat, messageId?: string) => void;
   onOpenNote: (n: Note) => void;
   onOpenProject: (p: Project) => void;
   onOpenDocument: (d: { collectionId: string; docId: string }) => void;
@@ -52,7 +52,8 @@ export function SearchModal({
 }) {
   const [q, setQ] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
-  const [bodyHits, setBodyHits] = useState<Set<string>>(new Set());
+  const [searchResult, setSearchResult] = useState<{ query: string; results: SearchResult[] }>({ query: "", results: [] });
+  const [failedQuery, setFailedQuery] = useState<string | null>(null);
   const [docs, setDocs] = useState<Doc[]>([]);
   const [sel, setSel] = useState(0);
   const listRef = useRef<HTMLDivElement>(null);
@@ -65,29 +66,63 @@ export function SearchModal({
     if (restore && el && document.contains(el)) setTimeout(() => el.focus({ preventScroll: true }), 0);
   };
 
-  // Chats whose messages (not just titles) contain the words, and knowledge documents by name.
+  // The existing dialog is just a consumer of the shared search service. Keep the
+  // recent-content view unchanged; debounce typed queries and ignore late responses.
   useEffect(() => {
     const t = q.trim();
     let stale = false;
     const h = setTimeout(() => {
-      if (t) db.searchChats(t).then((ids) => !stale && setBodyHits(new Set(ids))).catch(() => {});
-      else setBodyHits(new Set());
-      searchDocuments(t, t ? 20 : 4).then((d) => !stale && setDocs(d)).catch(() => !stale && setDocs([]));
+      if (t) {
+        const kinds: Record<Group, SearchKind[]> = {
+          Chats: ["chat", "message"], Projects: ["project"], Documents: ["document", "note"], Creations: ["creation"],
+        };
+        searchWorkspace({ query: t, kinds: filter === "all" ? undefined : kinds[filter], limit: 100 })
+          .then(({ results }) => { if (!stale) { setFailedQuery(null); setSearchResult({ query: t, results }); } })
+          .catch(() => { if (!stale) { setFailedQuery(t); setSearchResult({ query: t, results: [] }); } });
+      } else {
+        searchDocuments("", 4).then((d) => !stale && setDocs(d)).catch(() => !stale && setDocs([]));
+      }
     }, t ? 150 : 0);
-    return () => {
-      stale = true;
-      clearTimeout(h);
-    };
-  }, [q]);
+    return () => { stale = true; clearTimeout(h); };
+  }, [q, filter]);
 
   const hits = useMemo<Hit[]>(() => {
     const t = q.trim().toLowerCase();
-    const match = (s: string) => !t || s.toLowerCase().includes(t);
+    if (t) {
+      if (searchResult.query !== q.trim()) return [];
+      const all = searchResult.results.flatMap((r): Hit[] => {
+        const key = r.kind + r.id;
+        const meta = r.snippet;
+        switch (r.kind) {
+          case "chat":
+          case "message": {
+            const c = chats.find(c => c.id === r.chatId);
+            return c ? [{ key, group: "Chats", label: r.title, meta, icon: <MessageSquare size={17} />, run: () => onOpenChat(c, r.kind === "message" ? r.id : undefined) }] : [];
+          }
+          case "project": {
+            const p = projects.find(p => p.id === r.id);
+            return p ? [{ key, group: "Projects", label: r.title, meta, icon: <ProjectsIcon size={17} />, run: () => onOpenProject(p) }] : [];
+          }
+          case "document":
+            return r.collectionId ? [{ key, group: "Documents", label: r.title, meta, icon: <FileText size={17} />, run: () => onOpenDocument({ collectionId: r.collectionId!, docId: r.id }) }] : [];
+          case "note": {
+            const n = notes.find(n => n.id === r.id);
+            return n ? [{ key, group: "Documents", label: r.title || "Untitled note", meta, icon: <NotebookPen size={17} />, run: () => onOpenNote(n) }] : [];
+          }
+          case "creation": {
+            const c = creations.find(c => c.id === r.id);
+            return c ? [{ key, group: "Creations", label: r.title, meta, icon: <Sparkles size={17} />, run: () => onOpenCreation(c) }] : [];
+          }
+        }
+      });
+      // Keep Comet's existing group presentation, with relevance order within each group.
+      return FILTERS.flatMap(f => f.id !== "all" && (filter === "all" || filter === f.id) ? all.filter(h => h.group === f.id) : []);
+    }
     const projectName = (id: string | null) => projects.find((p) => p.id === id)?.name;
-    const chatList = chats.filter((c) => match(c.title) || bodyHits.has(c.id)).slice(0, t ? 30 : 6);
-    const projList = projects.filter((p) => match(p.name)).slice(0, t ? 20 : 4);
-    const noteList = notes.filter((n) => match(n.title) || (t && n.content.toLowerCase().includes(t))).slice(0, t ? 20 : 3);
-    const creationList = creations.filter((c) => match(c.title) || match(c.type)).slice(0, t ? 20 : 4);
+    const chatList = chats.slice(0, 6);
+    const projList = projects.slice(0, 4);
+    const noteList = notes.slice(0, 3);
+    const creationList = creations.slice(0, 4);
     const all: Hit[] = [
       ...chatList.map((c): Hit => ({
         key: "c" + c.id,
@@ -103,9 +138,9 @@ export function SearchModal({
       ...creationList.map((c): Hit => ({ key: "k" + c.id, group: "Creations", label: c.title, meta: c.type, icon: <Sparkles size={17} />, run: () => onOpenCreation(c) })),
     ];
     return filter === "all" ? all : all.filter((h) => h.group === filter);
-  }, [q, filter, chats, notes, projects, creations, docs, bodyHits, onOpenChat, onOpenNote, onOpenProject, onOpenDocument, onOpenCreation]);
+  }, [q, filter, chats, notes, projects, creations, docs, searchResult, onOpenChat, onOpenNote, onOpenProject, onOpenDocument, onOpenCreation]);
 
-  useEffect(() => setSel(0), [q, filter]);
+  useEffect(() => setSel(0), [q, filter, searchResult]);
   useEffect(() => {
     listRef.current?.querySelector<HTMLElement>(`[data-i="${sel}"]`)?.scrollIntoView({ block: "nearest" });
   }, [sel]);
@@ -148,7 +183,7 @@ export function SearchModal({
                 close();
               } else if (e.key === "ArrowDown") {
                 e.preventDefault();
-                setSel((i) => Math.min(hits.length - 1, i + 1));
+                setSel((i) => Math.max(0, Math.min(hits.length - 1, i + 1)));
               } else if (e.key === "ArrowUp") {
                 e.preventDefault();
                 setSel((i) => Math.max(0, i - 1));
@@ -216,7 +251,7 @@ export function SearchModal({
                 >
                   <span className={`flex h-5 w-5 shrink-0 items-center justify-center ${on ? "text-tx" : "text-mu"}`}>{h.icon}</span>
                   <span className="min-w-0 flex-1 truncate">{h.label}</span>
-                  {h.meta && <span className="max-w-[40%] shrink-0 truncate text-[12.5px] capitalize text-fa">{h.meta}</span>}
+                  {h.meta && <span title={h.meta} className="max-w-[40%] shrink-0 truncate text-[12.5px] text-fa">{h.meta}</span>}
                   <span className={`shrink-0 ${on ? "" : "invisible"}`} aria-hidden>
                     <kbd>↵</kbd>
                   </span>
@@ -229,9 +264,9 @@ export function SearchModal({
               <span className="mb-3 flex h-11 w-11 items-center justify-center rounded-ctl bg-hover text-mu">
                 <Search size={19} />
               </span>
-              <div className="text-[14px] font-semibold">{q.trim() ? "No results" : "Nothing here yet"}</div>
+              <div className="text-[14px] font-semibold">{q.trim() && failedQuery === q.trim() ? "Search unavailable" : q.trim() && searchResult.query !== q.trim() ? "Searching…" : q.trim() ? "No results" : "Nothing here yet"}</div>
               <div className="mt-1 text-[13px] text-mu">
-                {q.trim() ? <>Nothing found for “{q.trim()}”{filter !== "all" ? ` in ${filter.toLowerCase()}` : ""}. Try another word{filter !== "all" ? " or show all results" : ""}.</> : "Your chats, projects, documents and creations will show up here."}
+                {q.trim() && failedQuery === q.trim() ? "Try again in a moment." : q.trim() && searchResult.query !== q.trim() ? null : q.trim() ? <>Nothing found for “{q.trim()}”{filter !== "all" ? ` in ${filter.toLowerCase()}` : ""}. Try another word{filter !== "all" ? " or show all results" : ""}.</> : "Your chats, projects, documents and creations will show up here."}
               </div>
               {q.trim() && filter !== "all" && (
                 <button onClick={() => setFilter("all")} className="press mt-3 h-8 rounded-btn border border-line px-3 text-[13px] font-medium hover:bg-hover">

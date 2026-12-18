@@ -15,16 +15,20 @@ const dateLabel = (ts: number) => {
 /** Notes: answers saved from chats, plus your own notes. A list on the left, the note (or its editor) on the right. */
 export function NotesView({
   notes,
+  focus,
+  onFocusHandled,
   onSave,
   onDelete,
   onOpenChat,
 }: {
   notes: Note[];
+  focus?: { id: string } | null;
+  onFocusHandled?: () => void;
   onSave: (n: { id?: string; title: string; content: string; source_chat_id: string | null }) => Promise<string>;
   onDelete: (id: string) => void;
   onOpenChat: (chatId: string) => void;
 }) {
-  const [selected, setSelected] = useState<string | null>(notes[0]?.id ?? null);
+  const [selected, setSelected] = useState<string | null>(focus?.id ?? notes[0]?.id ?? null);
   const [editing, setEditing] = useState<{ id?: string; title: string; content: string } | null>(null);
   const [q, setQ] = useState("");
   const [copied, setCopied] = useState(false);
@@ -35,6 +39,10 @@ export function NotesView({
   useEffect(() => {
     if (!selected && notes.length) setSelected(notes[0].id);
   }, [notes, selected]);
+
+  useEffect(() => {
+    if (focus) { setSelected(focus.id); setEditing(null); setQ(""); onFocusHandled?.(); }
+  }, [focus, onFocusHandled]);
 
   return (
     <div className="flex min-h-0 flex-1 border-t border-line">
