@@ -5,7 +5,7 @@ import { mkdtempSync, rmSync, readdirSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createMemoryStore } from "../../src/lib/memoryStore.ts";
-import { extractMemory, parseMemoryCommand, inferenceHistory, matchingMemories, maySendMemory, relevantMemories, memoryContext, memoryScope, GLOBAL_SCOPE } from "../../src/lib/memoryCore.ts";
+import { extractMemory, extractMemories, resolveMemoryRequest, currentMemories, parseMemoryCommand, inferenceHistory, matchingMemories, maySendMemory, relevantMemories, memoryContext, memoryScope, GLOBAL_SCOPE } from "../../src/lib/memoryCore.ts";
 
 const migrations = new URL("../../src-tauri/migrations/", import.meta.url);
 function migrate(db, through = Infinity) {
@@ -103,4 +103,64 @@ test("migration preserves legacy chat rows, memories persist, update and delete 
     assert.equal(await store.remove(GLOBAL_SCOPE,"name"),true);
     assert.deepEqual(await store.list(),[]);
   } finally {db.close();rmSync(dir,{recursive:true,force:true});}
+});
+
+test("natural-language memory requests match real chat wording and do not hijack unrelated saves", () => {
+  for (const text of [
+    "Yo ! Can you save to the persistent memory that i am 37yo ?",
+    "Can you store that I'm 37 years old in your memory?",
+    "Please remember that my age is 37",
+  ]) {
+    const cmd = parseMemoryCommand(text);
+    assert.equal(cmd?.kind, "remember", text);
+    assert.deepEqual(resolveMemoryRequest(cmd.text, [], [], "").facts, [{key:"age",category:"personal",value:"I am 37 years old"}]);
+  }
+  assert.equal(parseMemoryCommand("Im good ! Can you save some info about me in your memory ?")?.kind, "remember");
+  const generic = parseMemoryCommand("Can you save some info about me in your memory ?");
+  assert.equal(generic?.kind,"remember");
+  assert.deepEqual(resolveMemoryRequest(generic.text,[],[],"").facts,[]);
+  assert.deepEqual(resolveMemoryRequest("this information",[],[],"").facts,[]);
+  assert.equal(parseMemoryCommand("Can you save this document?"),null);
+  assert.equal(parseMemoryCommand("Can you remember that story?"),null);
+  assert.equal(parseMemoryCommand("What do you remember about me?")?.kind,"list");
+  assert.equal(parseMemoryCommand("Could you forget my age?")?.kind,"forget");
+});
+test("multiple facts and references are resolved only from the user's own statements or personalization",()=>{
+  const text="Try to save my name and my age (37yo) to the persistent memory";
+  const cmd=parseMemoryCommand(text);
+  assert.equal(cmd?.kind,"remember");
+  const history=[{role:"assistant",content:"My name is Invented"},{role:"user",content:"My name is Sam"}];
+  assert.deepEqual(resolveMemoryRequest(cmd.text,history,[],"").facts.map(f=>f.value),["My name is Sam","I am 37 years old"]);
+  assert.deepEqual(resolveMemoryRequest(cmd.text,history.slice(0,1),[],"Taylor").facts.map(f=>f.value),["My name is Taylor","I am 37 years old"]);
+  assert.deepEqual(resolveMemoryRequest(cmd.text,history.slice(0,1),[],"").missing,["name"]);
+  assert.deepEqual(extractMemories("My name is Sam and I'm 37yo").map(f=>f.key),["name","age"]);
+  assert.equal(extractMemories("Am I 37?").length,0);
+  assert.equal(extractMemories("My name is Sam and my password is secret",true).length,0);
+  assert.equal(extractMemory("I am 999yo",true),null);
+  const rows=[row(GLOBAL_SCOPE,"I am 37yo"),row(GLOBAL_SCOPE,"My name is Sam")];
+  assert.deepEqual(relevantMemories(rows,"How old am I?",null).map(m=>m.key),["age"]);
+  assert.deepEqual(matchingMemories(rows,"my age").map(m=>m.key),["age"]);
+});
+test("editing a multi-fact source removes only obsolete automatic slots",async()=>{
+  const db=new DatabaseSync(":memory:"); migrate(db);
+  try {
+    const store=storeFor(db);
+    for(const f of extractMemories("My name is Sam and I am 37yo")) await store.save(GLOBAL_SCOPE,f,"message",false,10);
+    await store.removeAutomaticSource(GLOBAL_SCOPE,"message",["name","age"]);
+    assert.equal((await store.list()).length,2);
+    await store.removeAutomaticSource(GLOBAL_SCOPE,"message",["age"]);
+    assert.deepEqual((await store.list()).map(m=>m.key),["age"]);
+    await store.save(GLOBAL_SCOPE,fact("My age is 38"),"new",true,20);
+    assert.equal((await store.list())[0].value,"I am 38 years old");
+  } finally {db.close();}
+});
+
+test("legacy named age slots are recalled, shadowed by newer ages and forgotten together",()=>{
+  const legacy={...row(GLOBAL_SCOPE,"I am 37yo",10),key:"custom:age",value:"age: 37"};
+  const newer=row(GLOBAL_SCOPE,"I am 38yo",20);
+  assert.deepEqual(relevantMemories([legacy],"How old am I?",null).map(m=>m.value),["age: 37"]);
+  assert.deepEqual(currentMemories([legacy,newer]).map(m=>m.value),["I am 38 years old"]);
+  assert.deepEqual(relevantMemories([legacy,newer],"How old am I?",null).map(m=>m.value),["I am 38 years old"]);
+  assert.deepEqual(resolveMemoryRequest("my age",[],[legacy],"").facts,[{key:"age",category:"personal",value:"I am 37 years old"}]);
+  assert.equal(matchingMemories([legacy,newer],"my age").length,2);
 });
