@@ -116,7 +116,9 @@ export interface Settings {
   webSearchResults?: number;
   toolTimeoutMs?: number;
   /** Comet companion shown on Home, beside answers and in Appearance; its colour is the Comet accent */
-  companion: "violet" | "ember" | "volt" | "frost" | "bloom" | "mono";
+  companion: "kit" | "nova" | "tide" | "sprout" | "mochi" | "honey";
+  /** Comet: tint backgrounds, sidebar and lines with the companion's colour (default on) */
+  companionTint?: boolean;
   modelAliases?: Record<string, string>;
   customAccent?: string;
   homeBackground?: boolean;
@@ -151,7 +153,7 @@ export const DEFAULT_SETTINGS: Settings = {
   embedModel: "",
   sounds: true,
   animations: true,
-  companion: "violet",
+  companion: "kit",
   customAccent: "",
   homeBackground: true,
   backgroundOpacity: 35,

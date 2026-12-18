@@ -176,10 +176,10 @@ export function SettingsPage({
                     );
                   })}
                 </div>
-                <Label>Companion theme</Label>
+                <Label>Companion and theme</Label>
                 <div className="grid grid-cols-[repeat(auto-fit,minmax(86px,1fr))] gap-2.5" role="group" aria-label="Companion">
                   {COMPANIONS.map((c) => {
-                    const on = (s.companion ?? "violet") === c.id;
+                    const on = companionOf(s.companion).id === c.id;
                     return (
                       <button
                         key={c.id}
@@ -191,11 +191,15 @@ export function SettingsPage({
                       >
                         <Companion id={c.id} size={64} />
                         <span className={`text-[12.5px] ${on ? "font-semibold text-tx" : "text-mu"}`}>{c.name}</span>
+                        <span className="-mt-1 text-[11px] text-fa">{c.theme}</span>
                       </button>
                     );
                   })}
                 </div>
-                <p className="mt-2 text-[12.5px] text-mu">Choosing a companion also sets its accent colour.</p>
+                <p className="mt-2 text-[12.5px] text-mu">Each companion comes with its own theme: its colour tints the accent, backgrounds and lines.</p>
+                <Row title="Tint the app" desc="Off keeps neutral grey backgrounds and only colours the accent.">
+                  <Switch label="Tint the app" on={s.companionTint !== false} onChange={(v) => onChange({ companionTint: v })} />
+                </Row>
                 <Row title="Accent colour" desc="Used for selections, icons and focus. Text adjusts for contrast.">
                   <input aria-label="Accent colour" type="color" className="accent-swatch h-8 w-12 cursor-pointer rounded-ctl bg-el" value={s.customAccent || companionOf(s.companion).seed} onChange={(e) => onChange({ customAccent: e.target.value })} />
                   <Button size="sm" variant="secondary" disabled={!s.customAccent} onClick={() => onChange({ customAccent: "" })}>Reset</Button>

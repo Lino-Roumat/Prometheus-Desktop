@@ -2,12 +2,12 @@
 // The drawings live once in src/assets/comet/*.svg (from Lino's design handoff); every screen uses them through here.
 import { createContext, useContext, useId, useMemo } from "react";
 import sparkSvg from "../assets/comet/spark.svg?raw";
-import violetSvg from "../assets/comet/violet.svg?raw";
-import emberSvg from "../assets/comet/ember.svg?raw";
-import voltSvg from "../assets/comet/volt.svg?raw";
-import frostSvg from "../assets/comet/frost.svg?raw";
-import monoSvg from "../assets/comet/mono.svg?raw";
-import bloomSvg from "../assets/comet/bloom.svg?raw";
+import kitSvg from "../assets/comet/kit.svg?raw";
+import novaSvg from "../assets/comet/nova.svg?raw";
+import tideSvg from "../assets/comet/tide.svg?raw";
+import sproutSvg from "../assets/comet/sprout.svg?raw";
+import mochiSvg from "../assets/comet/mochi.svg?raw";
+import honeySvg from "../assets/comet/honey.svg?raw";
 import projectsSvg from "../assets/comet/projects.svg?raw";
 import sendSvg from "../assets/comet/send.svg?raw";
 import clipSvg from "../assets/comet/clip.svg?raw";
@@ -17,14 +17,14 @@ import { companionOf, type CompanionId } from "../lib/companions";
 import type { MascotState } from "../lib/mascotMotion";
 import { CompanionEffects } from "./CompanionEffects";
 
-const RAW: Record<CompanionId, string> = { violet: violetSvg, ember: emberSvg, volt: voltSvg, frost: frostSvg, bloom: bloomSvg, mono: monoSvg };
+const RAW: Record<CompanionId, string> = { kit: kitSvg, nova: novaSvg, tide: tideSvg, sprout: sproutSvg, mochi: mochiSvg, honey: honeySvg };
 
 /** Strips the outer <svg> so we can draw the inner shapes with our own sizing and accessibility attributes. */
 const inner = (svg: string) => svg.replace(/^[\s\S]*?<svg[^>]*>/, "").replace(/<\/svg>\s*$/, "");
 const viewBox = (svg: string) => /viewBox="([^"]+)"/.exec(svg)?.[1] ?? "0 0 24 24";
 
 /** The companion the person picked (Settings > Appearance). */
-export const CompanionContext = createContext<CompanionId>("violet");
+export const CompanionContext = createContext<CompanionId>("kit");
 export const useCompanion = () => useContext(CompanionContext);
 
 export type CompanionMotion = "none" | "float" | "bob" | "shake";
@@ -49,7 +49,7 @@ export function Companion({
   const chosen = useCompanion();
   const c = companionOf(id ?? chosen);
   const uid = useId().replace(/[^a-zA-Z0-9]/g, "");
-  const body = useMemo(() => inner(RAW[c.id]).replace(/fill(Violet|Ember|Volt|Frost|Bloom|Mono)/g, (m) => `${m}-${uid}`), [c.id, uid]);
+  const body = useMemo(() => inner(RAW[c.id]).replace(/\bfill[A-Z]\w*/g, (m) => `${m}-${uid}`), [c.id, uid]);
   return (
     <svg
       viewBox={viewBox(RAW[c.id])}

@@ -387,7 +387,7 @@ export default function App() {
     const mq = window.matchMedia("(prefers-color-scheme: dark)");
     mq.addEventListener("change", apply);
     return () => mq.removeEventListener("change", apply);
-  }, [settings.themeId, settings.colorMode, settings.accent, settings.font, settings.headingFont, settings.codeFont, settings.zoom, settings.chatWidth, settings.iconStyle, settings.animations, settings.companion, settings.customAccent]);
+  }, [settings.themeId, settings.colorMode, settings.accent, settings.font, settings.headingFont, settings.codeFont, settings.zoom, settings.chatWidth, settings.iconStyle, settings.animations, settings.companion, settings.customAccent, settings.companionTint]);
 
   // Window + taskbar icon, and the Desktop / Start menu / pinned shortcuts. Waits until the saved
   // choice is loaded, so the default icon can never overwrite it on start-up.
@@ -1375,7 +1375,7 @@ export default function App() {
       );
 
   return (
-    <CompanionContext.Provider value={settings.companion ?? "violet"}>
+    <CompanionContext.Provider value={companionOf(settings.companion).id}>
     <div className="flex h-full w-full min-w-0">
       <div
         style={{ width: pinned ? width : RAIL_W, transition: dragWidth != null ? "none" : "width 200ms cubic-bezier(0.3, 0.7, 0.2, 1)" }}

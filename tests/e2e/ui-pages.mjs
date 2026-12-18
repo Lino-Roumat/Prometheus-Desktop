@@ -61,15 +61,22 @@ for (const n of ["General", "Appearance", "Personalization", "Memory", "Models",
 }
 await page.locator("nav").getByText("Appearance", { exact: true }).click();
 check("Comet hides the pixel icon option", !(await page.isVisible("button:has-text('Chunky pixel art')")));
-await page.click('[data-testid="companion-mono"]');
-await page.waitForFunction(() => document.documentElement.dataset.companion === "mono");
+await page.click('[data-testid="companion-mochi"]');
+await page.waitForFunction(() => document.documentElement.dataset.companion === "mochi");
 const seed = () => document.documentElement.style.getPropertyValue("--pm-seed");
-check("Luna uses grey", await page.evaluate(seed) === "#555555");
+check("Mochi uses pink", await page.evaluate(seed) === "#d45c8a");
+const bg = () => document.documentElement.style.getPropertyValue("--pm-bg");
+const tinted = await page.evaluate(bg);
+check("Mochi tints the background", tinted !== "#fafafa" && tinted !== "#181818");
+await page.getByLabel("Tint the app", { exact: true }).click();
+await page.waitForFunction(() => ["#fafafa", "#181818"].includes(document.documentElement.style.getPropertyValue("--pm-bg")));
+check("Tint can be turned off", true);
+await page.getByLabel("Tint the app", { exact: true }).click();
 await page.getByLabel("Accent colour", { exact: true }).fill("#126699");
 await page.waitForFunction(() => document.documentElement.style.getPropertyValue("--pm-seed") === "#126699");
-await page.click('[data-testid="companion-bloom"]');
-await page.waitForFunction(() => document.documentElement.dataset.companion === "bloom");
-check("Changing theme restores its accent", await page.evaluate(seed) === "#4d795f");
+await page.click('[data-testid="companion-sprout"]');
+await page.waitForFunction(() => document.documentElement.dataset.companion === "sprout");
+check("Changing theme restores its accent", await page.evaluate(seed) === "#4e8a57");
 await page.getByLabel("Show landscape").click();
 await page.click('[data-testid="nav-new-chat"]');
 await page.waitForSelector('[data-testid="home-hero"]');
