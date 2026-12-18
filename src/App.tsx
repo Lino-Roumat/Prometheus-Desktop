@@ -534,17 +534,9 @@ export default function App() {
   };
 
   const items = useMemo(() => buildItems(messages), [messages]);
-  const [chatWidth, setChatWidthState] = useState(() => Number(localStorage.getItem("pm.chatWidth")) || 400);
-  const setChatWidth = (w: number) => {
-    const v = Math.round(Math.min(720, Math.max(320, w)));
-    setChatWidthState(v);
-    localStorage.setItem("pm.chatWidth", String(v));
-  };
   const openCreationData = openCreation ? creations.find((c) => c.id === openCreation.id) ?? null : null;
-  // A creation opened beside a chat does not cover the gallery; one opened from the gallery does.
-  const viewerOpen = !!openCreationData && (view === "chat" || (view === "creations" && !!openCreation?.gallery));
-  // From the gallery the viewer gets the whole page (Close returns to the gallery); from a chat it sits beside it.
-  const viewerFull = viewerOpen && view === "creations";
+  // The floating viewer does not change the underlying page layout.
+  const viewerOpen = !!openCreationData && (view === "chat" ? openCreationData.chat_id === activeChatId : view === "creations" && !!openCreation?.gallery);
   const draft = activeChatId ? drafts[activeChatId] : undefined;
   const busy = !!runState || summarizing;
   const ownRun = !!runState && (runState.chatId ? runState.chatId === activeChatId : runState.scope === composerScope);
@@ -1337,9 +1329,29 @@ export default function App() {
       />
   );
 
+  const creationWindow = openCreationData && viewerOpen && (
+        <CreationPanel
+          creation={openCreationData}
+          focusN={openCreation?.n ?? null}
+          canFix={view === "chat" && activeChatId === openCreationData.chat_id && !busy}
+          onFix={fixCreation}
+          onClose={() => setOpenCreation(null)}
+          onChanged={() => {
+            setOpenCreation((o) => (o ? { ...o, n: null } : o));
+            reloadCreations();
+          }}
+          onOpenChat={() => {
+            if (openCreationData.chat_id) {
+              setView("chat");
+              setActiveChatId(openCreationData.chat_id);
+            }
+          }}
+        />
+      );
+
   return (
     <CompanionContext.Provider value={settings.companion ?? "violet"}>
-    <div className="flex h-full">
+    <div className="flex h-full w-full min-w-0">
       <div
         style={{ width: pinned ? width : RAIL_W, transition: dragWidth != null ? "none" : "width 200ms cubic-bezier(0.3, 0.7, 0.2, 1)" }}
         className={`relative z-20 shrink-0 ${pinned ? "border-r border-line" : ""} bg-side ${pinned || dragWidth != null ? "overflow-hidden" : "overflow-visible"}`}
@@ -1377,29 +1389,8 @@ export default function App() {
 
       <div className="flex min-w-0 flex-1 flex-col">
       <WindowStrip nav={nav} onExpand={pinned ? undefined : toggleSidebar}>{view === "chat" ? chatHeader : null}</WindowStrip>
-      <div className="relative flex min-h-0 flex-1">
-      {openCreationData && viewerOpen && (
-        <CreationPanel
-          full={viewerFull}
-          onResize={setChatWidth}
-          creation={openCreationData}
-          focusN={openCreation?.n ?? null}
-          canFix={view === "chat" && activeChatId === openCreationData.chat_id && !busy}
-          onFix={fixCreation}
-          onClose={() => setOpenCreation(null)}
-          onChanged={() => {
-            setOpenCreation((o) => (o ? { ...o, n: null } : o));
-            reloadCreations();
-          }}
-          onOpenChat={() => {
-            if (openCreationData.chat_id) {
-              setView("chat");
-              setActiveChatId(openCreationData.chat_id);
-            }
-          }}
-        />
-      )}
-      <main data-testid="main-col" className={"min-w-0 flex-col " + (viewerFull ? "hidden " : "flex ") + (viewerOpen ? "shrink-0" : "flex-1")} style={viewerOpen && !viewerFull ? { width: chatWidth } : undefined}>
+      <div className="relative flex min-h-0 min-w-0 flex-1">
+      <main data-testid="main-col" className="relative flex min-w-0 flex-1 flex-col">
         {update.kind === "available" && !bannerDismissed && (
           <div className="flex h-11 shrink-0 animate-fade-in items-center gap-3 border-b border-line bg-acs pl-5 pr-2 text-[13px] text-tx" data-testid="update-banner">
             <Mascot state="celebrate" size={24} />
@@ -1476,6 +1467,7 @@ export default function App() {
             }}
           />
         ) : view === "creations" ? (
+          <>
           <CreationsPage
             creations={creations}
             chatTitles={Object.fromEntries(chats.map((c) => [c.id, c.title]))}
@@ -1490,6 +1482,8 @@ export default function App() {
               await reloadCreations();
             }}
           />
+          {creationWindow}
+          </>
         ) : view === "projects" ? (
           <ProjectsPage
             projects={projects}
@@ -1562,11 +1556,12 @@ export default function App() {
         ) : (
           <>
             {isHome && settings.homeBackground !== false && <div aria-hidden="true" className="home-sky" style={{ opacity: (settings.backgroundOpacity ?? 35) / 100 }} />}
+            <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
             {!isHome && (
             <div
               ref={scrollRef}
               data-testid="chat-scroll"
-              className="flex-1 overflow-y-auto"
+              className="min-w-0 flex-1 overflow-x-hidden overflow-y-auto"
               onScroll={(e) => {
                 const el = e.currentTarget;
                 stickToBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
@@ -1713,6 +1708,9 @@ export default function App() {
                 {activeProject && <p className="mt-2 text-[14px] text-mu">New chats here follow this project's instructions.</p>}
               </div>
             )}
+
+            {creationWindow}
+            </div>
 
             {isHome && (
               <div className="flex shrink-0 flex-col items-center px-4 pb-2" data-testid="home-actions">

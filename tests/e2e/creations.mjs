@@ -1,4 +1,4 @@
-// Creations: the AI's creation blocks become cards, a sandboxed side panel with versions, a library page, export, and Fix it / Retry.
+// Creations: the AI's creation blocks become cards, a sandboxed floating window with versions, a library page, export, and Fix it / Retry.
 import { createRequire } from "node:module";
 import { execSync } from "node:child_process";
 import { startBackend, initScript } from "./mock-backend.mjs";
@@ -21,7 +21,7 @@ const check = (name, ok, extra = "") => { console.log((ok ? "PASS " : "FAIL ") +
 const queue = (t) => page.evaluate((x) => window.__replies.push(x), t);
 const ask = async (text, expectCards) => {
   const before = await page.locator('[data-testid="creation-card"]').count();
-  await page.fill("main textarea", text);
+  await page.fill('[data-testid="composer"] textarea', text);
   await page.keyboard.press("Enter");
   if (expectCards != null) await page.waitForFunction(([n]) => document.querySelectorAll('[data-testid="creation-card"]').length >= n && !document.querySelector("main").innerText.includes("Writing…") && !document.querySelector("main").innerText.includes("Stop"), [before + expectCards]);
 };
@@ -41,6 +41,7 @@ check("panel opens by itself with the title", (await page.locator('[data-testid=
   const box = await page.locator('[data-testid="creation-panel"]').boundingBox();
   const radius = await page.locator('[data-testid="creation-panel"]').evaluate((e) => getComputedStyle(e).borderTopLeftRadius);
   check("viewer floats as an inset rounded card", box.x >= 6 && box.y >= 40 && parseFloat(radius) >= 8, JSON.stringify({ x: box.x, y: box.y, radius }));
+  await page.click('[data-testid="panel-close"]');
   const acts = page.locator('[data-testid="answer-actions"]').first();
   const op = () => acts.evaluate((e) => getComputedStyle(e).opacity);
   await page.mouse.move(5, 5);
@@ -49,6 +50,8 @@ check("panel opens by itself with the title", (await page.locator('[data-testid=
   await page.locator('[data-testid="creation-card"]').first().locator("xpath=ancestor::div[contains(@class,'group/msg')][1]").hover();
   await page.waitForTimeout(300);
   check("answer actions show on hover", (await op()) === "1");
+  await page.locator('[data-testid="creation-open"]').first().click();
+  await page.waitForSelector('[data-testid="creation-panel"]');
   await page.mouse.move(5, 5);
   const plusTip = await page.locator('button[aria-label="Add files, prompts or knowledge"] [role="tooltip"]').count();
   check("the + button has no tooltip", plusTip === 0);
@@ -135,6 +138,7 @@ await page.waitForTimeout(500);
 check("fixed version has no problem", (await page.locator('[data-testid="panel-problem"]').count()) === 0);
 
 // ---- cut off block: Fix it / Retry on the card
+await page.click('[data-testid="panel-close"]');
 await queue("Here.\n\n```creation\ntitle: Cut page\ntype: html\n---\n<h1>Half");
 await ask("make a cut page", 1);
 await page.waitForSelector('[data-testid="creation-problem"]');
@@ -183,25 +187,36 @@ check("delete removes it", db.prepare("SELECT COUNT(*) n FROM creations WHERE ti
 await page.locator('[data-testid="creation-tile"]', { hasText: "Hello page" }).click();
 await page.waitForFunction(() => document.querySelector('[data-testid="panel-title"]')?.textContent === "Hello page");
 check("opening from the library shows the panel", true);
-await page.screenshot({ path: "/tmp/creations.png" });
-// from the library the viewer takes the whole page; Close goes back to the gallery
-check("viewer fills the page when opened from the library", !(await page.isVisible('[data-testid="main-col"]')) && !(await page.isVisible('[data-testid="viewer-divider"]')));
+// The same non-modal floating window overlays the gallery without replacing it.
+check("gallery remains mounted beneath the floating viewer", await page.isVisible('[data-testid="main-col"]') && await page.isVisible('[data-testid="creation-tile"]') && !(await page.isVisible('[data-testid="viewer-divider"]')));
 await page.click('[data-testid="panel-close"]');
 await page.waitForSelector('[data-testid="creation-tile"]');
 check("closing returns to the gallery", true);
-// from a chat: viewer takes most of the width, the chat is a narrow column on the right
+// From a chat: the viewer floats above the full-width conversation and composer remains accessible.
 const helloChat = db.prepare("SELECT c.title FROM creations x JOIN chats c ON c.id = x.chat_id WHERE x.title='Hello page'").get().title;
 await page.locator('[data-testid="chat-history"]').getByText(helloChat, { exact: true }).first().click();
+const mainBefore = await page.locator('[data-testid="main-col"]').boundingBox();
 await page.locator('[data-testid="creation-open"]').first().click();
 await page.waitForSelector('[data-testid="creation-panel"]');
+await page.waitForTimeout(300);
 const wPanel = await page.locator('[data-testid="creation-panel"]').boundingBox();
 const wMain = await page.locator('[data-testid="main-col"]').boundingBox();
-check("viewer is large and the chat is narrow, on the right", wPanel.width > wMain.width * 1.5 && wMain.x > wPanel.x, JSON.stringify([wPanel.width, wMain.width]));
-const dv = await page.locator('[data-testid="viewer-divider"]').boundingBox();
-await page.mouse.move(dv.x + 4, dv.y + 200); await page.mouse.down(); await page.mouse.move(dv.x - 96, dv.y + 200, { steps: 4 }); await page.mouse.up();
-await page.waitForTimeout(200);
-const wMain2 = await page.locator('[data-testid="main-col"]').boundingBox();
-check("divider resizes the column", wMain2.width > wMain.width + 60, JSON.stringify([wMain.width, wMain2.width]));
+const comp = await page.getByTestId("composer").boundingBox();
+check("viewer floats without squeezing chat or covering composer", Math.abs(wMain.width - mainBefore.width) < 1 && wPanel.y + wPanel.height <= comp.y && wPanel.x >= wMain.x, JSON.stringify({wPanel,wMain,comp}));
+const drag = await page.getByTestId("creation-drag").boundingBox();
+await page.mouse.move(drag.x + 30, drag.y + 10); await page.mouse.down(); await page.mouse.move(drag.x - 10, drag.y - 5, {steps: 4}); await page.mouse.up();
+const moved = await page.getByTestId("creation-panel").boundingBox();
+check("dragging moves the floating window", moved.x < wPanel.x - 10 && moved.y < wPanel.y, JSON.stringify({moved,wPanel}));
+const handle = await page.getByTestId("creation-resize").boundingBox();
+await page.mouse.move(handle.x + 8, handle.y + 8); await page.mouse.down(); await page.mouse.move(handle.x - 112, handle.y - 52, {steps: 4}); await page.mouse.up();
+const resized = await page.getByTestId("creation-panel").boundingBox();
+check("resize handle changes viewer size, not chat", resized.width < moved.width - 80 && resized.height < moved.height - 30 && Math.abs((await page.getByTestId("main-col").boundingBox()).width - mainBefore.width) < 1, JSON.stringify({resized,moved}));
+for (const size of [{width:1280,height:720},{width:860,height:560}]) {
+  await page.setViewportSize(size); await page.waitForTimeout(350);
+  const box = await page.getByTestId("creation-panel").boundingBox();
+  const composer = await page.getByTestId("composer").boundingBox();
+  check("floating window fits resized desktop " + size.width, box.x >= 0 && box.x + box.width <= size.width + 1 && box.y + box.height <= composer.y + 1 && await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && document.body.scrollWidth <= innerWidth), JSON.stringify({box,composer}));
+}
 await page.keyboard.press("Escape");
 await page.waitForSelector('[data-testid="creation-panel"]', { state: "detached" });
 check("Esc closes the viewer", true);
