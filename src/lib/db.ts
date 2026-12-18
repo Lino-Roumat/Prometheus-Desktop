@@ -72,6 +72,8 @@ export async function loadSettings(): Promise<Settings> {
     s.appIcon = "spark";
     await saveSettings({ themeId: "comet", accent: "theme", sidebarWidth: 256, appIcon: "spark", cometMigrated: true } as unknown as Settings);
   }
+  // v0.6.17: people who already set up a SearXNG server keep using it; everyone else starts on Tavily.
+  if (!rows.some((r) => r.key === "webSearchService")) s.webSearchService = (s.webSearchUrl as string | undefined)?.trim() ? "searxng" : "tavily";
   // v0.5.13: llama.cpp launch settings, filled in with defaults for anything not saved yet
   s.llamacpp = { ...DEFAULT_SETTINGS.llamacpp, ...((s.llamacpp as object) ?? {}) };
   s.themeId = "comet";

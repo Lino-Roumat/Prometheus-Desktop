@@ -1,5 +1,5 @@
 import { ToolSession, parseToolCall, isToolCandidate, toolInstructions, type ToolCall } from "./lib/toolCore";
-import { webSearchTool, webSourceLinks } from "./lib/webSearch";
+import { sameSearchSetup, webSearchReady, webSearchTool, webSourceLinks } from "./lib/webSearch";
 import { availableConnectorTools } from "./lib/connectors";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ChevronRight, Download, Lightbulb, Pencil, Plus, ScrollText, X } from "./components/icons";
@@ -697,7 +697,7 @@ export default function App() {
           ];
           const toolSettings = settingsRef.current;
           const webTool = webSearchTool(toolSettings, requestId + ":search");
-          const webAvailable = !toolSettings.localToolsOnly && !!toolSettings.webSearchEnabled && !!toolSettings.webSearchUrl?.trim();
+          const webAvailable = !toolSettings.localToolsOnly && webSearchReady(toolSettings);
           const isRemote = () => privacyOf(model, settings.ollamaUrl).mode !== "device";
           const remoteModel = isRemote();
           const connectorTools = availableConnectorTools(toolSettings, remoteModel, requestId + ":connector");
@@ -706,7 +706,7 @@ export default function App() {
           const toolEnabled = (name: string) => {
             const current = settingsRef.current;
             if (current.localToolsOnly) return false;
-            if (name === "web_search") return webAvailable && !!current.webSearchEnabled && current.webSearchUrl === toolSettings.webSearchUrl;
+            if (name === "web_search") return webAvailable && webSearchReady(current) && sameSearchSetup(current, toolSettings);
             // Do not execute a cached approval after configuration, permission or destination changes.
             if (isRemote() !== remoteModel) return false;
             const kind = name.startsWith("connector_github_") ? "github" : "mcp";
@@ -762,7 +762,7 @@ export default function App() {
           };
           let call: ToolCall | null = null;
           if (directSearch) {
-            if (!webAvailable) throw Error(toolSettings.localToolsOnly ? "Web search is blocked in local-only tools mode." : "Enable Web search and configure a SearXNG server in Settings → Tools & Connectors.");
+            if (!webAvailable) throw Error(toolSettings.localToolsOnly ? "Web search is blocked in local-only tools mode." : toolSettings.webSearchEnabled ? "Finish setting up web search in Settings → Tools & Connectors." : "Enable Web search in Settings → Tools & Connectors.");
             if (!directSearch[1]?.trim()) throw Error("Usage: /search followed by a search query.");
             call = { name: "web_search", arguments: { query: directSearch[1].trim() } };
           } else {

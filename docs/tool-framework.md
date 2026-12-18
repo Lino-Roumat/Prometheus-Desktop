@@ -6,9 +6,12 @@ Every definition declares a risk category, argument validator, approval descript
 
 ## Web search setup
 
-In Settings > Tools & Connectors, enable Web search and provide a trusted SearXNG server URL (HTTPS, or HTTP on localhost). The instance must have JSON output enabled; many public instances do not. No service is selected by default and no account or API key is required by this integration. See https://docs.searxng.org/dev/search_api.html.
+In Settings > Tools & Connectors, enable Web search and pick a search service:
 
-Use /search your query, or ask a model to look something up. Prometheus shows the exact query and destination before making the request. The query goes to the configured search service and its upstream engines; bounded result snippets go to the selected inference model. No full conversation, attached files, or memory are sent to the search endpoint by the tool. A model could propose a query containing private information, so inspect it before approval. Cancellation aborts the native HTTP future; the search service may already have received the query. No web pages are downloaded or executed.
+- **Tavily** (default, recommended): a hosted search API. Create a free account at https://app.tavily.com (1,000 searches a month, no credit card), paste the `tvly-` key and press Save. Prometheus checks the key with one small search, then keeps it in the OS credential store under `provider:websearch:tavily`; the webview can save, check or remove it but never read it back. Only `https://api.tavily.com/search` is contacted, with `search_depth: basic` (1 credit per search).
+- **SearXNG (advanced)**: provide a trusted SearXNG server URL (HTTPS, or HTTP on localhost). The instance must have JSON output enabled; many public instances do not. No account or key is needed. See https://docs.searxng.org/dev/search_api.html. People who had a SearXNG URL saved before v0.6.17 stay on SearXNG.
+
+Use /search your query, or ask a model to look something up. Prometheus shows the exact query and destination before making the request. The query goes to the selected search service (and, for SearXNG, its upstream engines); bounded result snippets go to the selected inference model. No full conversation, attached files, or memory are sent to the search endpoint by the tool. A model could propose a query containing private information, so inspect it before approval. Cancellation aborts the native HTTP future; the search service may already have received the query. No web pages are downloaded or executed.
 
 Response payloads are capped at 1 MiB, redirects rejected, results deduplicated and limited to 3–8 by the user. Timeout is configurable (10–30 seconds). Search only returns snippets; sources are not independently fact-checked.
 

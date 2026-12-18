@@ -113,6 +113,10 @@ export interface Settings {
   /** smart: the chat model also takes short notes after answers; basic: instant rules only */
   memoryLearning?: "smart" | "basic";
   webSearchEnabled?: boolean;
+  /** "tavily": hosted service with a free key (default); "searxng": the person's own SearXNG server (advanced) */
+  webSearchService?: "tavily" | "searxng";
+  /** a Tavily key is saved in the OS key store (the key itself is never in settings) */
+  webSearchKeySaved?: boolean;
   webSearchUrl?: string;
   webSearchResults?: number;
   toolTimeoutMs?: number;
@@ -169,6 +173,8 @@ export const DEFAULT_SETTINGS: Settings = {
   memoryAllowRemote: false,
   memoryLearning: "smart",
   webSearchEnabled: false,
+  webSearchService: "tavily",
+  webSearchKeySaved: false,
   webSearchUrl: "",
   webSearchResults: 5,
   toolTimeoutMs: 15000,
