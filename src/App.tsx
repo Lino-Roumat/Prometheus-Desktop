@@ -173,6 +173,8 @@ export default function App() {
   const runRef = useRef<ChatRun | null>(null);
   const [runState, setRunState] = useState<ChatRun | null>(null);
   const [showSearch, setShowSearch] = useState(false);
+  const [searchMessage, setSearchMessage] = useState<{ chatId: string; id: string } | null>(null);
+  const [noteFocus, setNoteFocus] = useState<{ id: string } | null>(null);
   const [peek, setPeek] = useState(false);
   const { w: winW, h: winH } = useWindowSize();
   const overlay = useDelayedUnmount(peek && winW < NARROW_AT, 220);
@@ -552,6 +554,16 @@ export default function App() {
     const el = scrollRef.current;
     if (el && stickToBottom.current) el.scrollTop = el.scrollHeight;
   }, [messages, draft?.content, draft?.thinking, translations]);
+
+  useEffect(() => {
+    if (!searchMessage) return;
+    if (view !== "chat" || activeChatId !== searchMessage.chatId) { setSearchMessage(null); return; }
+    const target = document.getElementById("message-" + searchMessage.id);
+    if (!target) return; // the selected chat may still be loading
+    stickToBottom.current = false;
+    target.scrollIntoView({ block: "center" });
+    setSearchMessage(null);
+  }, [searchMessage, view, activeChatId, messages, draft]);
 
   const chatsRevision = useRef(0);
   const reloadChats = async () => {
@@ -1452,6 +1464,8 @@ export default function App() {
             <PageHeader title="Notes" onBack={() => setView("knowledge")} backLabel="Back to Knowledge" />
             <NotesView
               notes={notes}
+              focus={noteFocus}
+              onFocusHandled={() => setNoteFocus(null)}
               onSave={async (n) => {
                 const id = n.id ?? db.uid();
                 const existing = notes.find((x) => x.id === id);
@@ -1760,11 +1774,12 @@ export default function App() {
           notes={notes}
           projects={projects}
           onClose={() => setShowSearch(false)}
-          onOpenChat={(c) => {
+          onOpenChat={(c, messageId) => {
             setView("chat");
             setActiveChatId(c.id);
+            setSearchMessage(messageId ? { chatId: c.id, id: messageId } : null);
           }}
-          onOpenNote={() => setView("notes")}
+          onOpenNote={(n) => { setNoteFocus({ id: n.id }); setView("notes"); }}
           onOpenProject={(p) => {
             setView("project");
             setActiveProjectId(p.id);
@@ -1776,8 +1791,9 @@ export default function App() {
             setView("knowledge");
           }}
           onOpenCreation={(c) => {
-            if (view !== "chat" && view !== "creations") setView("creations");
-            setOpenCreation({ id: c.id, n: null, gallery: view !== "chat" });
+            const besideChat = view === "chat" && activeChatId === c.chat_id && !!c.chat_id;
+            if (!besideChat) setView("creations");
+            setOpenCreation({ id: c.id, n: null, gallery: !besideChat });
           }}
         />
       )}

@@ -149,7 +149,7 @@ export function UserMessage({
 
   const atts = parseAttachments(msg.attachments);
   return (
-    <div className={`group/msg flex flex-col items-end ${Date.now() - msg.created_at < 2500 ? "animate-msg-in" : ""}`}>
+    <div id={"message-" + msg.id} className={`group/msg flex flex-col items-end ${Date.now() - msg.created_at < 2500 ? "animate-msg-in" : ""}`}>
       {atts.length > 0 && (
         <div className="mb-2 flex max-w-[80%] flex-wrap justify-end gap-2">
           {atts.map((a, i) =>
@@ -254,7 +254,7 @@ export function AssistantMessage({
   const translation = translationDraft ?? (msg.translation ? { lang: msg.translation_lang ?? "", text: msg.translation } : null);
 
   return (
-    <div className={`group/msg flex gap-3 ${streaming ? "animate-msg-in" : ""}`} data-testid="assistant-message">
+    <div id={"message-" + msg.id} className={`group/msg flex gap-3 ${streaming ? "animate-msg-in" : ""}`} data-testid="assistant-message">
       <span className={`mt-0.5 inline-flex h-7 shrink-0 ${!streaming && Date.now() - msg.created_at < 2500 ? "mascot-hop" : ""}`}>
         <Mascot state={mascotState} size={28} />
       </span>

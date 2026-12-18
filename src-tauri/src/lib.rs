@@ -88,6 +88,12 @@ fn migrations() -> Vec<Migration> {
             sql: include_str!("../migrations/013_memory.sql"),
             kind: MigrationKind::Up,
         },
+        Migration {
+            version: 14,
+            description: "local unified search index",
+            sql: include_str!("../migrations/014_unified_search.sql"),
+            kind: MigrationKind::Up,
+        },
     ]
 }
 
