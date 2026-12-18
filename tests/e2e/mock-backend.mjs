@@ -111,6 +111,11 @@ export const initScript = (port) => `
       if (cmd === "web_search") {
         (window.__searchReqs = window.__searchReqs || []).push(a);
         if (window.__searchFault) throw "Mock search service unavailable";
+        if (a.service === "tavily") {
+          const key = (window.__keys || {})["websearch:tavily"];
+          if (!key) throw "Add your free Tavily key in Settings > Tools & Connectors.";
+          if (key === "tvly-bad") throw "Tavily did not accept the key. Check it in Settings > Tools & Connectors.";
+        }
         if (window.__searchSlow) {
           for (let i=0; i<100; i++) {
             if (cancelled.has(a.requestId)) throw "Search cancelled";

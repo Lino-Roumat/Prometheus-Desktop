@@ -16,7 +16,7 @@ fn entry(provider_id: &str) -> Result<keyring::Entry, String> {
     keyring::Entry::new("Prometheus", &format!("provider:{provider_id}")).map_err(|e| format!("Could not open the secure key store: {e}"))
 }
 
-fn read_key(provider_id: &str) -> Result<Option<String>, String> {
+pub(crate) fn read_key(provider_id: &str) -> Result<Option<String>, String> {
     match entry(provider_id)?.get_password() {
         Ok(k) => Ok(Some(k)),
         Err(keyring::Error::NoEntry) => Ok(None),

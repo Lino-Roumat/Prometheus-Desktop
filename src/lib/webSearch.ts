@@ -2,8 +2,25 @@ import { invoke } from "@tauri-apps/api/core";
 import { boundedInt, type ToolDefinition, type ToolSource } from "./toolCore";
 import type { Settings } from "./types";
 
+export const TAVILY_KEY_ID = "websearch:tavily";
+export const TAVILY_KEY_URL = "https://app.tavily.com/home";
+
+export const searchService = (settings: Settings) => settings.webSearchService === "searxng" ? "searxng" : "tavily";
+
+/** Web search is ready when it is switched on and its service is set up (a saved key, or a server address). */
+export function webSearchReady(settings: Settings) {
+  if (!settings.webSearchEnabled) return false;
+  return searchService(settings) === "tavily" ? !!settings.webSearchKeySaved : !!settings.webSearchUrl?.trim();
+}
+
+/** Same service and address as when the answer started, so a settings change mid-answer stops the search. */
+export const sameSearchSetup = (a: Settings, b: Settings) =>
+  searchService(a) === searchService(b) && (searchService(a) === "tavily" || a.webSearchUrl === b.webSearchUrl);
+
 export function webSearchTool(settings: Settings, requestId: string): ToolDefinition {
-  const endpoint = settings.webSearchUrl?.trim() ?? "";
+  const service = searchService(settings);
+  const endpoint = service === "searxng" ? settings.webSearchUrl?.trim() ?? "" : "";
+  const destination = service === "searxng" ? endpoint : "Tavily (tavily.com)";
   const resultLimit = boundedInt(settings.webSearchResults, 5, 1, 8);
   return {
     name: "web_search",
@@ -12,6 +29,7 @@ export function webSearchTool(settings: Settings, requestId: string): ToolDefini
     validate(args) {
       if (Object.keys(args).length !== 1 || typeof args.query !== "string" ||
           !args.query.trim() || args.query.length > 300 || /[\u0000-\u001f\u007f]/.test(args.query)) throw Error("Invalid web search query.");
+      if (service === "tavily") return { query: args.query.trim() };
       const url = new URL(endpoint);
       if (url.username || url.password || url.search || url.hash ||
           (url.protocol !== "https:" && !(url.protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname)))) {
@@ -19,13 +37,13 @@ export function webSearchTool(settings: Settings, requestId: string): ToolDefini
       }
       return { query: args.query.trim() };
     },
-    approval: args => "Send this search query to " + endpoint + "?\n\n" + args.query + "\n\nThe search service may share it with its search engines. Results will be sent to your selected model.",
+    approval: args => "Send this search query to " + destination + "?\n\n" + args.query + "\n\nThe search service may share it with its search engines. Results will be sent to your selected model.",
     async execute(args, signal) {
       const cancel = () => { void invoke("ollama_cancel", {requestId}).catch(() => {}); };
       signal.addEventListener("abort", cancel, {once:true});
       try {
         if (signal.aborted) throw Error("Search cancelled.");
-        const sources = await invoke<ToolSource[]>("web_search", {requestId, endpoint, query: args.query, limit: resultLimit});
+        const sources = await invoke<ToolSource[]>("web_search", {requestId, service, endpoint, query: args.query, limit: resultLimit});
         // Keep the evidence JSON whole and its numbering aligned with the actual citations.
         const selected: ToolSource[] = [];
         for (const source of sources) {
