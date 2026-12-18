@@ -411,3 +411,61 @@ html[data-companion="volt"] .home-sky { background: var(--pm-seed); }
 .home-suggestion:is(:hover, :focus-visible, [aria-expanded="true"], [data-selected="true"]) svg {
   color: var(--pm-ac);
 }
+/* Companion motion: independent facial, body and activity layers. The original illustrations stay unchanged at rest. */
+.companion-body,.companion-eye,.companion-mouth,.companion-cue,.write-pen,.write-line,.code-glyph,.search-lens,.memory-glyph,.save-glyph,.celebrate-spark,.speech-waves path,.think-dots circle,.sleep-z { transform-box: fill-box; transform-origin: center; }
+.companion-effects { color: var(--pm-ac); }
+.companion-cue-surface { fill: var(--pm-el); stroke: var(--pm-line); stroke-width: 1.4; }
+.companion[data-motion="float"] .companion-eye { animation: companion-blink 5.2s ease-in-out infinite; }
+.companion[data-activity="thinking"] .companion-body { animation: companion-ponder 2.8s ease-in-out infinite; }
+.companion[data-activity="thinking"] .companion-eye { animation: companion-blink 4.2s ease-in-out infinite; }
+.think-dots circle { animation: companion-dot 1.6s ease-in-out infinite; }
+.think-dots circle:nth-child(2) { animation-delay: .18s; }
+.think-dots circle:nth-child(3) { animation-delay: .36s; }
+.companion[data-activity="writing"] .companion-body { animation: companion-write 1.9s ease-in-out infinite; }
+.write-pen { animation: companion-pen .95s ease-in-out infinite; }
+.write-line { transform-origin: left center; animation: companion-line 1.9s ease-in-out infinite; }
+.companion[data-activity="speaking"] .companion-body { animation: companion-talk 1.25s ease-in-out infinite; }
+.companion[data-activity="speaking"] .companion-smile { opacity: 0; }
+.companion[data-activity="speaking"] .companion-mouth { opacity: 1; animation: companion-mouth .72s ease-in-out infinite; }
+.speech-waves path { animation: companion-wave 1.2s ease-in-out infinite; }
+.speech-waves path:nth-child(2) { animation-delay: .15s; }
+.speech-waves path:nth-child(3) { animation-delay: .3s; }
+.companion[data-activity="coding"] .companion-body { animation: companion-code 2.1s ease-in-out infinite; }
+.code-glyph { animation: companion-code-glyph 1.05s ease-in-out infinite; }
+.companion[data-activity="searching"] .companion-body { animation: companion-scan 2.45s ease-in-out infinite; }
+.search-lens { animation: companion-lens 2.45s ease-in-out infinite; }
+.companion[data-activity="memory"] .companion-body { animation: companion-memory 1.75s ease-in-out infinite; }
+.memory-glyph { animation: companion-bookmark 1.75s ease-in-out infinite; }
+.memory-check { stroke-dasharray: 14; animation: companion-check 1.75s ease-in-out infinite; }
+.companion[data-activity="saving"] .companion-body { animation: companion-memory 1.8s ease-in-out infinite; }
+.save-glyph { animation: companion-bookmark 1.8s ease-in-out infinite; }
+.companion[data-activity="sleeping"] .companion-body { animation: companion-breathe 3.4s ease-in-out infinite; }
+.companion[data-activity="sleeping"] .companion-eye { transform: scaleY(.18); }
+.sleep-z { animation: companion-z 2.4s ease-in-out infinite; }
+.companion[data-activity="error"] .companion-body { animation: companion-nudge .38s ease-in-out 2; }
+.companion[data-activity="celebrate"] .companion-body { animation: companion-celebrate 1.25s cubic-bezier(.25,.7,.25,1) both; }
+.celebrate-spark { animation: companion-spark 1.2s ease-out both; }
+.celebrate-spark:nth-child(2) { animation-delay: .08s; }
+@keyframes companion-blink { 0%,42%,47%,100% { transform: scaleY(1); } 44%,45% { transform: scaleY(.09); } }
+@keyframes companion-ponder { 0%,100% { transform: translateY(0) rotate(0); } 48% { transform: translateY(-2px) rotate(-5deg); } 68% { transform: translateY(-1px) rotate(-3deg); } }
+@keyframes companion-dot { 0%,65%,100% { opacity: .4; transform: translateY(0) scale(.8); } 30% { opacity: 1; transform: translateY(-4px) scale(1.05); } }
+@keyframes companion-write { 0%,100% { transform: rotate(0); } 24% { transform: translate(1px,1px) rotate(2deg); } 50% { transform: translate(-1px,-1px) rotate(-2deg); } 75% { transform: translate(1px,1px) rotate(2deg); } }
+@keyframes companion-pen { 0%,100% { transform: translate(-2px,0) rotate(-12deg); } 48% { transform: translate(3px,-1px) rotate(4deg); } }
+@keyframes companion-line { 0% { transform: scaleX(.24); opacity: .6; } 80%,100% { transform: scaleX(1); opacity: 1; } }
+@keyframes companion-talk { 0%,100% { transform: scale(1); } 24% { transform: translateY(-1.5px) scale(1.015,.985); } 57% { transform: scale(.99,1.015); } }
+@keyframes companion-mouth { 0%,100% { transform: scale(.85,.45); } 29% { transform: scale(.8,1.2); } 48% { transform: scale(1.13,.7); } 73% { transform: scale(.9,1.04); } }
+@keyframes companion-wave { 0%,100% { opacity:.25; transform: scale(.85); } 44% { opacity:1; transform: scale(1.04); } }
+@keyframes companion-code { 0%,100% { transform: rotate(-2deg); } 20%,46% { transform: rotate(2deg) translateY(-1px); } 68% { transform: rotate(-1deg); } }
+@keyframes companion-code-glyph { 0%,100% { opacity:.68; } 50% { opacity:1; transform: scale(1.1); } }
+@keyframes companion-scan { 0%,100% { transform: translateX(-3px) rotate(-4deg); } 50% { transform: translateX(3px) rotate(4deg); } }
+@keyframes companion-lens { 0%,100% { transform: translate(-2px,-1px) rotate(-9deg); } 50% { transform: translate(2px,1px) rotate(10deg); } }
+@keyframes companion-memory { 0%,100% { transform: translateY(0); } 26% { transform: translateY(1px) scale(1.025,.97); } 58% { transform: translateY(-2px) scale(.99,1.015); } }
+@keyframes companion-bookmark { 0%,100% { transform: translateY(-2px); } 37%,75% { transform: translateY(1px); } }
+@keyframes companion-check { 0%,20% { stroke-dashoffset:14; } 55%,100% { stroke-dashoffset:0; } }
+@keyframes companion-breathe { 0%,100% { transform: translateY(1px) scale(1,.98); } 50% { transform: translateY(-2px) scale(1.015,1.02); } }
+@keyframes companion-z { 0%,100% { opacity:.5; transform:translateY(2px); } 50% { opacity:1; transform:translateY(-3px); } }
+@keyframes companion-nudge { 0%,100% { transform:translateX(0); } 25% { transform:translateX(-2px) rotate(-3deg); } 75% { transform:translateX(2px) rotate(3deg); } }
+@keyframes companion-celebrate { 0%,100% { transform:translateY(0) scale(1); } 15% { transform:translateY(2px) scale(1.05,.94); } 37% { transform:translateY(-9px) rotate(-5deg) scale(.97,1.03); } 68% { transform:translateY(1px) scale(1.03,.96); } 83% { transform:translateY(-2px); } }
+@keyframes companion-spark { 0% { opacity:.3; transform:scale(.5); } 35% { opacity:1; transform:scale(1.2); } 100% { opacity:.75; transform:scale(.8); } }
+html[data-motion="off"] .companion *,html[data-motion="off"] .companion { animation: none !important; }
+@media (prefers-reduced-motion: reduce) { .companion *, .companion { animation: none !important; } }

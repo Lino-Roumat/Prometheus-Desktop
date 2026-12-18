@@ -44,6 +44,8 @@ pub struct CloudModel {
     pub name: String,
     pub vision: bool,
     pub thinking: bool,
+    pub reasoning_effort: bool,
+    pub reasoning_levels: Option<Vec<String>>,
     pub context_length: Option<u64>,
 }
 
@@ -171,8 +173,10 @@ pub fn parse_models(kind: &str, v: &Value) -> Vec<CloudModel> {
                 vision = inp.iter().any(|x| x.as_str() == Some("image"));
             }
         }
+        let mut reasoning_effort = false;
         if let Some(sp) = m.get("supported_parameters").and_then(|x| x.as_array()) {
-            thinking = sp.iter().any(|x| matches!(x.as_str(), Some("reasoning") | Some("include_reasoning")));
+            reasoning_effort = sp.iter().any(|x| matches!(x.as_str(), Some("reasoning") | Some("reasoning_effort")));
+            thinking = reasoning_effort || sp.iter().any(|x| x.as_str() == Some("include_reasoning"));
         }
         if context_length.is_none() {
             context_length = m.get("top_provider").and_then(|t| t.get("context_length")).and_then(|x| x.as_u64());
@@ -183,7 +187,7 @@ pub fn parse_models(kind: &str, v: &Value) -> Vec<CloudModel> {
             .or_else(|| m.get("name").and_then(|x| x.as_str()).filter(|n| !n.starts_with("models/")))
             .unwrap_or(&id)
             .to_string();
-        out.push(CloudModel { id, name, vision, thinking, context_length });
+        out.push(CloudModel { id, name, vision, thinking, reasoning_effort, reasoning_levels: None, context_length });
     }
     out.sort_by(|a, b| a.id.to_lowercase().cmp(&b.id.to_lowercase()));
     out.dedup_by(|a, b| a.id == b.id);
@@ -258,6 +262,7 @@ pub struct ChatParams<'a> {
     pub model: &'a str,
     pub messages: &'a [ChatMsg],
     pub temperature: Option<f64>,
+    pub reasoning_effort: Option<&'a str>,
 }
 
 pub(crate) async fn cancelled(flag: &AtomicBool) {
@@ -279,6 +284,13 @@ async fn send_with_fallbacks(
     }
     if let Some(t) = p.temperature {
         body["temperature"] = json!(t);
+    }
+    if let Some(effort) = p.reasoning_effort {
+        if p.kind == "llamacpp" && matches!(effort, "on" | "off") {
+            body["chat_template_kwargs"] = json!({ "enable_thinking": effort == "on" });
+        } else if matches!(effort, "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max") {
+            body["reasoning_effort"] = json!(effort);
+        }
     }
     for _ in 0..3 {
         let resp = with_auth(c.post(format!("{}/chat/completions", base(p.base_url))), p.kind, p.key)
@@ -496,7 +508,7 @@ mod tests {
         let sse = "data: {\"choices\":[{\"delta\":{\"reasoning\":\"hmm \"}}]}\n\n: keepalive\n\ndata: {\"choices\":[{\"delta\":{\"content\":\"Hel\"}}]}\n\ndata: {\"choices\":[{\"delta\":{\"content\":\"lo\"},\"finish_reason\":\"stop\"}]}\n\ndata: {\"choices\":[],\"usage\":{\"prompt_tokens\":7,\"completion_tokens\":3}}\n\ndata: [DONE]\n\n";
         let (url, seen) = mock(vec![(200, sse.into(), "text/event-stream")]).await;
         let m = msgs();
-        let p = ChatParams { kind: "openrouter", base_url: &url, key: Some("sk-secret"), model: "m/x", messages: &m, temperature: Some(0.5) };
+        let p = ChatParams { kind: "openrouter", base_url: &url, key: Some("sk-secret"), model: "m/x", messages: &m, temperature: Some(0.5), reasoning_effort: Some("high") };
         let (evs, r) = run(&p).await;
         assert!(r.is_ok());
         assert_eq!(evs[0], StreamEvent::Thinking { text: "hmm ".into() });
@@ -512,6 +524,7 @@ mod tests {
         let req = seen.lock().unwrap()[0].to_lowercase();
         assert!(req.contains("authorization: bearer sk-secret"));
         assert!(req.contains("x-title: prometheus"));
+        assert!(req.contains("\"reasoning_effort\":\"high\""));
         assert!(req.contains("/v1/chat/completions"));
     }
 
@@ -520,7 +533,7 @@ mod tests {
         let sse = "data: {\"choices\":[{\"delta\":{\"content\":\"partial\"}}]}\n\n";
         let (url, _) = mock(vec![(200, sse.into(), "text/event-stream")]).await;
         let m = msgs();
-        let p = ChatParams { kind: "custom", base_url: &url, key: None, model: "x", messages: &m, temperature: None };
+        let p = ChatParams { kind: "custom", base_url: &url, key: None, model: "x", messages: &m, temperature: None, reasoning_effort: None };
         let (evs, r) = run(&p).await;
         assert!(r.unwrap_err().contains("before the model finished"));
         assert_eq!(evs, vec![StreamEvent::Token { text: "partial".into() }]);
@@ -531,7 +544,7 @@ mod tests {
         let sse = "data: {\"choices\":[{\"delta\":{\"content\":\"complete\"},\"finish_reason\":\"stop\"}]}";
         let (url, _) = mock(vec![(200, sse.into(), "text/event-stream")]).await;
         let m = msgs();
-        let p = ChatParams { kind: "custom", base_url: &url, key: None, model: "x", messages: &m, temperature: None };
+        let p = ChatParams { kind: "custom", base_url: &url, key: None, model: "x", messages: &m, temperature: None, reasoning_effort: None };
         let (evs, r) = run(&p).await;
         assert!(r.is_ok());
         assert_eq!(evs[0], StreamEvent::Token { text: "complete".into() });
@@ -543,7 +556,7 @@ mod tests {
         let sse = "data: {\"choices\":[{\"delta\":{\"reasoning_content\":\"think\"}}]}\n\ndata: {\"choices\":[{\"delta\":{\"content\":\"Hi\"}}]}\n\ndata: {\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}],\"timings\":{\"cache_n\":10,\"prompt_n\":5,\"prompt_ms\":20.0,\"predicted_n\":40,\"predicted_ms\":500.0}}\n\ndata: [DONE]\n\n";
         let (url, _) = mock(vec![(200, sse.into(), "text/event-stream")]).await;
         let m = msgs();
-        let p = ChatParams { kind: "llamacpp", base_url: &url, key: None, model: "gemma", messages: &m, temperature: Some(0.7) };
+        let p = ChatParams { kind: "llamacpp", base_url: &url, key: None, model: "gemma", messages: &m, temperature: Some(0.7), reasoning_effort: None };
         let (evs, r) = run(&p).await;
         assert!(r.is_ok());
         assert_eq!(evs[0], StreamEvent::Thinking { text: "think".into() });
@@ -562,7 +575,7 @@ mod tests {
     async fn sends_pictures_as_data_urls() {
         let (url, seen) = mock(vec![(200, "data: [DONE]\n\n".into(), "text/event-stream")]).await;
         let m = vec![ChatMsg { role: "user".into(), content: "what is this".into(), images: Some(vec!["iVBORw0KGgo".into()]) }];
-        let p = ChatParams { kind: "openai", base_url: &url, key: None, model: "gpt-4o", messages: &m, temperature: None };
+        let p = ChatParams { kind: "openai", base_url: &url, key: None, model: "gpt-4o", messages: &m, temperature: None, reasoning_effort: None };
         let (_, r) = run(&p).await;
         assert!(r.is_ok());
         let req = seen.lock().unwrap()[0].clone();
@@ -575,7 +588,7 @@ mod tests {
         let err = "{\"error\":{\"message\":\"Unsupported value: 'temperature' does not support 0.7 with this model.\"}}";
         let (url, seen) = mock(vec![(400, err.into(), "application/json"), (200, "data: {\"choices\":[{\"delta\":{\"content\":\"ok\"}}]}\n\ndata: [DONE]\n\n".into(), "text/event-stream")]).await;
         let m = msgs();
-        let p = ChatParams { kind: "openai", base_url: &url, key: Some("k"), model: "o3", messages: &m, temperature: Some(0.7) };
+        let p = ChatParams { kind: "openai", base_url: &url, key: Some("k"), model: "o3", messages: &m, temperature: Some(0.7), reasoning_effort: None };
         let (evs, r) = run(&p).await;
         assert!(r.is_ok());
         assert_eq!(evs[0], StreamEvent::Token { text: "ok".into() });
@@ -588,7 +601,7 @@ mod tests {
     async fn explains_a_bad_key_without_repeating_it() {
         let (url, _) = mock(vec![(401, "{\"error\":{\"message\":\"Incorrect API key provided: sk-secret\"}}".into(), "application/json")]).await;
         let m = msgs();
-        let p = ChatParams { kind: "openai", base_url: &url, key: Some("sk-secret"), model: "gpt-4o", messages: &m, temperature: None };
+        let p = ChatParams { kind: "openai", base_url: &url, key: Some("sk-secret"), model: "gpt-4o", messages: &m, temperature: None, reasoning_effort: None };
         let (_, r) = run(&p).await;
         let e = r.unwrap_err();
         assert!(e.contains("did not accept the API key"));
@@ -636,7 +649,7 @@ mod tests {
         let sse = "data: {\"error\":{\"message\":\"Rejected sk-secret\"}}\n\n";
         let (url, _) = mock(vec![(200, sse.into(), "text/event-stream")]).await;
         let m = msgs();
-        let p = ChatParams { kind: "openai", base_url: &url, key: Some("sk-secret"), model: "x", messages: &m, temperature: None };
+        let p = ChatParams { kind: "openai", base_url: &url, key: Some("sk-secret"), model: "x", messages: &m, temperature: None, reasoning_effort: None };
         let (_, r) = run(&p).await;
         let error = r.unwrap_err();
         assert!(error.contains("[redacted]"));
@@ -660,7 +673,7 @@ mod tests {
             tokio::time::sleep(Duration::from_millis(300)).await;
             c2.store(true, Ordering::Relaxed);
         });
-        let p = ChatParams { kind: "custom", base_url: &url, key: None, model: "x", messages: &m, temperature: None };
+        let p = ChatParams { kind: "custom", base_url: &url, key: None, model: "x", messages: &m, temperature: None, reasoning_effort: None };
         let mut evs = vec![];
         let r = stream_chat(&p, &cancel, &mut |e| evs.push(e)).await;
         assert!(r.is_ok());

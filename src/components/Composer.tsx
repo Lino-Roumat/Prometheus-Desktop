@@ -45,6 +45,7 @@ export const Composer = forwardRef<
     onManagePrompts: () => void;
     gauge?: React.ReactNode;
     modelPicker?: React.ReactNode;
+    thinkingPicker?: React.ReactNode;
     modelName?: string;
     privacy?: Privacy;
     chats: Chat[];
@@ -60,7 +61,7 @@ export const Composer = forwardRef<
     home?: boolean;
   }
 >(function Composer(
-  { home = false, onSend, draft, onDraftChange, blockedReason, operationNotice, stopDisabled, stopLabel, canSeeImages = true, onGetModels, onStop, streaming, disabled, placeholder, prompts, onManagePrompts, gauge, modelPicker, modelName, privacy, chats, linkedChats, onLinkChat, onUnlinkChat, collections, knowledgeIds, projectKnowledgeIds = [], onToggleCollection },
+  { home = false, onSend, draft, onDraftChange, blockedReason, operationNotice, stopDisabled, stopLabel, canSeeImages = true, onGetModels, onStop, streaming, disabled, placeholder, prompts, onManagePrompts, gauge, modelPicker, thinkingPicker, modelName, privacy, chats, linkedChats, onLinkChat, onUnlinkChat, collections, knowledgeIds, projectKnowledgeIds = [], onToggleCollection },
   handle,
 ) {
   const [panel, setPanel] = useState<null | "chats" | "knowledge">(null);
@@ -329,6 +330,7 @@ export const Composer = forwardRef<
         />
         <div className="flex h-[52px] items-center gap-1 px-2 pb-1">
           <div className="min-w-0 shrink">{modelPicker}</div>
+          {thinkingPicker}
           <div className="flex-1" />
           {gauge}
           <Popover

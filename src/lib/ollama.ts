@@ -1,4 +1,5 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
+import type { ThinkingValue } from "./thinking";
 import type { ModelInfo } from "./types";
 import { parseCloud, providerChat, providerGenerate } from "./providers";
 
@@ -34,11 +35,11 @@ export const ollamaGenerate = (baseUrl: string, model: string, messages: ChatMsg
   parseCloud(model) ? providerGenerate(model, messages) : invoke<string>("ollama_generate", { baseUrl, model, messages });
 
 export function ollamaChat(
-  req: { requestId: string; baseUrl: string; model: string; messages: ChatMsg[]; temperature?: number; numCtx?: number },
+  req: { requestId: string; baseUrl: string; model: string; messages: ChatMsg[]; temperature?: number; numCtx?: number; thinking?: ThinkingValue },
   onEvent: (e: StreamEvent) => void,
 ) {
   // Cloud models go to the provider layer; everything else is Ollama.
-  if (parseCloud(req.model)) return providerChat({ requestId: req.requestId, model: req.model, messages: req.messages, temperature: req.temperature }, onEvent);
+  if (parseCloud(req.model)) return providerChat({ requestId: req.requestId, model: req.model, messages: req.messages, temperature: req.temperature, thinking: typeof req.thinking === "string" ? req.thinking : undefined }, onEvent);
   const channel = new Channel<StreamEvent>();
   channel.onmessage = onEvent;
   return invoke<void>("ollama_chat", {
@@ -49,6 +50,7 @@ export function ollamaChat(
       messages: req.messages,
       temperature: req.temperature,
       num_ctx: req.numCtx,
+      ...(req.thinking !== undefined ? { think: req.thinking } : {}),
     },
     onEvent: channel,
   });
