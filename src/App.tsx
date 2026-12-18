@@ -631,13 +631,14 @@ export default function App() {
       if (lastUser?.memory_local) {
         if (!run.stopped) {
           content = memoryCommand && memoryAction === "new"
-            ? await executeMemoryCommand(memoryCommand, settingsRef.current, chat, lastUser)
+            ? await executeMemoryCommand(memoryCommand, settingsRef.current, chat, lastUser, history.filter(m => m.id !== lastUser.id))
             : "Memory commands are handled locally once. Send a new command to make another change.";
         }
       } else {
+        let savedFactCount = 0;
         if (lastUser && memoryAction && !run.stopped) {
           try {
-            await rememberStatement(settingsRef.current, chat, lastUser, memoryAction === "edit");
+            savedFactCount = await rememberStatement(settingsRef.current, chat, lastUser, memoryAction === "edit");
           } catch {
             showChatNotice(chat.id, "Could not save memory. Your conversation will continue normally.");
           }
@@ -669,7 +670,14 @@ export default function App() {
           try {
             savedContext = await prepare(collectMemoryContext(memorySettings(), chat, model, modelHistory)) ?? "";
           } catch { /* Memory is optional: never break inference if storage is unavailable. */ }
-          if (savedContext && canInjectMemory(memorySettings(), chat, model)) sys += "\n\n" + savedContext;
+          const available = canInjectMemory(memorySettings(), chat, model);
+          if (available) {
+            sys += "\n\nPrometheus manages persistent memory locally. Explicit remember/forget requests are handled by the app, not by you. Use relevant saved facts below when provided. Never claim you personally wrote or deleted a memory. If the user asks how to save a fact, suggest saying ‘Remember that ...’ or /remember followed by the fact. If no relevant fact was supplied, say you don't know instead of guessing.";
+            if (savedFactCount) sys += "\n\nPrometheus saved " + savedFactCount + " fact(s) from the current user message in its local memory. You may accurately tell the user the app saved them, but do not claim you performed the write.";
+            if (savedContext) sys += "\n\n" + savedContext;
+          } else {
+            sys += "\n\nPersistent saved-memory context is unavailable for this request. Do not claim to remember facts from other chats or to save/delete memories yourself. Prometheus handles explicit memory commands locally.";
+          }
         }
         if (!run.stopped) {
           const payload: ChatMsg[] = [

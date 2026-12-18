@@ -38,8 +38,9 @@ export function createMemoryStore(getDb: () => Promise<MemoryDatabase>, clock = 
     async clear(scope: string) {
       return (await (await getDb()).execute("DELETE FROM memories WHERE scope=$1", [scope])).rowsAffected;
     },
-    async removeAutomaticSource(scope: string, sourceId: string, exceptKey: string | null = null) {
-      await (await getDb()).execute("DELETE FROM memories WHERE scope=$1 AND source_message_id=$2 AND explicit=0 AND ($3 IS NULL OR key<>$3)", [scope,sourceId,exceptKey]);
+    async removeAutomaticSource(scope: string, sourceId: string, exceptKeys: string[] = []) {
+      const except = exceptKeys.length ? " AND key NOT IN (" + exceptKeys.map((_, i) => "$" + (i + 3)).join(",") + ")" : "";
+      await (await getDb()).execute("DELETE FROM memories WHERE scope=$1 AND source_message_id=$2 AND explicit=0" + except, [scope,sourceId,...exceptKeys]);
     },
   };
 }

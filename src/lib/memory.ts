@@ -2,7 +2,7 @@ import { db, updateChat } from "./db";
 import type { Chat, Message, Settings } from "./types";
 import { parseCloud } from "./providers";
 import { createMemoryStore } from "./memoryStore";
-import { extractMemory, matchingMemories, maySendMemory, mayUseMemory, memoryContext, memoryScope, relevantMemories, GLOBAL_SCOPE, type MemoryCommand } from "./memoryCore";
+import { extractMemories, resolveMemoryRequest, matchingMemories, maySendMemory, mayUseMemory, memoryContext, memoryScope, relevantMemories, GLOBAL_SCOPE, type MemoryCommand } from "./memoryCore";
 
 export const memoryStore = createMemoryStore(db);
 function endpointFor(settings: Settings, model: string) {
@@ -25,16 +25,18 @@ export async function collectMemoryContext(settings: Settings, chat: Chat, model
 }
 
 export async function rememberStatement(settings: Settings, chat: Chat, msg: Message, edited = false) {
-  if (!mayUseMemory(settings.memoryEnabled, chat.memory_disabled) || msg.role !== "user" || msg.memory_local || msg.attachments) return;
+  if (!mayUseMemory(settings.memoryEnabled, chat.memory_disabled) || msg.role !== "user" || msg.memory_local || msg.attachments) return 0;
   const scope = memoryScope(chat.project_id);
-  const candidate = extractMemory(msg.content);
-  if (candidate) await memoryStore.save(scope, candidate, msg.id, false, msg.created_at);
-  // Do not remove the previous record until a replacement has been saved successfully.
-  if (edited) await memoryStore.removeAutomaticSource(scope, msg.id, candidate?.key ?? null);
+  const candidates = extractMemories(msg.content);
+  let saved = 0;
+  for (const candidate of candidates) if (await memoryStore.save(scope, candidate, msg.id, false, msg.created_at)) saved++;
+  // Preserve all facts still present in an edited statement, not just the first.
+  if (edited) await memoryStore.removeAutomaticSource(scope, msg.id, candidates.map(c => c.key));
+  return saved;
 }
 
 /** Commands are resolved locally and never need a model. Forget remains available while disabled. */
-export async function executeMemoryCommand(command: MemoryCommand, settings: Settings, chat: Chat, msg: Message): Promise<string> {
+export async function executeMemoryCommand(command: MemoryCommand, settings: Settings, chat: Chat, msg: Message, previous: Message[] = []): Promise<string> {
   const enabled = mayUseMemory(settings.memoryEnabled, chat.memory_disabled);
   if (command.kind === "mode") {
     await updateChat({ id: chat.id, memory_disabled: command.enabled ? 0 : 1 });
@@ -43,7 +45,7 @@ export async function executeMemoryCommand(command: MemoryCommand, settings: Set
       : "Memory is disabled for this conversation. Existing saved memories are unchanged.";
   }
   if (command.kind === "status") {
-    return `Memory is ${enabled ? "enabled" : "disabled"} for this conversation. To save a fact: /remember my name is Alex. To update a named fact: /remember city: Paris. To remove it: /forget city. Use /remember global or /forget global inside projects for personal memory. /forget all memories clears only the selected scope. Use /memory list to review the selected scope. Manage remote sharing in Settings > Memory.`;
+    return `Memory is ${enabled ? "enabled" : "disabled"} for this conversation. To save a fact, say \"Remember that my name is Alex\" or use /remember my name is Alex. To update a named fact: /remember city: Paris. To remove it: /forget city. Use /remember global or /forget global inside projects for personal memory. /forget all memories clears only the selected scope. Use /memory list to review the selected scope. Manage remote sharing in Settings > Memory.`;
   }
   const scope = command.global ? GLOBAL_SCOPE : memoryScope(chat.project_id);
   const label = scope === GLOBAL_SCOPE ? "personal" : "project";
@@ -54,10 +56,24 @@ export async function executeMemoryCommand(command: MemoryCommand, settings: Set
   }
   if (command.kind === "remember") {
     if (!enabled) return "Memory is disabled. Enable it in Settings > Memory and use /memory on for this conversation before saving.";
-    const candidate = extractMemory(command.text, true);
-    if (!candidate) return "I couldn't safely save that memory. Use one short fact or a named entry such as /remember hobby: chess. Do not store passwords or API keys.";
-    const changed = await memoryStore.save(scope, candidate, msg.id, true);
-    return changed ? `Saved or updated your ${label} memory locally.` : "That memory is already saved.";
+    const { facts, missing } = resolveMemoryRequest(command.text, previous, await memoryStore.list(scope), settings.displayName);
+    if (!facts.length) return missing.length
+      ? "I don't have a confirmed " + missing.join(" or ") + " to save. Tell me the fact directly and I'll save it across chats."
+      : "Tell me a short fact you'd like to save across chats, for example: Remember that my name is Alex. Do not store passwords or API keys.";
+    const saved: string[] = [];
+    const failed: string[] = [];
+    for (const fact of facts) {
+      try {
+        const changed = await memoryStore.save(scope, fact, msg.id, true);
+        if (changed || (await memoryStore.list(scope)).some(m => m.key === fact.key && m.value === fact.value)) saved.push(fact.value);
+        else failed.push(fact.key);
+      } catch { failed.push(fact.key); }
+    }
+    const parts: string[] = [];
+    if (saved.length) parts.push("Saved or updated your " + label + " memory locally.\n\n" + saved.map(v => "- " + v).join("\n"));
+    if (failed.length) parts.push("Could not save: " + failed.join(", ") + ". Please try again.");
+    if (missing.length) parts.push("I still need you to tell me your " + missing.join(" and ") + ".");
+    return parts.join("\n\n");
   }
   if (/^all memories[.!]?$/i.test(command.text)) {
     const count = await memoryStore.clear(scope);

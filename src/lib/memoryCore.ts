@@ -35,6 +35,12 @@ export function extractMemory(text: string, explicit = false): MemoryInput | nul
   const value = text.trim().replace(/[.!]+$/, "").trim();
   if (!safeMemoryValue(value) || /[?;"“”«»]/.test(value) || /[.!]\s+\p{Lu}/u.test(value)) return null;
   if (!explicit && /\b(?:fiction|fictional|pretend|roleplay|hypothetical|example|suppose|if|maybe|might|for now)\b/i.test(value)) return null;
+  // Age is a named, replaceable slot rather than a new fact every birthday.
+  const age = value.match(/^(?:i am|i['’]m|my age is|age\s*:|j['’]ai)\s*(\d{1,3})(?:\s*(?:years?\s*old|y(?:\/)?o|yrs?(?:\s*old)?|ans))?$/i);
+  if (age) {
+    const n = Number(age[1]);
+    return n >= 1 && n <= 125 ? { key: "age", category: "personal", value: "I am " + n + " years old" } : null;
+  }
   for (const rule of rules) {
     const m = value.match(rule.re);
     if (!m) continue;
@@ -53,6 +59,20 @@ export function extractMemory(text: string, explicit = false): MemoryInput | nul
   return key ? { key: "custom:" + key, category: "other", value } : null;
 }
 
+/** Split only clearly separated first-person statements; never infer facts from assistant text. */
+export function extractMemories(text: string, explicit = false): MemoryInput[] {
+  const clean = text.trim().replace(/[.!?]+$/, "").trim();
+  if (!safeMemoryValue(clean) || (!explicit && /[?]/.test(text))) return [];
+  const parts = clean.split(/(?:,\s*(?:and\s+)?|\s+and\s+)(?=(?:i\s|i['’]m\b|my\s|je\s|j['’]ai\b))/i);
+  if (parts.length === 1) {
+    const fact = extractMemory(clean, explicit);
+    return fact ? [fact] : [];
+  }
+  const facts = parts.map(p => extractMemory(p));
+  if (facts.some(f => !f)) return [];
+  return facts.filter((f): f is MemoryInput => f !== null);
+}
+
 export type MemoryCommand =
   | { kind: "mode"; enabled: boolean }
   | { kind: "status" }
@@ -65,11 +85,54 @@ export function parseMemoryCommand(text: string): MemoryCommand | null {
   if (/^\/memory\s+on$/i.test(s)) return { kind: "mode", enabled: true };
   if (/^\/memory\s+list(?:\s+global)?$/i.test(s)) return { kind: "list", global: /global$/i.test(s) };
   if (/^\/memory(?:\s+status)?$/i.test(s)) return { kind: "status" };
-  const m = s.match(/^(?:\/)?(remember|forget)(?:\s+(globally|global))?(?:\s+that)?\s+([^\r\n]+)$/i);
-  if (m && (s.startsWith("/") || /^(?:remember|forget)\s+(?:that|globally|global|my|all memories)\b/i.test(s))) {
-    return { kind: m[1].toLowerCase() as "remember" | "forget", text: m[3].trim(), global: !!m[2] };
+  const slash = s.match(/^\/(remember|forget)(?:\s+(globally|global))?(?:\s+that)?\s+([^\r\n]+)$/i);
+  if (slash) return { kind: slash[1].toLowerCase() as "remember" | "forget", text: slash[3].trim(), global: !!slash[2] };
+
+  // Natural requests are commands only when the person explicitly asks to store,
+  // remember or forget information; ordinary questions still go to the model.
+  const natural = s.replace(/^(?:hey|hi|hello|yo|i[\'’]?m good|i am good|thanks|thank you)\s*[,!.]+\s*/i, "").replace(/^please\s+/i, "").replace(/[?!]+$/, "").trim();
+  if (/^(?:what (?:do you remember|have you saved) about me|(?:show|list)(?: me)? (?:my|your|the|saved) memories|what(?:'s| is) in (?:your|my|the) memory)[.!]?$/i.test(natural)) return { kind: "list", global: false };
+  const m = natural.match(/^(?:(?:can|could|would|will) you\s+)?(?:please\s+)?(?:try to\s+)?(remember|forget|save|store|add)\s*(.*)$/i);
+  if (!m || !/^\S/.test(m[2])) return null;
+  const verb = m[1].toLowerCase();
+  const destination = /(?:^|\s)(?:to|into|in|from|on)\s+(?:(?:the|your|my|a)\s+)?(?:(?:persistent|long[- ]term|saved)\s+)?memor(?:y|ies)\b/gi;
+  const hasDestination = new RegExp(destination.source, "i").test(m[2]);
+  if (["save", "store", "add"].includes(verb) && !hasDestination) return null;
+  let content = m[2].replace(destination, " ").trim().replace(/^(?:that\s+|the fact that\s+)/i, "").replace(/\s+please$/i, "").trim();
+  const global = /^(?:globally|global)\b/i.test(content);
+  if (global) content = content.replace(/^(?:globally|global)\s*/i, "").replace(/^that\s+/i, "");
+  if (verb === "remember" || verb === "forget") {
+    const direct = /^(?:remember|forget)\s+(?:that|globally|global|my|all memories)\b/i.test(natural);
+    const factual = extractMemories(content).length > 0;
+    const named = /^(?:my\s+|all memories\b|[^:]{1,60}:\s*\S)/i.test(content);
+    if (!hasDestination && !direct && !factual && !named && !global) return null;
   }
-  return null;
+  return { kind: verb === "forget" ? "forget" : "remember", text: content, global };
+}
+
+type MemoryHistory = { role: string; content: string; memory_local?: number | null; attachments?: string | null };
+/** Resolve named personal facts only from explicit user text, existing records or the
+ * configured display name. Never trust a model's guesses about the user. */
+export function resolveMemoryRequest(text: string, history: MemoryHistory[], saved: Memory[], displayName: string): { facts: MemoryInput[]; missing: string[] } {
+  const clean = text.trim().replace(/[.!?]+$/, "").trim();
+  if (!safeMemoryValue(clean) || /^(?:(?:some|any|more) (?:info(?:rmation)?|facts|details)(?: about me)?|something(?: about me)?|(?:my|personal) (?:info(?:rmation)?|details)|(?:info(?:rmation)?|facts) about me)$/i.test(clean)) return { facts: [], missing: [] };
+  const references = clean.split(/\s*(?:,|\band\b)\s*/i);
+  const fields = references.map(p => p.match(/^(?:my\s+)?(name|age)(?:\s*\(([^()]+)\))?$/i));
+  if (fields.every(f => f !== null)) {
+    const facts: MemoryInput[] = [];
+    const missing: string[] = [];
+    const earlier = history.filter(m => m.role === "user" && !m.memory_local && !m.attachments).reverse().flatMap(m => extractMemories(m.content));
+    for (const field of fields) {
+      if (!field) continue;
+      const key = field[1].toLowerCase();
+      const inline = field[2] ? extractMemory(key === "age" ? "I am " + field[2] : "My name is " + field[2]) : null;
+      const fact = field[2] ? inline : earlier.find(f => f.key === key) ?? saved.find(f => f.key === key) ?? (key === "name" && displayName.trim() ? extractMemory("My name is " + displayName.trim()) : null);
+      if (fact && fact.key === key) facts.push({ key: fact.key, category: fact.category, value: fact.value });
+      else missing.push(key);
+    }
+    return { facts, missing };
+  }
+  return { facts: extractMemories(clean, true), missing: [] };
 }
 
 /** Never send explicitly local commands or their replies as ordinary inference history. */
@@ -94,6 +157,7 @@ const stop = new Set("i me my mine you your a an the is am are was were in on at
 const words = (s: string) => new Set(normalize(s).split(" ").filter((w) => w.length >= 2 && !stop.has(w)));
 const aliases: Record<string, string> = {
   name: "name called call prénom nom",
+  age: "age old birthday years âge ans",
   location: "location live city country home travel residence adresse ville pays habite",
   occupation: "job occupation work career profession métier emploi",
   language: "language speak translate langue parler traduction",
@@ -104,7 +168,7 @@ const aliases: Record<string, string> = {
 };
 export function memoryKeyForForget(text: string): string | null {
   const s = normalize(text).replace(/^(?:my|the|mon|ma) /, "");
-  const keys: Record<string, string> = { name: "name", location: "location", city: "location", job: "occupation", occupation: "occupation", language: "language", "preferred language": "language", "answer style": "answer-style", goal: "current-goal", "current goal": "current-goal", work: "current-work", "current work": "current-work", diet: "diet" };
+  const keys: Record<string, string> = { name: "name", age: "age", "how old": "age", location: "location", city: "location", job: "occupation", occupation: "occupation", language: "language", "preferred language": "language", "answer style": "answer-style", goal: "current-goal", "current goal": "current-goal", work: "current-work", "current work": "current-work", diet: "diet" };
   return keys[s] ?? extractMemory(text, true)?.key ?? null;
 }
 export function matchingMemories(memories: Memory[], target: string): Memory[] {
