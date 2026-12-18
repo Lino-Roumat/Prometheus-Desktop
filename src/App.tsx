@@ -42,7 +42,7 @@ import * as cr from "./lib/creations";
 import * as db from "./lib/db";
 import { canInjectMemory, cancelMemoryLearning, collectMemoryContext, executeMemoryCommand, learnWithModel, rememberStatement } from "./lib/memory";
 import { inferenceHistory, parseMemoryCommand } from "./lib/memoryCore";
-import { play, setSoundsEnabled } from "./lib/sound";
+import { play, playCompanion, setCompanionSoundsEnabled, setSoundsEnabled } from "./lib/sound";
 import { setModelAliases, setKnownProviders, providerModelInfos, privacyOf, displayModel, parseCloud, type ProviderKind } from "./lib/providers";
 import { ollamaCancel, ollamaChat, ollamaGenerate, ollamaModels, ollamaPull, ollamaStatus, type ChatMsg } from "./lib/ollama";
 import { parseAttachments, toPayload, type Attachment } from "./lib/attachments";
@@ -379,6 +379,7 @@ export default function App() {
   }, [loaded, settings.ollamaUrl, refreshModels]);
 
   useEffect(() => setSoundsEnabled(settings.sounds !== false), [settings.sounds]);
+  useEffect(() => setCompanionSoundsEnabled(settings.companionSounds !== false), [settings.companionSounds]);
 
   useEffect(() => {
     const apply = () => applyAppearance(settings);
@@ -799,8 +800,10 @@ export default function App() {
     }
     await reloadMessages(chat.id);
     await reloadChats();
-    if (!msg.error) play("done");
-    else if (!run.stopped) play("error");
+    // The answer is ready: the companion's own happy sound, or the plain chime with companion sounds off.
+    const voice = companionOf(settingsRef.current.companion).id;
+    if (!msg.error) { if (settingsRef.current.companionSounds !== false) playCompanion(voice, "celebrate"); else play("done"); }
+    else if (!run.stopped) { if (settingsRef.current.companionSounds !== false) playCompanion(voice, "error"); else play("error"); }
     return !msg.error;
   };
 
@@ -1721,7 +1724,8 @@ export default function App() {
                     el.classList.remove("mascot-hop");
                     void el.offsetWidth;
                     el.classList.add("mascot-hop");
-                    play("open");
+                    if (settings.companionSounds !== false) playCompanion(companionOf(settings.companion).id, "hello");
+                    else play("open");
                   }}
                   className="mb-6 rounded-card"
                 >

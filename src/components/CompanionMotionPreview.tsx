@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Companion } from "./comet";
-import type { CompanionId } from "../lib/companions";
+import { companionOf, type CompanionId } from "../lib/companions";
+import { playCompanion, type CompanionSound } from "../lib/sound";
 import { MASCOT_LABELS, type MascotState } from "../lib/mascotMotion";
 
 const states: [MascotState, string][] = [
@@ -8,6 +9,9 @@ const states: [MascotState, string][] = [
   ["coding", "Writing code"], ["running", "Running code"], ["searching", "Searching"], ["memory", "Memory"], ["saving", "Saving"], ["creating", "Creating"],
   ["sleeping", "Sleeping"], ["celebrate", "Success"], ["error", "Error"],
 ];
+
+/** What each preview button sounds like (with sound on); writing and speaking stay quiet. */
+const SOUND_OF: Partial<Record<MascotState, CompanionSound>> = { idle: "hello", loading: "loading", thinking: "thinking", coding: "coding", running: "running", searching: "searching", memory: "memory", saving: "saving", creating: "creating", sleeping: "sleeping", celebrate: "celebrate", error: "error" };
 
 export function CompanionMotionPreview({ id }: { id?: CompanionId }) {
   const [state, setState] = useState<MascotState>("thinking");
@@ -21,7 +25,7 @@ export function CompanionMotionPreview({ id }: { id?: CompanionId }) {
           <span className="mt-1 text-[12px] text-mu" aria-live="polite">{MASCOT_LABELS[state]}</span>
         </div>
         <div role="group" aria-label="Preview companion activity" className="grid min-w-[170px] flex-1 grid-cols-2 gap-1.5 sm:grid-cols-3">
-          {states.map(([value, name]) => <button key={value} type="button" aria-pressed={state === value} onClick={() => { setState(value); setReplay(n => n + 1); }} className={`rounded-ctl px-2 py-2 text-left text-[12px] font-medium transition-colors ${state === value ? "bg-acs text-ac" : "text-mu hover:bg-hover hover:text-tx"}`}>{name}</button>)}
+          {states.map(([value, name]) => <button key={value} type="button" aria-pressed={state === value} onClick={() => { setState(value); setReplay(n => n + 1); const snd = SOUND_OF[value]; if (snd) playCompanion(companionOf(id).id, snd); }} className={`rounded-ctl px-2 py-2 text-left text-[12px] font-medium transition-colors ${state === value ? "bg-acs text-ac" : "text-mu hover:bg-hover hover:text-tx"}`}>{name}</button>)}
         </div>
       </div>
     </div>

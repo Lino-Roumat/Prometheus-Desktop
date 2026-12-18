@@ -1,7 +1,7 @@
 import { Brain, Cpu, Database, Download, FileText, Info, Library, Palette, RefreshCw, Settings2, ShieldCheck, Sparkles, UserRound, Volume2, Wrench } from "./icons";
 import { useState } from "react";
 import { Badge, Button, Segmented, Spinner, Switch } from "./ui";
-import { preview } from "../lib/sound";
+import { preview, previewCompanion } from "../lib/sound";
 import type { ModelInfo, Settings } from "../lib/types";
 import { COMPANIONS, companionOf } from "../lib/companions";
 import { Companion } from "./comet";
@@ -139,6 +139,12 @@ export function SettingsPage({
                     Preview
                   </Button>
                   <Switch label="Sound effects" on={s.sounds !== false} onChange={(v) => onChange({ sounds: v })} />
+                </Row>
+                <Row title="Companion sounds" desc="Your companion makes its own little sound when it loads a model, searches, writes code, saves a memory or creates something">
+                  <Button variant="ghost" size="sm" icon={<Volume2 size={14} />} onClick={() => previewCompanion(companionOf(s.companion).id, "hello")}>
+                    Preview
+                  </Button>
+                  <Switch label="Companion sounds" disabled={s.sounds === false} on={s.sounds !== false && s.companionSounds !== false} onChange={(v) => onChange({ companionSounds: v })} />
                 </Row>
                 <Label>Keyboard shortcuts</Label>
                 <div className="overflow-hidden rounded-card border border-line bg-el">

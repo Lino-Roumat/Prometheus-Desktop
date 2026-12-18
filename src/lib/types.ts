@@ -119,6 +119,8 @@ export interface Settings {
   companion: "kit" | "nova" | "tide" | "sprout" | "mochi" | "honey";
   /** Comet: tint backgrounds, sidebar and lines with the companion's colour (default on) */
   companionTint?: boolean;
+  /** each companion's own little sounds for its states (needs Sound effects on; default on) */
+  companionSounds?: boolean;
   modelAliases?: Record<string, string>;
   customAccent?: string;
   homeBackground?: boolean;

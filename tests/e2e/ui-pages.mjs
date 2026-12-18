@@ -59,6 +59,9 @@ for (const n of ["General", "Appearance", "Personalization", "Memory", "Models",
   await page.locator("nav").getByText(n, { exact: true }).click();
   check(`settings section ${n}`, await page.isVisible(`h2:has-text("${n}")`));
 }
+await page.locator("nav").getByText("General", { exact: true }).click();
+check("Companion sounds switch", await page.getByLabel("Companion sounds", { exact: true }).isVisible());
+await page.getByRole("button", { name: "Preview" }).nth(1).click();
 await page.locator("nav").getByText("Appearance", { exact: true }).click();
 check("Comet hides the pixel icon option", !(await page.isVisible("button:has-text('Chunky pixel art')")));
 await page.click('[data-testid="companion-mochi"]');
