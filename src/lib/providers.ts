@@ -11,6 +11,8 @@ export interface CloudModel {
   name: string;
   vision: boolean;
   thinking: boolean;
+  reasoning_effort?: boolean;
+  reasoning_levels?: string[] | null;
   context_length: number | null;
 }
 
@@ -139,7 +141,7 @@ export function providerModelInfos(providers: Provider[]): ModelInfo[] {
         quantization: null,
         capabilities: [...(m.vision ? ["vision"] : []), ...(m.thinking ? ["thinking"] : [])],
         context_length: m.context_length,
-        cloud: { providerId: p.id, providerName: p.name, kind: p.kind, local, modelId: id, label: prettyModelId(m.name) },
+        cloud: { providerId: p.id, providerName: p.name, kind: p.kind, local, modelId: id, label: prettyModelId(m.name), reasoningEffort: m.reasoning_effort, reasoningLevels: m.reasoning_levels },
       });
     }
   }
@@ -180,7 +182,7 @@ export const fetchModels = (kind: ProviderKind, baseUrl: string, providerId: str
   invoke<CloudModel[]>("provider_models", { kind, baseUrl, providerId, apiKey: apiKey ?? null });
 
 export function providerChat(
-  req: { requestId: string; model: string; messages: ChatMsg[]; temperature?: number },
+  req: { requestId: string; model: string; messages: ChatMsg[]; temperature?: number; thinking?: string },
   onEvent: (e: StreamEvent) => void,
 ) {
   const c = parseCloud(req.model);
@@ -189,7 +191,7 @@ export function providerChat(
   const channel = new Channel<StreamEvent>();
   channel.onmessage = onEvent;
   return invoke<void>("provider_chat", {
-    req: { request_id: req.requestId, provider_id: p.id, kind: p.kind, base_url: p.baseUrl, model: c.modelId, messages: req.messages, temperature: req.temperature },
+    req: { request_id: req.requestId, provider_id: p.id, kind: p.kind, base_url: p.baseUrl, model: c.modelId, messages: req.messages, temperature: req.temperature, ...(req.thinking ? { reasoning_effort: req.thinking } : {}) },
     onEvent: channel,
   });
 }

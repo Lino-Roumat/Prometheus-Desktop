@@ -13,6 +13,9 @@ import { Modal } from "./components/Modal";
 import { PageHeader } from "./components/PageHeader";
 import { Companion, CompanionContext, ProjectsIcon } from "./components/comet";
 import { companionOf } from "./lib/companions";
+import { type MascotState } from "./lib/mascotMotion";
+import { resolveThinking, thinkingOptions } from "./lib/thinking";
+import { ThinkingPicker } from "./components/ThinkingPicker";
 import { Mascot } from "./components/Mascot";
 import { applyAppearance } from "./lib/appearance";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -74,6 +77,7 @@ interface ChatRun {
   scope: string;
   chatId: string | null;
   phase: "preparing" | "streaming" | "saving";
+  activity?: MascotState;
   stopped: boolean;
   stopSignal: Promise<void>;
   signalStop: () => void;
@@ -605,6 +609,7 @@ export default function App() {
   };
 
   const runAssistant = async (run: ChatRun, chat: Chat, history: Message[], model: string, memoryAction?: "new" | "edit") => {
+    const thinkingEffort = resolveThinking(models.find(m => m.name === model), settingsRef.current.thinkingEffort?.[model]);
     const project = projects.find((p) => p.id === chat.project_id) ?? null;
     const lastUser = [...history].reverse().find((m) => m.role === "user");
     const replyTo = lastUser?.id ?? null;
@@ -621,6 +626,7 @@ export default function App() {
     let sources: Source[] = [];
     setDrafts((d) => ({ ...d, [chat.id]: { requestId, content: "", thinking: "", model, replyTo, startedAt } }));
 
+    const showActivity = (activity?: MascotState) => { if (!run.stopped) updateRun(run, { activity }); };
     let pending = false;
     const flush = () => {
       pending = false;
@@ -631,17 +637,17 @@ export default function App() {
       if (lastUser?.memory_local) {
         if (!run.stopped) {
           content = memoryCommand && memoryAction === "new"
-            ? await executeMemoryCommand(memoryCommand, settingsRef.current, chat, lastUser, history.filter(m => m.id !== lastUser.id))
+            ? await executeMemoryCommand(memoryCommand, settingsRef.current, chat, lastUser, history.filter(m => m.id !== lastUser.id), showActivity)
             : "Memory commands are handled locally once. Send a new command to make another change.";
         }
       } else {
         let savedFactCount = 0;
         if (lastUser && memoryAction && !run.stopped) {
           try {
-            savedFactCount = await rememberStatement(settingsRef.current, chat, lastUser, memoryAction === "edit");
+            savedFactCount = await rememberStatement(settingsRef.current, chat, lastUser, memoryAction === "edit", showActivity);
           } catch {
             showChatNotice(chat.id, "Could not save memory. Your conversation will continue normally.");
-          }
+          } finally { showActivity(undefined); }
         }
         let sys = buildSystemPrompt(chat, project) + "\n\n" + cr.CREATIONS_PROMPT;
         if (!run.stopped) {
@@ -660,6 +666,7 @@ export default function App() {
         const lastQuestion = [...history].reverse().find((m) => m.role === "user")?.content ?? "";
         const scope = [...new Set([...kb.parseIds(chat.collections), ...(chat.project_id ? projectLinks[chat.project_id] ?? [] : [])])];
         if (!run.stopped && scope.length) {
+          showActivity("searching");
           try { sources = await prepare(kb.retrieve(scope, lastQuestion, { ollamaUrl: settings.ollamaUrl, embedModel })) ?? []; } catch { sources = []; }
           if (sources.length) sys += "\n\n" + kb.sourcesPrompt(sources);
         }
@@ -684,9 +691,9 @@ export default function App() {
             { role: "system", content: sys },
             ...modelHistory.map((m) => ({ role: m.role, ...toPayload(m.content, m.attachments) }) as ChatMsg),
           ];
-          updateRun(run, { phase: "streaming" });
+          updateRun(run, { phase: "streaming", activity: undefined });
           const terminal = await awaitChatTerminal(
-            (onEvent) => ollamaChat({ requestId, baseUrl: settings.ollamaUrl, model, messages: payload, temperature: settings.temperature, numCtx: settings.numCtx }, onEvent),
+            (onEvent) => ollamaChat({ requestId, baseUrl: settings.ollamaUrl, model, messages: payload, temperature: settings.temperature, numCtx: settings.numCtx, thinking: thinkingEffort }, onEvent),
             (ev) => {
               if (run.stopped) return;
               firstAt ??= Date.now();
@@ -710,7 +717,8 @@ export default function App() {
     }
     if (run.stopped) stats.error = STOPPED_RESPONSE;
     else if (!content.trim() && !stats.error) stats.error = "The model returned an empty answer. Try regenerating it.";
-    updateRun(run, { phase: "saving" });
+    updateRun(run, { phase: "saving", activity: "saving" });
+    flush();
     // Finalize once, outside the channel callback. Keep the lock until the saved answer is visible.
     const msg = emptyMessage({
       chat_id: chat.id, content, thinking: thinking || null, model: lastUser?.memory_local ? null : model, reply_to: replyTo,
@@ -1108,6 +1116,7 @@ export default function App() {
     return (
       <AssistantMessage
         key="draft"
+        activity={runState?.requestId === d.requestId ? (runState.stopped ? "idle" : runState.activity) : undefined}
         streaming
         busy
         speaking={false}
@@ -1728,6 +1737,7 @@ export default function App() {
               knowledgeIds={knowledgeIds}
               projectKnowledgeIds={activeProject ? projectLinks[activeProject.id] ?? [] : []}
               onToggleCollection={toggleCollection}
+              thinkingPicker={<ThinkingPicker options={thinkingOptions(currentModelInfo)} value={settings.thinkingEffort?.[currentModel]} disabled={busy} onChange={value => patchSettings({ thinkingEffort: { ...settingsRef.current.thinkingEffort, [currentModel]: value } })} />}
               modelPicker={
                 <ModelDropdown
                   aliases={settings.modelAliases}

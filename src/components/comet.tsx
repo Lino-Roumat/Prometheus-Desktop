@@ -14,6 +14,8 @@ import clipSvg from "../assets/comet/clip.svg?raw";
 import collapseSvg from "../assets/comet/collapse.svg?raw";
 import expandSvg from "../assets/comet/expand.svg?raw";
 import { companionOf, type CompanionId } from "../lib/companions";
+import type { MascotState } from "../lib/mascotMotion";
+import { CompanionEffects } from "./CompanionEffects";
 
 const RAW: Record<CompanionId, string> = { violet: violetSvg, ember: emberSvg, volt: voltSvg, frost: frostSvg, bloom: bloomSvg, mono: monoSvg };
 
@@ -33,6 +35,7 @@ export function Companion({
   size = 148,
   motion = "none",
   label,
+  activity,
   className = "",
 }: {
   id?: CompanionId;
@@ -40,6 +43,7 @@ export function Companion({
   motion?: CompanionMotion;
   /** accessible name; without one the drawing is decorative */
   label?: string;
+  activity?: MascotState;
   className?: string;
 }) {
   const chosen = useCompanion();
@@ -56,9 +60,13 @@ export function Companion({
       aria-hidden={label ? undefined : true}
       data-companion={c.id}
       data-motion={motion}
+      data-activity={activity}
+      data-size={size >= 64 ? "large" : "small"}
       className={`companion shrink-0 overflow-visible ${className}`}
-      dangerouslySetInnerHTML={{ __html: body }}
-    />
+    >
+      <g className="companion-body" dangerouslySetInnerHTML={{ __html: body }} />
+      <CompanionEffects state={activity} />
+    </svg>
   );
 }
 

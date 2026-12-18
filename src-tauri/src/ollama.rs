@@ -140,6 +140,7 @@ pub struct ModelInfo {
     family: Option<String>,
     quantization: Option<String>,
     capabilities: Vec<String>,
+    thinking_values: Option<Vec<serde_json::Value>>,
     context_length: Option<u64>,
 }
 
@@ -171,6 +172,7 @@ pub async fn ollama_models(base_url: String) -> Result<Vec<ModelInfo>, String> {
                     .and_then(|x| x.as_str())
                     .map(String::from),
                 capabilities: vec![],
+                thinking_values: None,
                 context_length: None,
             });
         }
@@ -192,6 +194,7 @@ pub async fn ollama_models(base_url: String) -> Result<Vec<ModelInfo>, String> {
         if let Some(caps) = show.get("capabilities").and_then(|c| c.as_array()) {
             m.capabilities = caps.iter().filter_map(|x| x.as_str().map(String::from)).collect();
         }
+        m.thinking_values = show.get("thinking").and_then(|t| t.get("values")).and_then(|v| v.as_array()).map(|a| a.iter().filter(|v| v.is_boolean() || v.is_string()).cloned().collect());
         if let Some(info) = show.get("model_info").and_then(|i| i.as_object()) {
             m.context_length = info
                 .iter()
@@ -220,6 +223,7 @@ pub struct ChatRequest {
     messages: Vec<ChatMessage>,
     temperature: Option<f64>,
     num_ctx: Option<u64>,
+    think: Option<serde_json::Value>,
 }
 
 pub use crate::provider_core::StreamEvent;
@@ -263,12 +267,15 @@ async fn run_chat(req: &ChatRequest, on_event: &Channel<StreamEvent>, cancel: &A
     if let Some(n) = req.num_ctx {
         options.insert("num_ctx".into(), n.into());
     }
-    let body = serde_json::json!({
+    let mut body = serde_json::json!({
         "model": req.model,
         "messages": req.messages,
         "stream": true,
         "options": options,
     });
+    if let Some(think) = &req.think {
+        if think.is_boolean() || think.is_string() { body["think"] = think.clone(); }
+    }
     let c = client(None)?;
     let resp = c
         .post(format!("{}/api/chat", base(&req.base_url)))

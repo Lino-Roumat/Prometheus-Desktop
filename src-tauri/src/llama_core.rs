@@ -83,7 +83,7 @@ pub fn parse_llama_models(v: &Value) -> (Vec<CloudModel>, bool, bool) {
             None => gv,
         };
         let context_length = m.get("meta").and_then(|x| x.get("n_ctx_train")).and_then(|x| x.as_u64());
-        out.push(CloudModel { id: id.to_string(), name: id.to_string(), vision, thinking, context_length });
+        out.push(CloudModel { id: id.to_string(), name: id.to_string(), vision, thinking, reasoning_effort: false, reasoning_levels: None, context_length });
     }
     (out, is_llama, router)
 }
@@ -125,7 +125,13 @@ pub async fn probe(base_url: &str) -> Probe {
             p.build = v.get("build_info").and_then(|x| x.as_str()).map(String::from);
             let template = v.get("chat_template").and_then(|x| x.as_str()).unwrap_or("");
             let thinks = template.contains("<think>") || template.contains("reasoning_content") || template.contains("enable_thinking");
+            let mut levels = v.get("chat_template_caps").and_then(|c| c.get("reasoning_effort_levels")).and_then(|a| a.as_array()).map(|a| a.iter().filter_map(|x| x.as_str()).filter(|x| matches!(*x, "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max")).map(String::from).collect::<Vec<_>>());
+            // Older templates can offer an explicit thinking toggle even without effort levels.
+            if template.contains("enable_thinking") && levels.as_ref().map_or(true, Vec::is_empty) {
+                levels = Some(vec!["off".into(), "on".into()]);
+            }
             for m in models.iter_mut() {
+                m.reasoning_levels = levels.clone();
                 m.vision = m.vision || p.vision;
                 m.thinking = m.thinking || thinks;
                 if p.ctx.is_some() {

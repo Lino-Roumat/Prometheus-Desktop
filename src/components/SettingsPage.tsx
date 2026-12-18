@@ -5,6 +5,7 @@ import { preview } from "../lib/sound";
 import type { ModelInfo, Settings } from "../lib/types";
 import { COMPANIONS, companionOf } from "../lib/companions";
 import { Companion } from "./comet";
+import { CompanionMotionPreview } from "./CompanionMotionPreview";
 import { FONTS, systemIsDark } from "../lib/appearance";
 import type { UpdateState } from "../lib/updater";
 import type { LlamaEngine } from "../lib/useLlamaEngine";
@@ -213,6 +214,7 @@ export function SettingsPage({
                   <Switch label="Animations" on={s.animations !== false} onChange={(v) => onChange({ animations: v })} />
                 </Row>
 
+                <CompanionMotionPreview id={s.companion} />
                 <Label>Reading size</Label>
                 <Row title="Text size" desc="Makes everything bigger or smaller">
                   <input type="range" min={80} max={150} step={5} value={s.zoom} onChange={(e) => onChange({ zoom: Number(e.target.value) })} className="w-44" aria-label="Text size" />

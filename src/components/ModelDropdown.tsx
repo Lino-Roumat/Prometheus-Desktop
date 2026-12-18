@@ -217,7 +217,7 @@ export function ModelDropdown({
           aria-haspopup="listbox"
           data-testid="model-menu"
           aria-label="Choose model"
-          className={`press flex h-9 min-w-0 items-center gap-1.5 rounded-[16px] border border-line2 hover:border-ac aria-expanded:border-ac pl-2.5 pr-2 text-[13.5px] font-medium text-tx hover:bg-hover ${open ? "bg-active" : ""}`}
+          className={`press flex h-9 max-w-full min-w-0 items-center gap-1.5 rounded-[16px] border border-line2 hover:border-ac aria-expanded:border-ac pl-2.5 pr-2 text-[13.5px] font-medium text-tx hover:bg-hover ${open ? "bg-active" : ""}`}
         >
           {selected?.cloud && !selected.cloud.local && <Cloud size={15} className="shrink-0 text-warn" aria-label="Cloud model" />}
           <span className="max-w-[220px] truncate">{value ? (selected ? rowTitle(selected) : displayModel(value)) : "Choose a model"}</span>

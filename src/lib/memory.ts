@@ -1,3 +1,4 @@
+import type { MascotState } from "./mascotMotion";
 import { db, updateChat } from "./db";
 import type { Chat, Message, Settings } from "./types";
 import { parseCloud } from "./providers";
@@ -24,11 +25,12 @@ export async function collectMemoryContext(settings: Settings, chat: Chat, model
   return memoryContext(context, Math.min(800, Math.floor(settings.numCtx / 4)));
 }
 
-export async function rememberStatement(settings: Settings, chat: Chat, msg: Message, edited = false) {
+export async function rememberStatement(settings: Settings, chat: Chat, msg: Message, edited = false, onActivity?: (state: MascotState) => void) {
   if (!mayUseMemory(settings.memoryEnabled, chat.memory_disabled) || msg.role !== "user" || msg.memory_local || msg.attachments) return 0;
   const scope = memoryScope(chat.project_id);
   const candidates = extractMemories(msg.content);
   let saved = 0;
+  if (candidates.length || edited) onActivity?.("memory");
   for (const candidate of candidates) if (await memoryStore.save(scope, candidate, msg.id, false, msg.created_at)) saved++;
   // Preserve all facts still present in an edited statement, not just the first.
   if (edited) await memoryStore.removeAutomaticSource(scope, msg.id, candidates.map(c => c.key));
@@ -36,7 +38,7 @@ export async function rememberStatement(settings: Settings, chat: Chat, msg: Mes
 }
 
 /** Commands are resolved locally and never need a model. Forget remains available while disabled. */
-export async function executeMemoryCommand(command: MemoryCommand, settings: Settings, chat: Chat, msg: Message, previous: Message[] = []): Promise<string> {
+export async function executeMemoryCommand(command: MemoryCommand, settings: Settings, chat: Chat, msg: Message, previous: Message[] = [], onActivity?: (state: MascotState) => void): Promise<string> {
   const enabled = mayUseMemory(settings.memoryEnabled, chat.memory_disabled);
   if (command.kind === "mode") {
     await updateChat({ id: chat.id, memory_disabled: command.enabled ? 0 : 1 });
@@ -50,6 +52,7 @@ export async function executeMemoryCommand(command: MemoryCommand, settings: Set
   const scope = command.global ? GLOBAL_SCOPE : memoryScope(chat.project_id);
   const label = scope === GLOBAL_SCOPE ? "personal" : "project";
   if (command.kind === "list") {
+    onActivity?.("searching");
     const rows = currentMemories(await memoryStore.list(scope));
     if (!rows.length) return `No saved ${label} memories.`;
     return `Saved ${label} memories (${rows.length}):\n\n` + rows.slice(0, 30).map((m) => "- " + m.value).join("\n") + (rows.length > 30 ? "\n\nShowing the 30 most recent." : "");
@@ -60,6 +63,7 @@ export async function executeMemoryCommand(command: MemoryCommand, settings: Set
     if (!facts.length) return missing.length
       ? "I don't have a confirmed " + missing.join(" or ") + " to save. Tell me the fact directly and I'll save it across chats."
       : "Tell me a short fact you'd like to save across chats, for example: Remember that my name is Alex. Do not store passwords or API keys.";
+    onActivity?.("memory");
     const saved: string[] = [];
     const failed: string[] = [];
     for (const fact of facts) {
@@ -76,15 +80,18 @@ export async function executeMemoryCommand(command: MemoryCommand, settings: Set
     return parts.join("\n\n");
   }
   if (/^all memories[.!]?$/i.test(command.text)) {
+    onActivity?.("memory");
     const count = await memoryStore.clear(scope);
     return `Deleted ${count} saved ${label} memories. Existing chat messages are unchanged.`;
   }
   const matches = matchingMemories(await memoryStore.list(scope), command.text);
   if (matches.length > 1 && memoryKeyForForget(command.text) === "age" && matches.every(m => memorySlot(m) === "age")) {
+    onActivity?.("memory");
     for (const match of matches) await memoryStore.remove(scope, match.key);
     return `Forgot that ${label} memory. Existing chat messages are unchanged.`;
   }
   if (matches.length !== 1) return matches.length ? "More than one memory matches. Specify its exact label or statement." : `No matching ${label} memory was found.`;
+  onActivity?.("memory");
   await memoryStore.remove(scope, matches[0].key);
   return `Forgot that ${label} memory. Existing chat messages are unchanged.`;
 }
