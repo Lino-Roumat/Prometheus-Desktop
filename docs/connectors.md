@@ -1,0 +1,15 @@
+# Connector increment 1
+
+Prometheus uses the existing model-independent tool-call envelope and one-call limit. Connector discovery is explicit in Settings > Tools & Connectors. Only selected tools are advertised to the model (8 per connector); every connector invocation requires explicit approval of the destination, exact arguments and model data destination. Local-only tools mode disables all connectors and web search; it does not change model selection. Remote-model connector permission defaults off. Connector replies are saved as chat messages, so later switching to a remote model may transmit previous conversation history.
+
+## GitHub
+Create a least-privilege personal access token in GitHub Settings and enter it in Prometheus. The official hosted GitHub MCP endpoint is fixed; Prometheus uses the read-only header, restricted toolsets and an additional app-side allowlist of repository, issue and pull request read tools. Write capabilities are deliberately excluded in this increment. A failed or expired credential shows an error; test or replace the token. Disconnect removes the credential from the OS key store, but does not revoke the token on GitHub (revoke there if needed).
+
+## Custom MCP
+Configure a trusted Streamable HTTP MCP endpoint (HTTPS, or localhost HTTP) with optional bearer authentication. This is not a full MCP SDK: no stdio launch, OAuth, resources, prompts, sampling, elicitation, server-initiated actions, persistent subscriptions, or legacy HTTP+SSE transport. The client supports bounded JSON/SSE POST responses, initialization, session headers, notification, paginated tool listing, tool calls and best-effort session deletion. Unknown or changed tool schemas fail closed. No URL redirects or arbitrary page fetches. All custom MCP actions are treated as sensitive; the server's declared annotations aren't trusted. The app does not independently sandbox a remote server; only configure trusted servers. Tool argument validation supports the common top-level primitive/object/array schema types, required keys and enum values; nested constraints are enforced by the server.
+
+Credentials are validated against the server before being saved; keyring entries are scoped to connector kind and canonical endpoint and never included in model messages or persisted settings. Connector config and bounded catalogs persist locally. Test and call responses are bounded; cancellations interrupt the local request, but cannot undo actions that the server already performed. No automatic retries of calls. MCP output is untrusted text, not instructions. No credential-management methods are model tools.
+
+Future increments: Gmail, Google Calendar and Drive require registered OAuth clients, least-privilege scopes, token expiry/refresh/revocation and explicit confirmations for writes. They are marked coming soon, not operational. Native provider-specific tool calling remains a later enhancement; compatible local/cloud models use the same existing envelope.
+
+References: https://modelcontextprotocol.io/specification/2025-06-18/basic/transports and https://github.com/github/github-mcp-server/blob/main/docs/remote-server.md

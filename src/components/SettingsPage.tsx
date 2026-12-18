@@ -1,5 +1,6 @@
 import { Brain, Cpu, Database, Download, FileText, Info, Library, Palette, RefreshCw, Settings2, ShieldCheck, Sparkles, UserRound, Volume2, Wrench } from "./icons";
 import { useState } from "react";
+import { ConnectorSettings } from "./ConnectorSettings";
 import { Badge, Button, Segmented, Spinner, Switch } from "./ui";
 import { preview, previewCompanion } from "../lib/sound";
 import type { ModelInfo, Project, Settings } from "../lib/types";
@@ -341,26 +342,24 @@ export function SettingsPage({
                     {[3, 5, 8].map(n => <option key={n} value={n}>{n}</option>)}
                   </select>
                 </Row>
-                <Row title="Tool time limit" desc="End a slow search automatically.">
+                <Row title="Tool time limit" desc="End a slow tool automatically.">
                   <select aria-label="Tool time limit" value={s.toolTimeoutMs ?? 15000} onChange={e => onChange({ toolTimeoutMs: Number(e.target.value) })}>
                     {[10000, 15000, 30000].map(n => <option key={n} value={n}>{n / 1000}s</option>)}
                   </select>
                 </Row>
                 <Label>Permissions</Label>
-                <Row title="Ask before a tool sends anything off this PC" desc="Prometheus always asks before sending the exact search query to the search service.">
+                <Row title="Ask before a tool sends anything off this PC" desc="Prometheus always asks before sending the exact search query or running a connector tool.">
                   <Badge tone="ok">On</Badge>
                 </Row>
                 <Label>Connectors</Label>
-                <Row title="Connect other apps" desc="Link services such as your calendar or files, so models can use them with your permission.">
-                  <Soon />
-                </Row>
+                <ConnectorSettings settings={s} onChange={onChange}/>
               </>
             )}
 
             {section === "privacy" && (
               <>
                 <Heading title="Privacy & Security" desc="Your data stays on this computer unless you use a remote model or approve an external tool." />
-                <Row title="Where answers come from" desc="Model inference on this PC stays local. Approved web searches may send a query to the search service.">
+                <Row title="Where answers come from" desc="Model inference on this PC stays local. Approved web searches and connector calls can send data to external services.">
                   <PrivacyBadge privacy={privacyOf(null, s.ollamaUrl)} />
                 </Row>
                 <Row title="Cloud providers" desc="Chats with a cloud model are sent to that provider. Prometheus never moves a chat to the cloud by itself.">

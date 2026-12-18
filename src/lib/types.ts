@@ -1,3 +1,4 @@
+import type { ConnectorConfig } from "./connectorCore";
 import type { Provider } from "./providers";
 import { DEFAULT_LLAMACPP, type LlamaCppSettings } from "./llamacpp";
 
@@ -119,6 +120,9 @@ export interface Settings {
   webSearchUrl?: string;
   webSearchResults?: number;
   toolTimeoutMs?: number;
+  connectors?: ConnectorConfig[];
+  /** Blocks connector and online search calls, without changing the selected model. */
+  localToolsOnly?: boolean;
   /** Comet companion shown on Home, beside answers and in Appearance; its colour is the Comet accent */
   companion: "kit" | "nova" | "tide" | "sprout" | "mochi" | "honey";
   /** Comet: tint backgrounds, sidebar and lines with the companion's colour (default on) */
@@ -174,6 +178,8 @@ export const DEFAULT_SETTINGS: Settings = {
   webSearchUrl: "",
   webSearchResults: 5,
   toolTimeoutMs: 15000,
+  connectors: [],
+  localToolsOnly: false,
   providers: [],
   llamacpp: DEFAULT_LLAMACPP,
 };

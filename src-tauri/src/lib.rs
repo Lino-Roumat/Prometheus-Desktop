@@ -5,6 +5,7 @@ mod provider_core;
 mod providers;
 mod shortcut_icon;
 mod web_search;
+mod mcp;
 
 use tauri::Manager;
 use tauri_plugin_sql::{Migration, MigrationKind};
@@ -140,6 +141,9 @@ pub fn run() {
             ollama::ollama_generate,
             ollama::ollama_embed,
             web_search::web_search,
+            mcp::connector_test,
+            mcp::connector_disconnect,
+            mcp::connector_call,
             ollama::write_text_file,
             ollama::write_binary_file,
             ollama::ollama_pull,
