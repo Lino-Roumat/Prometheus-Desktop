@@ -5,7 +5,7 @@ import { mkdtempSync, rmSync, readdirSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createMemoryStore } from "../../src/lib/memoryStore.ts";
-import { extractMemory, extractMemories, resolveMemoryRequest, parseMemoryCommand, inferenceHistory, matchingMemories, maySendMemory, relevantMemories, memoryContext, memoryScope, GLOBAL_SCOPE } from "../../src/lib/memoryCore.ts";
+import { extractMemory, extractMemories, resolveMemoryRequest, currentMemories, parseMemoryCommand, inferenceHistory, matchingMemories, maySendMemory, relevantMemories, memoryContext, memoryScope, GLOBAL_SCOPE } from "../../src/lib/memoryCore.ts";
 
 const migrations = new URL("../../src-tauri/migrations/", import.meta.url);
 function migrate(db, through = Infinity) {
@@ -119,6 +119,7 @@ test("natural-language memory requests match real chat wording and do not hijack
   const generic = parseMemoryCommand("Can you save some info about me in your memory ?");
   assert.equal(generic?.kind,"remember");
   assert.deepEqual(resolveMemoryRequest(generic.text,[],[],"").facts,[]);
+  assert.deepEqual(resolveMemoryRequest("this information",[],[],"").facts,[]);
   assert.equal(parseMemoryCommand("Can you save this document?"),null);
   assert.equal(parseMemoryCommand("Can you remember that story?"),null);
   assert.equal(parseMemoryCommand("What do you remember about me?")?.kind,"list");
@@ -152,4 +153,14 @@ test("editing a multi-fact source removes only obsolete automatic slots",async()
     await store.save(GLOBAL_SCOPE,fact("My age is 38"),"new",true,20);
     assert.equal((await store.list())[0].value,"I am 38 years old");
   } finally {db.close();}
+});
+
+test("legacy named age slots are recalled, shadowed by newer ages and forgotten together",()=>{
+  const legacy={...row(GLOBAL_SCOPE,"I am 37yo",10),key:"custom:age",value:"age: 37"};
+  const newer=row(GLOBAL_SCOPE,"I am 38yo",20);
+  assert.deepEqual(relevantMemories([legacy],"How old am I?",null).map(m=>m.value),["age: 37"]);
+  assert.deepEqual(currentMemories([legacy,newer]).map(m=>m.value),["I am 38 years old"]);
+  assert.deepEqual(relevantMemories([legacy,newer],"How old am I?",null).map(m=>m.value),["I am 38 years old"]);
+  assert.deepEqual(resolveMemoryRequest("my age",[],[legacy],"").facts,[{key:"age",category:"personal",value:"I am 37 years old"}]);
+  assert.equal(matchingMemories([legacy,newer],"my age").length,2);
 });

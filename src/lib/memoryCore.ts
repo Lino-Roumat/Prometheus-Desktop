@@ -110,12 +110,26 @@ export function parseMemoryCommand(text: string): MemoryCommand | null {
   return { kind: verb === "forget" ? "forget" : "remember", text: content, global };
 }
 
+// Older versions only supported arbitrary named slots such as "age: 22".
+// Keep those rows intact, but treat recognizable age values as the same logical slot.
+export const memorySlot = (m: Memory): string =>
+  m.key.startsWith("custom:") && extractMemory(m.value)?.key === "age" ? "age" : m.key;
+export function currentMemories(memories: Memory[]): Memory[] {
+  const best = new Map<string, Memory>();
+  for (const m of memories) {
+    const key = m.scope + "\0" + memorySlot(m);
+    const old = best.get(key);
+    if (!old || m.updated_at > old.updated_at || (m.updated_at === old.updated_at && m.key === "age")) best.set(key, m);
+  }
+  return [...best.values()].sort((a,b) => b.updated_at - a.updated_at);
+}
+
 type MemoryHistory = { role: string; content: string; memory_local?: number | null; attachments?: string | null };
 /** Resolve named personal facts only from explicit user text, existing records or the
  * configured display name. Never trust a model's guesses about the user. */
 export function resolveMemoryRequest(text: string, history: MemoryHistory[], saved: Memory[], displayName: string): { facts: MemoryInput[]; missing: string[] } {
   const clean = text.trim().replace(/[.!?]+$/, "").trim();
-  if (!safeMemoryValue(clean) || /^(?:(?:some|any|more) (?:info(?:rmation)?|facts|details)(?: about me)?|something(?: about me)?|(?:my|personal) (?:info(?:rmation)?|details)|(?:info(?:rmation)?|facts) about me)$/i.test(clean)) return { facts: [], missing: [] };
+  if (!safeMemoryValue(clean) || /^(?:(?:some|any|more) (?:info(?:rmation)?|facts|details)(?: about me)?|something(?: about me)?|(?:my|personal) (?:info(?:rmation)?|details)|(?:info(?:rmation)?|facts) about me|(?:this|that|it|the above)(?: (?:info(?:rmation)?|text|fact|details|document))?)$/i.test(clean)) return { facts: [], missing: [] };
   const references = clean.split(/\s*(?:,|\band\b)\s*/i);
   const fields = references.map(p => p.match(/^(?:my\s+)?(name|age)(?:\s*\(([^()]+)\))?$/i));
   if (fields.every(f => f !== null)) {
@@ -126,7 +140,7 @@ export function resolveMemoryRequest(text: string, history: MemoryHistory[], sav
       if (!field) continue;
       const key = field[1].toLowerCase();
       const inline = field[2] ? extractMemory(key === "age" ? "I am " + field[2] : "My name is " + field[2]) : null;
-      const fact = field[2] ? inline : earlier.find(f => f.key === key) ?? saved.find(f => f.key === key) ?? (key === "name" && displayName.trim() ? extractMemory("My name is " + displayName.trim()) : null);
+      const fact = field[2] ? inline : earlier.find(f => f.key === key) ?? currentMemories(saved).filter(f => memorySlot(f) === key).map(f => key === "age" ? extractMemory(f.value) : f).find(f => f !== null) ?? (key === "name" && displayName.trim() ? extractMemory("My name is " + displayName.trim()) : null);
       if (fact && fact.key === key) facts.push({ key: fact.key, category: fact.category, value: fact.value });
       else missing.push(key);
     }
@@ -174,6 +188,10 @@ export function memoryKeyForForget(text: string): string | null {
 export function matchingMemories(memories: Memory[], target: string): Memory[] {
   const key = memoryKeyForForget(target);
   const normalized = normalize(target);
+  if (key === "age") {
+    const ages = memories.filter(m => memorySlot(m) === "age");
+    if (ages.length) return ages;
+  }
   const direct = memories.filter((m) => m.key === key || normalize(m.key) === normalized || normalize(m.value) === normalized || normalize(m.key.replace(/^[^:]+:/, "")) === normalized);
   return direct;
 }
@@ -181,12 +199,13 @@ export function matchingMemories(memories: Memory[], target: string): Memory[] {
 /** Project-specific slots shadow global ones. Rank only matches, never dump all memory. */
 export function relevantMemories(memories: Memory[], query: string, projectId: string | null, excludedSources: ReadonlySet<string> = new Set()): Memory[] {
   const scope = memoryScope(projectId);
-  const allowed = memories.filter((m) => m.scope === GLOBAL_SCOPE || m.scope === scope);
-  const projectKeys = new Set(allowed.filter((m) => m.scope === scope && scope !== GLOBAL_SCOPE).map((m) => m.key));
+  const allowed = currentMemories(memories.filter((m) => m.scope === GLOBAL_SCOPE || m.scope === scope));
+  const projectKeys = new Set(allowed.filter((m) => m.scope === scope && scope !== GLOBAL_SCOPE).map((m) => memorySlot(m)));
   const q = words(query);
-  const scored = allowed.filter((m) => !(m.scope === GLOBAL_SCOPE && projectKeys.has(m.key)) && (!m.source_message_id || !excludedSources.has(m.source_message_id)))
+  const scored = allowed.filter((m) => !(m.scope === GLOBAL_SCOPE && projectKeys.has(memorySlot(m))) && (!m.source_message_id || !excludedSources.has(m.source_message_id)))
     .map((m) => {
-      const topics = words(m.key + " " + (aliases[m.key] ?? ""));
+      const slot = memorySlot(m);
+      const topics = words(slot + " " + (aliases[slot] ?? ""));
       const values = words(m.value);
       let score = q.size && (m.key === "answer-style" || m.key === "language") ? 1 : 0;
       for (const word of q) score += topics.has(word) ? 3 : values.has(word) ? 1 : 0;

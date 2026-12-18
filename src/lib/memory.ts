@@ -2,7 +2,7 @@ import { db, updateChat } from "./db";
 import type { Chat, Message, Settings } from "./types";
 import { parseCloud } from "./providers";
 import { createMemoryStore } from "./memoryStore";
-import { extractMemories, resolveMemoryRequest, matchingMemories, maySendMemory, mayUseMemory, memoryContext, memoryScope, relevantMemories, GLOBAL_SCOPE, type MemoryCommand } from "./memoryCore";
+import { extractMemories, resolveMemoryRequest, currentMemories, memorySlot, memoryKeyForForget, matchingMemories, maySendMemory, mayUseMemory, memoryContext, memoryScope, relevantMemories, GLOBAL_SCOPE, type MemoryCommand } from "./memoryCore";
 
 export const memoryStore = createMemoryStore(db);
 function endpointFor(settings: Settings, model: string) {
@@ -50,7 +50,7 @@ export async function executeMemoryCommand(command: MemoryCommand, settings: Set
   const scope = command.global ? GLOBAL_SCOPE : memoryScope(chat.project_id);
   const label = scope === GLOBAL_SCOPE ? "personal" : "project";
   if (command.kind === "list") {
-    const rows = await memoryStore.list(scope);
+    const rows = currentMemories(await memoryStore.list(scope));
     if (!rows.length) return `No saved ${label} memories.`;
     return `Saved ${label} memories (${rows.length}):\n\n` + rows.slice(0, 30).map((m) => "- " + m.value).join("\n") + (rows.length > 30 ? "\n\nShowing the 30 most recent." : "");
   }
@@ -80,6 +80,10 @@ export async function executeMemoryCommand(command: MemoryCommand, settings: Set
     return `Deleted ${count} saved ${label} memories. Existing chat messages are unchanged.`;
   }
   const matches = matchingMemories(await memoryStore.list(scope), command.text);
+  if (matches.length > 1 && memoryKeyForForget(command.text) === "age" && matches.every(m => memorySlot(m) === "age")) {
+    for (const match of matches) await memoryStore.remove(scope, match.key);
+    return `Forgot that ${label} memory. Existing chat messages are unchanged.`;
+  }
   if (matches.length !== 1) return matches.length ? "More than one memory matches. Specify its exact label or statement." : `No matching ${label} memory was found.`;
   await memoryStore.remove(scope, matches[0].key);
   return `Forgot that ${label} memory. Existing chat messages are unchanged.`;
