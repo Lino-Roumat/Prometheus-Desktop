@@ -1,4 +1,4 @@
-import { Brain, Cpu, Database, Download, FileText, Globe, Info, Library, Palette, RefreshCw, Settings2, ShieldCheck, Sparkles, UserRound, Volume2, Wrench } from "./icons";
+import { Brain, Cpu, Database, Download, FileText, Info, Library, Palette, RefreshCw, Settings2, ShieldCheck, Sparkles, UserRound, Volume2, Wrench } from "./icons";
 import { useState } from "react";
 import { Badge, Button, Segmented, Spinner, Switch } from "./ui";
 import { preview } from "../lib/sound";
@@ -295,27 +295,42 @@ export function SettingsPage({
 
             {section === "tools" && (
               <>
-                <Heading title="Tools & Connectors" desc="What models can use besides their own knowledge. Everything listed as available works on this PC." />
+                <Heading title="Tools & Connectors" desc="What models can use besides their own knowledge. External tools require permission." />
                 <Label>Tools</Label>
                 <div className="overflow-hidden rounded-card border border-line bg-el">
                   {([
                     [<FileText size={17} />, "Files and pictures", "Read the PDFs, Word files, text and pictures you attach to a message", "on"],
                     [<Library size={17} />, "Knowledge", "Quote your collections in Knowledge, with numbered sources", "on"],
                     [<Sparkles size={17} />, "Creations", "Make websites, documents, pictures and small apps you can open and save", "on"],
-                    [<Globe size={17} />, "Web search", "Look things up online when you ask", "soon"],
-                  ] as const).map(([icon, title, desc, state]) => (
+                  ] as const).map(([icon, title, desc]) => (
                     <div key={title} className="flex min-h-[4.25rem] items-center gap-3.5 border-b border-line px-4 py-3 last:border-b-0" data-testid="tool-row">
                       <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-ctl bg-hover text-mu">{icon}</span>
                       <div className="min-w-0 flex-1">
                         <div className="text-[14px] font-semibold text-tx">{title}</div>
                         <div className="text-[13px] text-mu">{desc}</div>
                       </div>
-                      {state === "on" ? <Badge tone="ok">Available</Badge> : <Soon />}
+                      <Badge tone="ok">Available</Badge>
                     </div>
                   ))}
                 </div>
+                <Row title="Web search" desc="Allow the selected model to request public web searches. Off by default.">
+                  <Switch label="Web search" on={!!s.webSearchEnabled} onChange={(v) => onChange({ webSearchEnabled: v })} />
+                </Row>
+                <Row title="SearXNG server" desc="Enter a server with JSON search enabled. You can use /search followed by a query in chat.">
+                  <input aria-label="SearXNG server" className="w-56 rounded-ctl border border-line bg-bg px-3 py-2 text-sm" placeholder="https://search.example.org" value={s.webSearchUrl ?? ""} onChange={e => onChange({ webSearchUrl: e.target.value })} />
+                </Row>
+                <Row title="Maximum search sources" desc="Fewer sources use less model context.">
+                  <select aria-label="Maximum search sources" value={s.webSearchResults ?? 5} onChange={e => onChange({ webSearchResults: Number(e.target.value) })}>
+                    {[3, 5, 8].map(n => <option key={n} value={n}>{n}</option>)}
+                  </select>
+                </Row>
+                <Row title="Tool time limit" desc="End a slow search automatically.">
+                  <select aria-label="Tool time limit" value={s.toolTimeoutMs ?? 15000} onChange={e => onChange({ toolTimeoutMs: Number(e.target.value) })}>
+                    {[10000, 15000, 30000].map(n => <option key={n} value={n}>{n / 1000}s</option>)}
+                  </select>
+                </Row>
                 <Label>Permissions</Label>
-                <Row title="Ask before a tool sends anything off this PC" desc="Tools that would reach the internet will always ask first. None of the available tools do.">
+                <Row title="Ask before a tool sends anything off this PC" desc="Prometheus always asks before sending the exact search query to the configured service.">
                   <Badge tone="ok">On</Badge>
                 </Row>
                 <Label>Connectors</Label>
@@ -327,8 +342,8 @@ export function SettingsPage({
 
             {section === "privacy" && (
               <>
-                <Heading title="Privacy & Security" desc="Everything stays on your computer unless you pick a cloud model." />
-                <Row title="Where answers come from" desc="Models on this PC (llama.cpp or Ollama) never send your words anywhere">
+                <Heading title="Privacy & Security" desc="Your data stays on this computer unless you use a remote model or approve an external tool." />
+                <Row title="Where answers come from" desc="Model inference on this PC stays local. Approved web searches may send a query to the search service.">
                   <PrivacyBadge privacy={privacyOf(null, s.ollamaUrl)} />
                 </Row>
                 <Row title="Cloud providers" desc="Chats with a cloud model are sent to that provider. Prometheus never moves a chat to the cloud by itself.">
