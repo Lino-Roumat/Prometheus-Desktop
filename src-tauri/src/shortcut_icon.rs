@@ -1,42 +1,19 @@
-//! Keeps the Windows shortcuts (Desktop, Start menu, taskbar pin) in step with the app icon the user picked.
-//! The running window's icon is set from the page; this part handles the shortcut files, which Windows
-//! reads their icon from. Best effort: any failure is ignored, the app itself is never affected.
-
+//! Keep Windows Desktop, Start menu and pinned shortcuts on the permanent Spark icon.
+//! The bundled multi-resolution ICO keeps the mark sharp at every Windows icon size.
 use tauri::Manager;
 
-/// Wraps one PNG (up to 256x256) into a .ico file.
-fn png_to_ico(png: &[u8], size: u32) -> Vec<u8> {
-    let dim = if size >= 256 { 0u8 } else { size as u8 };
-    let mut out = Vec::with_capacity(22 + png.len());
-    out.extend_from_slice(&[0, 0, 1, 0, 1, 0]); // reserved, type=icon, count=1
-    out.extend_from_slice(&[dim, dim, 0, 0]); // w, h, palette, reserved
-    out.extend_from_slice(&1u16.to_le_bytes()); // planes
-    out.extend_from_slice(&32u16.to_le_bytes()); // bpp
-    out.extend_from_slice(&(png.len() as u32).to_le_bytes());
-    out.extend_from_slice(&22u32.to_le_bytes()); // data offset
-    out.extend_from_slice(png);
-    out
-}
-
 #[tauri::command]
-pub fn apply_shortcut_icon(app: tauri::AppHandle, png: Vec<u8>, size: u32, name: String) -> Result<(), String> {
-    let safe: String = name.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '-').collect();
+pub fn apply_shortcut_icon(app: tauri::AppHandle) -> Result<(), String> {
     let dir = app
         .path()
         .app_local_data_dir()
         .map_err(|e| e.to_string())?
         .join("icons");
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    // A new file name per icon so Windows does not keep showing a cached picture of the old one.
-    let ico = dir.join(format!("app-{}.ico", safe));
-    std::fs::write(&ico, png_to_ico(&png, size)).map_err(|e| e.to_string())?;
-    if let Ok(rd) = std::fs::read_dir(&dir) {
-        for e in rd.flatten() {
-            if e.path() != ico && e.path().extension().map(|x| x == "ico").unwrap_or(false) {
-                let _ = std::fs::remove_file(e.path());
-            }
-        }
-    }
+    // A new filename avoids stale Windows icon cache entries; keep previous files so
+    // older pinned shortcuts remain valid if a best-effort refresh cannot reach them.
+    let ico = dir.join("app-spark-v1.ico");
+    std::fs::write(&ico, include_bytes!("../icons/icon.ico")).map_err(|e| e.to_string())?;
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;

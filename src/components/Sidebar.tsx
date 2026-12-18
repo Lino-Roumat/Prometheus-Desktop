@@ -23,7 +23,7 @@ import { IconPicker } from "./IconPicker";
 import type { NavProps } from "./TopBar";
 import { Mascot } from "./Mascot";
 import { NavGlyph } from "./NavGlyph";
-import { BrandLockup, CollapseIcon, ExpandIcon, OrbitMark, ProjectsIcon } from "./comet";
+import { BrandLockup, CollapseIcon, ExpandIcon, SparkMark, ProjectsIcon } from "./comet";
 import { IconBtn } from "./ui";
 
 type MenuTarget = { kind: "chat"; chat: Chat } | { kind: "folder"; folder: Folder } | { kind: "project"; project: Project } | { kind: "bg" };
@@ -296,7 +296,7 @@ export function Sidebar(props: {
     return (
       <aside aria-label="Sidebar" data-testid="sidebar-rail" className="flex h-full w-full select-none flex-col items-center bg-side pb-3 text-tx">
         <div data-tauri-drag-region className="flex h-12 w-full shrink-0 items-center justify-center">
-          <OrbitMark size={28} className="text-tx" />
+          <SparkMark size={34} className="text-tx" />
         </div>
         <RailButton icon={<ExpandIcon size={19} />} label="Expand sidebar" kbd="Ctrl B" onClick={props.onExpand} testId="sidebar-expand" />
         <nav className="flex flex-col items-center gap-1" aria-label="Main">

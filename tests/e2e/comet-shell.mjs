@@ -45,6 +45,7 @@ const shot = async (page, name) => { if (out) { await page.waitForTimeout(300); 
 for (const mode of ["light", "dark"]) {
   const { server, db, port } = await startBackend(mode === "light" ? 5310 : 5311);
   seed(db, mode);
+  db.prepare("INSERT INTO settings (key,value) VALUES (?,?)").run("appIcon", JSON.stringify("orbit-charcoal"));
   const browser = await chromium.launch();
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, colorScheme: mode });
   page.setDefaultTimeout(6000);
@@ -55,6 +56,9 @@ for (const mode of ["light", "dark"]) {
   await page.waitForSelector("textarea");
   await page.waitForTimeout(500);
   const side = page.locator("aside");
+  check("Spark replaces the previous saved icon", JSON.parse(db.prepare("SELECT value FROM settings WHERE key='appIcon'").get().value) === "spark");
+  const brand = page.getByTestId("spark-brand-mark");
+  check("Spark uses the large theme-adaptive vector mark", await brand.evaluate(el => el.getBoundingClientRect().height === 36 && el.querySelector("path")?.getAttribute("fill-rule") === "evenodd"));
   const composer = page.locator("textarea").last();
   const M = `[${mode}]`;
 

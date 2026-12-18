@@ -62,14 +62,16 @@ export async function loadSettings(): Promise<Settings> {
     s.themeId = "comet";
     s.accent = "theme";
     s.sidebarWidth = 256;
-    s.appIcon = "orbit-charcoal";
-    await saveSettings({ themeId: "comet", accent: "theme", sidebarWidth: 256, appIcon: "orbit-charcoal", cometMigrated: true } as unknown as Settings);
+    s.appIcon = "spark";
+    await saveSettings({ themeId: "comet", accent: "theme", sidebarWidth: 256, appIcon: "spark", cometMigrated: true } as unknown as Settings);
   }
   // v0.5.13: llama.cpp launch settings, filled in with defaults for anything not saved yet
   s.llamacpp = { ...DEFAULT_SETTINGS.llamacpp, ...((s.llamacpp as object) ?? {}) };
   s.themeId = "comet";
   s.accent = "theme";
-  s.appIcon = "orbit-charcoal";
+  // Spark is the permanent brand, replacing any previous icon choice.
+  if (s.appIcon !== "spark") await saveSettingsPatch({ appIcon: "spark" });
+  s.appIcon = "spark";
   return s as unknown as Settings;
 }
 

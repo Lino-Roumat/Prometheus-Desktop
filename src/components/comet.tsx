@@ -1,7 +1,7 @@
-// Comet design: the shared Orbit logo, companions and control icons.
+// Comet design: the shared Spark logo, companions and control icons.
 // The drawings live once in src/assets/comet/*.svg (from Lino's design handoff); every screen uses them through here.
 import { createContext, useContext, useId, useMemo } from "react";
-import orbitSvg from "../assets/comet/orbit.svg?raw";
+import sparkSvg from "../assets/comet/spark.svg?raw";
 import violetSvg from "../assets/comet/violet.svg?raw";
 import emberSvg from "../assets/comet/ember.svg?raw";
 import voltSvg from "../assets/comet/volt.svg?raw";
@@ -70,14 +70,15 @@ export function Companion({
   );
 }
 
-/** The Orbit logo. White on charcoal, graphite on light: it takes the text colour. */
-export function OrbitMark({ size = 30, className = "" }: { size?: number; className?: string }) {
-  const body = useMemo(() => inner(orbitSvg), []);
+/** The Spark logo. White on charcoal, graphite on light: it takes the text colour. */
+export function SparkMark({ size = 36, className = "" }: { size?: number; className?: string }) {
+  const body = useMemo(() => inner(sparkSvg), []);
   return (
     <svg
-      viewBox={viewBox(orbitSvg)}
+      data-testid="spark-brand-mark"
+      viewBox={viewBox(sparkSvg)}
       width={size}
-      height={(size * 36) / 54}
+      height={size}
       fill="currentColor"
       aria-hidden
       className={`shrink-0 ${className}`}
@@ -86,11 +87,11 @@ export function OrbitMark({ size = 30, className = "" }: { size?: number; classN
   );
 }
 
-/** Orbit plus the PROMETHEUS wordmark: the app's one brand lockup. */
+/** Spark plus the PROMETHEUS wordmark: the app's one brand lockup. */
 export function BrandLockup({ compact = false }: { compact?: boolean }) {
   return (
-    <span className="flex min-w-0 items-center gap-2.5 text-tx" aria-label="Prometheus">
-      <OrbitMark size={30} />
+    <span className="flex min-w-0 items-center gap-1.5 text-tx" aria-label="Prometheus">
+      <SparkMark size={36} />
       {!compact && <span className="font-brand truncate text-[15px] font-extrabold uppercase tracking-[0.12em]">Prometheus</span>}
     </span>
   );
