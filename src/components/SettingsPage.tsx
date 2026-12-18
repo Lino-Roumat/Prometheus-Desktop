@@ -2,7 +2,8 @@ import { Brain, Cpu, Database, Download, FileText, Info, Library, Palette, Refre
 import { useState } from "react";
 import { Badge, Button, Segmented, Spinner, Switch } from "./ui";
 import { preview, previewCompanion } from "../lib/sound";
-import type { ModelInfo, Settings } from "../lib/types";
+import type { ModelInfo, Project, Settings } from "../lib/types";
+import { MemoryManager } from "./MemoryManager";
 import { COMPANIONS, companionOf } from "../lib/companions";
 import { Companion } from "./comet";
 import { CompanionMotionPreview } from "./CompanionMotionPreview";
@@ -57,6 +58,7 @@ export function SettingsPage({
   onOpenModels,
   modelsIntent,
   onRecheck,
+  projects = [],
 }: {
   section: SettingsSection;
   onSection: (s: SettingsSection) => void;
@@ -73,6 +75,7 @@ export function SettingsPage({
   onOpenModels: () => void;
   modelsIntent: ModelsIntent | null;
   onRecheck: () => void;
+  projects?: Project[];
 }) {
   const s = settings;
 
@@ -305,10 +308,8 @@ export function SettingsPage({
                     onChange={(v) => onChange({ memoryLearning: v })}
                   />
                 </Row>
-                <Row title="What Prometheus remembers" desc="In any chat, ask “What do you remember about me?”, or say “Remember that…” / “Forget…”. A page to browse and edit memories is coming.">
-                  <Soon />
-                </Row>
-                <p className="mt-4 text-[13px] leading-relaxed text-mu">Memory is stored on this computer. To turn it off for one chat, right-click the chat in the sidebar and choose “Memory in this chat”, or type /memory off. Turning memory off keeps saved memories but stops saving and using them.</p>
+                <p className="mt-4 text-[13px] leading-relaxed text-mu">Memory is stored on this computer. In any chat you can just say “Remember that…” or “Forget…”. To turn memory off for one chat, right-click the chat in the sidebar and untick “Memory in this chat”.</p>
+                <MemoryManager projects={projects} enabled={s.memoryEnabled} />
               </>
             )}
 

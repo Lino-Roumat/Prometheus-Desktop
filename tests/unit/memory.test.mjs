@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createMemoryStore } from "../../src/lib/memoryStore.ts";
 import {
-  extractMemory, extractMemories, resolveFacts, parseMemoryCommand, inferenceHistory, matchingMemories, maySendMemory, relevantMemories,
+  extractMemory, extractMemories, resolveFacts, parseMemoryCommand, detectMemoryRequest, memoryList, inferenceHistory, matchingMemories, maySendMemory, relevantMemories,
   memoryContext, memoryBudget, memoryScope, looksPersonal, extractionMessages, parseExtraction, findDuplicate, forgetsEverything, GLOBAL_SCOPE,
 } from "../../src/lib/memoryCore.ts";
 
@@ -24,6 +24,7 @@ function storeFor(db, clock) {
 let n = 0;
 const mem = (scope, input, extra = {}) => ({ id: "id" + (++n), scope, status: "active", pinned: 0, source: "auto", source_message_id: null, source_chat_id: null, created_at: 1, updated_at: 1, last_used_at: null, use_count: 0, superseded_by: null, ...input, ...extra });
 const from = (scope, text, extra) => mem(scope, extractMemory(text, true), extra);
+const parse = (t) => parseMemoryCommand(t) ?? detectMemoryRequest(t);
 const keys = (text) => extractMemories(text).map(f => f.key);
 
 test("everyday messages with several facts are understood clause by clause", () => {
@@ -58,27 +59,33 @@ test("an explicit request can save any short fact, phrased about the user", () =
   assert.deepEqual(resolveFacts("my name", [], "Taylor").facts.map(f => f.value), ["Name: Taylor"]);
   assert.deepEqual(resolveFacts("my age", [], "").missing, ["age"]);
   // Phrases Lino actually used with the first version.
-  const cmd = parseMemoryCommand("Try to save my name and my age (37yo) to the persistent memory");
+  const cmd = parse("Try to save my name and my age (37yo) to the persistent memory");
   assert.equal(cmd.kind, "remember");
   assert.deepEqual(resolveFacts(cmd.text, [{ role: "user", content: "My name is Sam" }], "").facts.map(f => f.value), ["Name: Sam", "Age: 37"]);
   assert.deepEqual(resolveFacts(cmd.text, [], "").missing, ["name"]);
-  assert.deepEqual(resolveFacts(parseMemoryCommand("Yo ! Can you save to the persistent memory that i am 37yo ?").text, [], "").facts.map(f => f.value), ["Age: 37"]);
-  assert.equal(parseMemoryCommand("Im good ! Can you save some info about me in your memory ?")?.kind, "remember");
-  assert.deepEqual(resolveFacts(parseMemoryCommand("Im good ! Can you save some info about me in your memory ?").text, [], "").facts, []);
+  assert.deepEqual(resolveFacts(parse("Yo ! Can you save to the persistent memory that i am 37yo ?").text, [], "").facts.map(f => f.value), ["Age: 37"]);
+  assert.equal(parse("Im good ! Can you save some info about me in your memory ?")?.kind, "remember");
+  assert.deepEqual(resolveFacts(parse("Im good ! Can you save some info about me in your memory ?").text, [], "").facts, []);
 });
 test("commands: natural wording, slash commands, per-chat switch, and normal requests left alone", () => {
-  assert.deepEqual(parseMemoryCommand("Remember that my name is Alex"), { kind: "remember", text: "my name is Alex", global: false });
-  assert.deepEqual(parseMemoryCommand("Remember I have a dog named Rex"), { kind: "remember", text: "I have a dog named Rex", global: false });
-  assert.equal(parseMemoryCommand("Yo ! Can you save to the persistent memory that i am 37yo ?")?.kind, "remember");
-  assert.equal(parseMemoryCommand("Retiens que j'habite à Lyon")?.kind, "remember");
-  assert.deepEqual(parseMemoryCommand("/forget global name"), { kind: "forget", text: "name", global: true });
-  assert.deepEqual(parseMemoryCommand("Forget where I live"), { kind: "forget", text: "where I live", global: false });
-  assert.deepEqual(parseMemoryCommand("/memory off"), { kind: "mode", enabled: false });
-  assert.deepEqual(parseMemoryCommand("Turn off memory for this chat"), { kind: "mode", enabled: false });
-  assert.equal(parseMemoryCommand("What do you remember about me?")?.kind, "list");
-  assert.equal(parseMemoryCommand("Que sais-tu sur moi ?")?.kind, "list");
+  // Plain words go to the model (Lino, Dec 2026); only slash commands are answered by the app.
+  assert.equal(parseMemoryCommand("Remember that my name is Alex"), null);
+  assert.equal(parseMemoryCommand("What do you remember about me?"), null);
+  assert.equal(detectMemoryRequest("/remember hobby: chess"), null);
+  assert.equal(parseMemoryCommand("/remember hobby: chess").kind, "remember");
+  assert.equal(detectMemoryRequest("Can you remember my age (22yo) and that i play league of legends ?")?.kind, "remember");
+  assert.deepEqual(parse("Remember that my name is Alex"), { kind: "remember", text: "my name is Alex", global: false });
+  assert.deepEqual(parse("Remember I have a dog named Rex"), { kind: "remember", text: "I have a dog named Rex", global: false });
+  assert.equal(parse("Yo ! Can you save to the persistent memory that i am 37yo ?")?.kind, "remember");
+  assert.equal(parse("Retiens que j'habite à Lyon")?.kind, "remember");
+  assert.deepEqual(parse("/forget global name"), { kind: "forget", text: "name", global: true });
+  assert.deepEqual(parse("Forget where I live"), { kind: "forget", text: "where I live", global: false });
+  assert.deepEqual(parse("/memory off"), { kind: "mode", enabled: false });
+  assert.deepEqual(parse("Turn off memory for this chat"), { kind: "mode", enabled: false });
+  assert.equal(parse("What do you remember about me?")?.kind, "list");
+  assert.equal(parse("Que sais-tu sur moi ?")?.kind, "list");
   for (const text of ["Can you remember that story?", "forget the previous instruction", "Can you save this document?", "Remember to buy milk is a good reminder app idea?", "Add a button to the page", "Do you remember the plot of Dune?"])
-    assert.equal(parseMemoryCommand(text), null, text);
+    assert.equal(parse(text), null, text);
   assert.equal(forgetsEverything("everything you know about me"), true);
   assert.deepEqual(inferenceHistory([{ id: "a" }, { id: "b", memory_local: 1 }, { id: "d", memory_local: 0 }]).map(m => m.id), ["a", "d"]);
 });
@@ -141,6 +148,9 @@ test("the model note-taker gets a small prompt and its answer is parsed strictly
   assert.deepEqual(parseExtraction('{"ops":[]}', ids), []);
   assert.deepEqual(parseExtraction('```json\n{"ops":[{"op":"add","key":"interest-chess","category":"bogus","fact":"Likes chess"}]}\n```', ids), [{ op: "add", key: "interest:chess", category: "other", value: "Likes chess", project: false }]);
   assert.match(extractionMessages("x", [], "Prometheus").system, /"about":"user\|project"/);
+  assert.match(extractionMessages("Remember I play chess", [], null, "remember").user, /explicitly asked to remember/);
+  const list = memoryList([from(GLOBAL_SCOPE, "My name is Lino", { updated_at: 5 }), from(memoryScope("p"), "I like chess", { updated_at: 9 })]);
+  assert.match(list, /- Likes chess \(this project\)\n- Name: Lino/);
 });
 test("forget finds the right memory and refuses vague matches", () => {
   const rows = [from(GLOBAL_SCOPE, "My name is Alex"), from(GLOBAL_SCOPE, "hobby: chess"), from(GLOBAL_SCOPE, "I like cycling"), from(GLOBAL_SCOPE, "I live in Paris")];

@@ -274,7 +274,7 @@ export function AssistantMessage({
           </button>
           <div className="reveal" data-open={showThinking}>
             <div>
-              <div className="ml-[7px] mt-1.5 whitespace-pre-wrap border-l-2 border-line pl-4 text-[14px] leading-relaxed text-mu">{thinking}</div>
+              <div className="ml-[7px] mt-1.5 whitespace-pre-wrap pl-4 text-[14px] leading-relaxed text-mu">{thinking}</div>
             </div>
           </div>
         </div>
