@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { FileText, MessageSquare, NotebookPen, Search, Sparkles, X } from "./icons";
 import { ProjectsIcon } from "./comet";
+import { Mascot } from "./Mascot";
 import type { Chat, Note, Project } from "../lib/types";
 import type { Creation } from "../lib/creations";
 import { searchWorkspace, type SearchKind, type SearchResult } from "../lib/search";
@@ -262,7 +263,7 @@ export function SearchModal({
           {hits.length === 0 && (
             <div className="flex animate-fade-in flex-col items-center px-6 py-12 text-center" data-testid="search-empty">
               <span className="mb-3 flex h-11 w-11 items-center justify-center rounded-ctl bg-hover text-mu">
-                <Search size={19} />
+                {q.trim() && searchResult.query !== q.trim() && failedQuery !== q.trim() ? <Mascot state="searching" size={40} /> : <Search size={19} />}
               </span>
               <div className="text-[14px] font-semibold">{q.trim() && failedQuery === q.trim() ? "Search unavailable" : q.trim() && searchResult.query !== q.trim() ? "Searching…" : q.trim() ? "No results" : "Nothing here yet"}</div>
               <div className="mt-1 text-[13px] text-mu">

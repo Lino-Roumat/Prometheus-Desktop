@@ -1,3 +1,4 @@
+import type { MascotState } from "./mascotMotion";
 import { db, updateChat } from "./db";
 import type { Chat, Message, Settings } from "./types";
 import { parseCloud } from "./providers";
@@ -24,17 +25,17 @@ export async function collectMemoryContext(settings: Settings, chat: Chat, model
   return memoryContext(context, Math.min(800, Math.floor(settings.numCtx / 4)));
 }
 
-export async function rememberStatement(settings: Settings, chat: Chat, msg: Message, edited = false) {
+export async function rememberStatement(settings: Settings, chat: Chat, msg: Message, edited = false, onActivity?: (state: MascotState) => void) {
   if (!mayUseMemory(settings.memoryEnabled, chat.memory_disabled) || msg.role !== "user" || msg.memory_local || msg.attachments) return;
   const scope = memoryScope(chat.project_id);
   const candidate = extractMemory(msg.content);
-  if (candidate) await memoryStore.save(scope, candidate, msg.id, false, msg.created_at);
+  if (candidate) { onActivity?.("memory"); await memoryStore.save(scope, candidate, msg.id, false, msg.created_at); }
   // Do not remove the previous record until a replacement has been saved successfully.
-  if (edited) await memoryStore.removeAutomaticSource(scope, msg.id, candidate?.key ?? null);
+  if (edited) { onActivity?.("memory"); await memoryStore.removeAutomaticSource(scope, msg.id, candidate?.key ?? null); }
 }
 
 /** Commands are resolved locally and never need a model. Forget remains available while disabled. */
-export async function executeMemoryCommand(command: MemoryCommand, settings: Settings, chat: Chat, msg: Message): Promise<string> {
+export async function executeMemoryCommand(command: MemoryCommand, settings: Settings, chat: Chat, msg: Message, onActivity?: (state: MascotState) => void): Promise<string> {
   const enabled = mayUseMemory(settings.memoryEnabled, chat.memory_disabled);
   if (command.kind === "mode") {
     await updateChat({ id: chat.id, memory_disabled: command.enabled ? 0 : 1 });
@@ -48,6 +49,7 @@ export async function executeMemoryCommand(command: MemoryCommand, settings: Set
   const scope = command.global ? GLOBAL_SCOPE : memoryScope(chat.project_id);
   const label = scope === GLOBAL_SCOPE ? "personal" : "project";
   if (command.kind === "list") {
+    onActivity?.("searching");
     const rows = await memoryStore.list(scope);
     if (!rows.length) return `No saved ${label} memories.`;
     return `Saved ${label} memories (${rows.length}):\n\n` + rows.slice(0, 30).map((m) => "- " + m.value).join("\n") + (rows.length > 30 ? "\n\nShowing the 30 most recent." : "");
@@ -56,15 +58,18 @@ export async function executeMemoryCommand(command: MemoryCommand, settings: Set
     if (!enabled) return "Memory is disabled. Enable it in Settings > Memory and use /memory on for this conversation before saving.";
     const candidate = extractMemory(command.text, true);
     if (!candidate) return "I couldn't safely save that memory. Use one short fact or a named entry such as /remember hobby: chess. Do not store passwords or API keys.";
+    onActivity?.("memory");
     const changed = await memoryStore.save(scope, candidate, msg.id, true);
     return changed ? `Saved or updated your ${label} memory locally.` : "That memory is already saved.";
   }
   if (/^all memories[.!]?$/i.test(command.text)) {
+    onActivity?.("memory");
     const count = await memoryStore.clear(scope);
     return `Deleted ${count} saved ${label} memories. Existing chat messages are unchanged.`;
   }
   const matches = matchingMemories(await memoryStore.list(scope), command.text);
   if (matches.length !== 1) return matches.length ? "More than one memory matches. Specify its exact label or statement." : `No matching ${label} memory was found.`;
+  onActivity?.("memory");
   await memoryStore.remove(scope, matches[0].key);
   return `Forgot that ${label} memory. Existing chat messages are unchanged.`;
 }

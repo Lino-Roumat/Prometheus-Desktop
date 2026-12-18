@@ -161,6 +161,17 @@ for (const mode of ["light", "dark"]) {
   check(`${M} choosing Frost changes the accent`, before !== after, `${before} -> ${after}`);
   check(`${M} companion saved`, JSON.parse(db.prepare("SELECT value FROM settings WHERE key='companion'").get()?.value ?? "null") === "frost");
   await shot(page, `${mode}-wide-12-settings-frost`);
+  const preview = page.getByTestId("motion-preview");
+  for (const [label, activity] of [["Thinking","thinking"],["Writing","writing"],["Speaking","speaking"],["Coding","coding"],["Searching","searching"],["Memory","memory"],["Saving","saving"],["Sleeping","sleeping"],["Success","celebrate"],["Error","error"],["Idle","idle"]]) {
+    await preview.getByRole("button", { name: label, exact: true }).click();
+    check(M + " companion preview: " + label, await preview.locator('svg[data-companion="frost"][data-activity="' + activity + '"]').count() === 1);
+  }
+  await preview.getByRole("button", { name: "Speaking", exact: true }).click();
+  check(M + " speaking uses a mouth animation", await preview.locator(".companion-mouth").evaluate(el => getComputedStyle(el).animationName === "companion-mouth"));
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  check(M + " reduced motion stops companion animations", await preview.locator(".companion-mouth").evaluate(el => getComputedStyle(el).animationName === "none"));
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await shot(page, mode + "-wide-13-motion-preview");
 
   check(`${M} no React errors`, errors.length === 0, JSON.stringify(errors.slice(0, 3)));
   await browser.close();

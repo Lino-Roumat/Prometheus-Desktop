@@ -29,6 +29,7 @@ import { parseSegments } from "../lib/creations";
 import { Button, IconBtn, MenuItem, MenuLabel, Popover, Divider, SectionLabel } from "./ui";
 import { UsageBadge } from "./UsageCard";
 import { Mascot, type MascotState } from "./Mascot";
+import { messageMascotState, MASCOT_LABELS } from "../lib/mascotMotion";
 import { CapabilityBadges } from "./ModelDropdown";
 import type { Message, ModelInfo } from "../lib/types";
 import { parseAttachments } from "../lib/attachments";
@@ -215,7 +216,9 @@ export function AssistantMessage({
   actions,
   thoughtsOpen = false,
   creationUi,
+  activity,
 }: {
+  activity?: MascotState;
   creationUi?: CreationUi;
   msg: Message;
   streaming?: boolean;
@@ -237,17 +240,9 @@ export function AssistantMessage({
   const showThinking = userOpen ?? thoughtsOpen;
   const openFence = ((msg.content.match(/```/g) ?? []).length % 2) === 1;
   const stopped = msg.error === STOPPED_RESPONSE;
-  const mascotState: MascotState = msg.error && !stopped
-    ? "error"
-    : streaming
-      ? msg.content
-        ? openFence
-          ? "coding"
-          : "speaking"
-        : "thinking"
-      : "idle";
+  const mascotState = messageMascotState({ failed: !!msg.error, stopped, speaking, streaming: !!streaming, content: msg.content, activity });
   const thoughtLabel = thinkingNow
-    ? "Thinking…"
+    ? MASCOT_LABELS[mascotState] + "…"
     : msg.thinking_ms
       ? `Thought for ${formatDuration(msg.thinking_ms)}`
       : "Thoughts";
@@ -255,7 +250,7 @@ export function AssistantMessage({
 
   return (
     <div id={"message-" + msg.id} className={`group/msg flex gap-3 ${streaming ? "animate-msg-in" : ""}`} data-testid="assistant-message">
-      <span className={`mt-0.5 inline-flex h-7 shrink-0 ${!streaming && Date.now() - msg.created_at < 2500 ? "mascot-hop" : ""}`}>
+      <span className="mt-0.5 inline-flex h-7 shrink-0">
         <Mascot state={mascotState} size={28} />
       </span>
       <div className="min-w-0 flex-1">
@@ -279,7 +274,7 @@ export function AssistantMessage({
       <div className={`prose max-w-none text-[16px] ${thinking ? "" : "pt-0.5"} ${streaming && msg.content && !openFence ? "streaming-caret" : ""}`}>
         {streaming && !msg.content && !thinking && (
           <div className="-mt-1 flex h-8 items-center text-[14px]" data-testid="waiting">
-            <span className="shimmer-text">Thinking…</span>
+            <span className="shimmer-text">{MASCOT_LABELS[mascotState]}…</span>
           </div>
         )}
         {msg.content
