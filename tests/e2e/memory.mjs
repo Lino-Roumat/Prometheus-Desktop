@@ -84,18 +84,33 @@ try {
   await page.waitForTimeout(200);
   assert.equal(await memoryRequests(), beforeNotes);
 
-  // Explicit commands are handled by the app, without asking the model.
+  // Slash commands are still handled by the app itself.
   const before = await requests();
   await send("/remember hobby: chess", "Got it, I'll remember that.");
-  await send("Remember that my sister is called Emma", "Their sister is Emma");
   assert.equal(await requests(), before);
   await normal("Can you suggest a new hobby?");
   assert.match(await sys(), /Hobby: chess/);
   assert.equal((await payload()).some(m => m.role === "user" && m.content.includes("/remember")), false);
-  await send("Forget my hobby", "Done, I forgot: Hobby: chess");
-  assert.equal(value("custom:hobby"), undefined);
-  await send("What do you remember about me?", "About you");
-  await page.getByText("Has a puppy named Max", { exact: false }).last().waitFor();
+
+  // Plain words go to the model, which answers; Prometheus saves right after (Lino, Dec 2026).
+  await queueNote('{"ops":[{"op":"update","id":"{{id:Age}}","fact":"Age: 22"},{"op":"add","key":"interest:league-of-legends","category":"interest","fact":"Plays League of Legends"}]}');
+  await normal("Can you remember my age (22yo) and that i play league of legends ?");
+  assert.match(await sys(), /The user is asking you to remember something/);
+  await waitFor(() => value("age") === "Age: 22" && value("interest:league-of-legends") === "Plays League of Legends", "the requested memories");
+  await notice.getByText("Saved to memory: Age: 22 · Plays League of Legends").waitFor();
+  assert.equal(all().find(m => m.key === "age").source, "explicit");
+  // If the model gives nothing usable, the app's own understanding still saves what was asked.
+  await normal("Remember that my sister is called Emma");
+  await waitFor(() => value("family:sister") === "Their sister is Emma", "the fallback save");
+  await notice.getByText("Saved to memory: Their sister is Emma").waitFor();
+  await queueNote('{"ops":[{"op":"delete","id":"{{id:Hobby}}"}]}');
+  await normal("Forget my hobby please");
+  assert.match(await sys(), /The user is asking you to forget something/);
+  await waitFor(() => value("custom:hobby") === undefined, "the forgotten hobby");
+  await notice.getByText("Memory updated: forgot Hobby: chess").waitFor();
+  await normal("What do you remember about me?");
+  assert.match(await sys(), /Everything saved about the user/);
+  assert.match(await sys(), /- Has a puppy named Max/);
 
   // Per-chat switch from the sidebar menu.
   await newChat();
@@ -112,13 +127,11 @@ try {
   await normal("What is my name?");
   assert.match(await sys(), /Name: Alex/);
 
-  // Phrases Lino used with the first version.
+  // Phrases Lino used with the first version: the model answers, the app saves what it can.
   await newChat();
-  const beforeNatural = await requests();
-  await send("Im good ! Can you save some info about me in your memory ?", "Tell me a short fact");
-  await send("Try to save my name and my age (37yo) to the persistent memory", "Got it, I'll remember that.");
-  assert.equal(await requests(), beforeNatural);
-  assert.equal(value("age"), "Age: 37");
+  await normal("Im good ! Can you save some info about me in your memory ?");
+  await normal("Try to save my name and my age (37yo) to the persistent memory");
+  await waitFor(() => value("age") === "Age: 37", "the age");
   assert.equal(value("name"), "Name: Alex");
 
   // Basic mode: no model notes at all.
@@ -152,15 +165,46 @@ try {
   await newChat();
   await send("How old am I?", "Cloud answer to: How old am I?");
   assert.match(await remoteSystem(), /Age: 37/);
-  await send("Could you forget my age?", "Done, I forgot: Age: 37");
-  assert.equal(value("age"), undefined);
+  await send("Could you forget my age?", "Cloud answer to: Could you forget my age?");
+  await waitFor(() => value("age") === undefined, "the forgotten age");
+
+  // Memory manager in Settings > Memory: add, edit, pin, delete, search.
+  await side.getByText("Settings", { exact: true }).click();
+  await page.getByRole("button", { name: "Memory", exact: true }).click();
+  const manager = page.getByTestId("memory-manager");
+  await manager.getByText("Plays League of Legends").waitFor();
+  await manager.getByRole("button", { name: "Add memory" }).click();
+  await manager.getByLabel("Memory", { exact: true }).fill("Favourite food is ramen");
+  await manager.getByLabel("Kind").selectOption("preference");
+  await manager.getByRole("button", { name: "Save" }).click();
+  await manager.getByText("Favourite food is ramen").waitFor();
+  assert.equal(all().find(m => m.value === "Favourite food is ramen").source, "manual");
+  await manager.getByTestId("memory-row").filter({ hasText: "Favourite food is ramen" }).getByTestId("memory-edit").click();
+  await manager.getByLabel("Memory", { exact: true }).fill("Favourite food is spicy ramen");
+  await manager.getByRole("button", { name: "Save" }).click();
+  await manager.getByText("Favourite food is spicy ramen").waitFor();
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM memories WHERE value='Favourite food is ramen' AND status='superseded'").get().n, 1);
+  await manager.getByTestId("memory-row").filter({ hasText: "spicy ramen" }).getByTestId("memory-pin").click();
+  await waitFor(() => all().find(m => /spicy ramen/.test(m.value))?.pinned === 1, "the pin");
+  await manager.getByTestId("memory-row").filter({ hasText: "Their sister is Emma" }).getByTestId("memory-delete").click();
+  await waitFor(() => value("family:sister") === undefined, "the deleted memory");
+  await manager.getByPlaceholder("Search memories").fill("league");
+  await waitFor(() => true, "");
+  assert.equal(await manager.getByTestId("memory-row").count(), 1);
+  await manager.getByPlaceholder("Search memories").fill("");
 
   // Survives a restart.
   await page.reload();
   await composer.waitFor();
   assert.equal(value("name"), "Name: Alex");
+  await side.getByText("Settings", { exact: true }).click();
+  await page.getByRole("button", { name: "Memory", exact: true }).click();
+  await page.getByRole("button", { name: "Delete all memories" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Delete all" }).click();
+  await page.getByText("Nothing saved yet").waitFor();
+  assert.equal(all().length, 0);
   assert.equal(errors.length, 0, errors.join("\n"));
-  console.log("PASS memory v2: on by default, multi-fact notes, smart model notes and updates, relevant recall, commands, per-chat switch, Basic mode, remote consent");
+  console.log("PASS memory v2 + manager: on by default, multi-fact notes, smart model notes and updates, relevant recall, commands, per-chat switch, Basic mode, remote consent");
 } finally {
   await browser.close();
   server.close();
