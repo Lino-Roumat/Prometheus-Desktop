@@ -109,6 +109,8 @@ export interface Settings {
   responseStyle: "balanced" | "concise" | "detailed";
   memoryEnabled: boolean;
   memoryAllowRemote: boolean;
+  /** smart: the chat model also takes short notes after answers; basic: instant rules only */
+  memoryLearning?: "smart" | "basic";
   webSearchEnabled?: boolean;
   webSearchUrl?: string;
   webSearchResults?: number;
@@ -155,8 +157,9 @@ export const DEFAULT_SETTINGS: Settings = {
   backgroundOpacity: 35,
   displayName: "",
   responseStyle: "balanced",
-  memoryEnabled: false,
+  memoryEnabled: true,
   memoryAllowRemote: false,
+  memoryLearning: "smart",
   webSearchEnabled: false,
   webSearchUrl: "",
   webSearchResults: 5,

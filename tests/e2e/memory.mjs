@@ -1,4 +1,4 @@
-// Memory integration: actual migrated SQLite, existing chat and settings, fake inference engine.
+// Memory v2 integration: real migrated SQLite, the real app in Chromium, a fake model engine.
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { execSync } from "node:child_process";
@@ -16,109 +16,151 @@ page.on("pageerror", e => errors.push(e.message));
 await page.addInitScript(initScript(port));
 const composer = page.locator("textarea").last();
 const side = page.locator("aside");
-const newChat = async () => { await side.getByText("New chat", {exact:true}).first().click(); await composer.waitFor(); };
-const stop = page.getByRole("button",{name:"Stop",exact:true});
+const newChat = async () => { await side.getByText("New chat", { exact: true }).first().click(); await composer.waitFor(); };
+const stop = page.getByRole("button", { name: "Stop", exact: true });
 const send = async (text, reply) => {
   await composer.fill(text);
   await page.waitForFunction(() => !!document.querySelector('button[aria-label="Send"]') && !document.querySelector('button[aria-label="Send"]').disabled);
   await composer.press("Enter");
-  await page.getByText(reply, {exact:false}).first().waitFor();
-  await stop.waitFor({state:"detached"});
+  await page.getByText(reply, { exact: false }).first().waitFor();
+  await stop.waitFor({ state: "detached" });
 };
-const normal = (text) => send(text,"Mock answer to: "+text);
-const all = () => db.prepare("SELECT * FROM memories ORDER BY key").all();
+const normal = (text) => send(text, "Mock answer to: " + text);
+const all = () => db.prepare("SELECT * FROM memories WHERE status='active' ORDER BY key").all();
+const value = (key) => all().find(m => m.key === key)?.value;
 const requests = () => page.evaluate(() => window.__chatReqs.length);
+const memoryRequests = () => page.evaluate(() => (window.__memoryReqs || []).length);
 const payload = () => page.evaluate(() => window.__chatReqs.at(-1).messages);
 const sys = async () => (await payload())[0].content;
+const queueNote = (json) => page.evaluate((j) => { (window.__memoryReplies = window.__memoryReplies || []).push(j); }, json);
+const waitFor = async (fn, what) => { for (let i = 0; i < 100; i++) { if (fn()) return; await page.waitForTimeout(50); } throw new Error("Timed out waiting for " + what); };
+const notice = page.getByTestId("chat-operation-status");
 try {
   await page.goto(process.env.APP_URL ?? "http://localhost:1420");
   await composer.waitFor();
-  await normal("My name is Unstored");
-  assert.equal(all().length,0);
-  await side.getByText("Settings",{exact:true}).click();
-  await page.getByRole("button",{name:"Memory",exact:true}).click();
-  const enable = page.getByRole("switch",{name:"Remember across chats"});
-  assert.equal(await enable.getAttribute("aria-checked"),"false");
-  await enable.click();
+
+  // On by default (Lino's choice), with remote models still off.
+  await side.getByText("Settings", { exact: true }).click();
+  await page.getByRole("button", { name: "Memory", exact: true }).click();
+  assert.equal(await page.getByRole("switch", { name: "Remember across chats" }).getAttribute("aria-checked"), "true");
+  assert.equal(await page.getByRole("switch", { name: "Allow memory with remote models" }).getAttribute("aria-checked"), "false");
+
+  // A normal, chatty message with several facts: the case that saved nothing before.
   await newChat();
-  await normal("My name is Alex");
-  assert.equal(all()[0].value,"My name is Alex");
+  await normal("Hi, I'm Alex, I'm 19 and I live in Bordeaux.");
+  assert.equal(value("name"), "Name: Alex");
+  assert.equal(value("age"), "Age: 19");
+  assert.equal(value("location"), "Lives in Bordeaux");
+  assert.match(await sys(), /Prometheus just saved from this message: Name: Alex; Age: 19; Lives in Bordeaux/);
+
+  // Recall in a new chat: only related facts, as a short note.
   await newChat();
-  await normal("What is my name?");
-  assert.match(await sys(),/My name is Alex/);
-  const before=await requests();
-  await send("/remember hobby: chess","Saved or updated your personal memory locally.");
-  assert.equal(await requests(),before);
-  assert.equal(all().length,2);
-  await normal("Can you suggest a hobby?");
-  assert.match(await sys(),/hobby: chess/);
-  assert.equal((await payload()).some(m=>m.role==="user" && m.content.includes("/remember")),false);
-  assert.doesNotMatch(await sys(),/My name is Alex/);
-  await send("/forget hobby","Forgot that personal memory.");
-  assert.equal(all().length,1);
-  await send("/memory off","Memory is disabled for this conversation.");
+  await normal("Where do I live?");
+  let s = await sys();
+  assert.match(s, /What you know about the user/);
+  assert.match(s, /- Lives in Bordeaux/);
+  assert.match(s, /- Name: Alex/, "the name is a core fact");
+  assert.doesNotMatch(s, /Age: 19/, "unrelated facts stay out");
+
+  // Smart notes: after the answer, the model writes down what the rules can't catch.
+  await queueNote('{"ops":[{"op":"add","key":"pet","category":"personal","fact":"Has a puppy named Max"}]}');
+  await normal("We adopted a puppy last week, his name is Max and he is so cute");
+  await waitFor(() => value("pet") === "Has a puppy named Max", "the model note");
+  await notice.getByText("Saved to memory: Has a puppy named Max").waitFor();
+  const memReq = await page.evaluate(() => window.__memoryReqs.at(-1));
+  assert.equal(memReq.temperature, 0);
+  assert.match(memReq.messages[1].content, /USER MESSAGE:\nWe adopted a puppy/);
+
+  // The model updates a contradicted memory instead of adding a second one.
+  await queueNote('{"ops":[{"op":"update","id":"{{id:Lives in}}","fact":"Lives in Lyon"}]}');
+  await normal("Big news: we just finished moving our whole family down to Lyon");
+  await waitFor(() => value("location") === "Lives in Lyon", "the updated city");
+  assert.equal(all().filter(m => /Lives in/.test(m.value)).length, 1);
+  assert.equal(db.prepare("SELECT value FROM memories WHERE key='location' AND status='superseded'").get().value, "Lives in Bordeaux");
+
+  // Questions that are not about the person never wake the note-taker.
+  const beforeNotes = await memoryRequests();
+  await normal("Explain how volcanoes form");
+  await page.waitForTimeout(200);
+  assert.equal(await memoryRequests(), beforeNotes);
+
+  // Explicit commands are handled by the app, without asking the model.
+  const before = await requests();
+  await send("/remember hobby: chess", "Got it, I'll remember that.");
+  await send("Remember that my sister is called Emma", "Their sister is Emma");
+  assert.equal(await requests(), before);
+  await normal("Can you suggest a new hobby?");
+  assert.match(await sys(), /Hobby: chess/);
+  assert.equal((await payload()).some(m => m.role === "user" && m.content.includes("/remember")), false);
+  await send("Forget my hobby", "Done, I forgot: Hobby: chess");
+  assert.equal(value("custom:hobby"), undefined);
+  await send("What do you remember about me?", "About you");
+  await page.getByText("Has a puppy named Max", { exact: false }).last().waitFor();
+
+  // Per-chat switch from the sidebar menu.
+  await newChat();
+  await normal("Tell me a joke");
+  const row = side.getByText("Chat Tell", { exact: false }).first();
+  await row.click({ button: "right" });
+  await page.getByText("Memory in this chat", { exact: true }).click();
+  await waitFor(() => db.prepare("SELECT COUNT(*) AS n FROM chats WHERE memory_disabled=1").get().n === 1, "the chat switch");
   await normal("My name is Ignored");
-  assert.equal(all()[0].value,"My name is Alex");
-  await normal("Tell me my name");
-  assert.doesNotMatch(await sys(),/Relevant saved user memories/);
-  await newChat();
+  assert.equal(value("name"), "Name: Alex");
   await normal("What is my name?");
-  assert.match(await sys(),/My name is Alex/);
-  await page.reload();
-  await composer.waitFor();
-  await newChat();
-  await normal("My name is Marie");
-  assert.equal(all().length,1);
-  assert.equal(all()[0].value,"My name is Marie");
-  await newChat();
+  assert.doesNotMatch(await sys(), /What you know about the user/);
+  await send("/memory on", "Memory is on for this chat.");
   await normal("What is my name?");
-  assert.match(await sys(),/My name is Marie/);
-  // Reproduce natural requests in ordinary language, without the model inventing acknowledgments.
+  assert.match(await sys(), /Name: Alex/);
+
+  // Phrases Lino used with the first version.
   await newChat();
   const beforeNatural = await requests();
   await send("Im good ! Can you save some info about me in your memory ?", "Tell me a short fact");
-  await send("Try to save my name and my age (37yo) to the persistent memory", "Saved or updated your personal memory locally.");
-  assert.equal(await requests(),beforeNatural);
-  assert.equal(all().find(m=>m.key==="age").value,"I am 37 years old");
-  assert.equal(all().find(m=>m.key==="name").value,"My name is Marie");
-  await newChat();
-  await normal("How old am I?");
-  assert.match(await sys(),/I am 37 years old/);
-  assert.match(await sys(),/Prometheus manages persistent memory locally/);
-  await send("Yo ! Can you save to the persistent memory that i am 38yo ?", "Saved or updated your personal memory locally.");
-  assert.equal(all().find(m=>m.key==="age").value,"I am 38 years old");
-  await send("What do you remember about me?", "Saved personal memories (2)");
+  await send("Try to save my name and my age (37yo) to the persistent memory", "Got it, I'll remember that.");
+  assert.equal(await requests(), beforeNatural);
+  assert.equal(value("age"), "Age: 37");
+  assert.equal(value("name"), "Name: Alex");
 
-  // Run the same flow through the actual provider routing layer using a fake remote model.
-  // 127.0.0.2 is deliberately classified as remote by the app's strict loopback allowlist.
-  const provider = {id:"memory-test",kind:"openai",name:"Memory test cloud",baseUrl:"http://127.0.0.2:5193/v1",models:[{id:"gpt-4o",name:"gpt-4o",vision:false,thinking:false,context_length:8192}],enabled:["gpt-4o"]};
-  const pref=db.prepare("INSERT INTO settings (key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value");
-  pref.run("providers",JSON.stringify([provider]));
-  pref.run("defaultModel",JSON.stringify("cloud::memory-test::gpt-4o"));
-  pref.run("memoryAllowRemote","false");
-  await page.addInitScript(key=>{window.__keys={"memory-test":key}},KEY);
+  // Basic mode: no model notes at all.
+  await side.getByText("Settings", { exact: true }).click();
+  await page.getByRole("button", { name: "Memory", exact: true }).click();
+  await page.getByTestId("memory-learning-basic").click();
+  await newChat();
+  const beforeBasic = await memoryRequests();
+  await normal("We are thinking about getting a second puppy soon");
+  await page.waitForTimeout(200);
+  assert.equal(await memoryRequests(), beforeBasic);
+
+  // Remote models: nothing saved is sent until the person allows it.
+  const provider = { id: "memory-test", kind: "openai", name: "Memory test cloud", baseUrl: "http://127.0.0.2:5193/v1", models: [{ id: "gpt-4o", name: "gpt-4o", vision: false, thinking: false, context_length: 8192 }], enabled: ["gpt-4o"] };
+  const pref = db.prepare("INSERT INTO settings (key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value");
+  pref.run("providers", JSON.stringify([provider]));
+  pref.run("defaultModel", JSON.stringify("cloud::memory-test::gpt-4o"));
+  pref.run("memoryLearning", JSON.stringify("smart"));
+  await page.addInitScript(key => { window.__keys = { "memory-test": key }; }, KEY);
   await page.reload();
   await newChat();
-  const remoteCount=()=>page.evaluate(()=>window.__providerReqs?.length ?? 0);
-  const remoteSystem=()=>page.evaluate(()=>window.__providerReqs.at(-1).messages[0].content);
-  await send("Can you save to the persistent memory that I am 39yo?", "Saved or updated your personal memory locally.");
-  assert.equal(await remoteCount(),0);
-  assert.equal(all().find(m=>m.key==="age").value,"I am 39 years old");
+  const remoteSystem = () => page.evaluate(() => window.__providerReqs.at(-1).messages[0].content);
+  const remoteNotes = () => page.evaluate(() => (window.__memoryReqs || []).filter(r => r.cmd === "provider_chat").length);
+  await send("How old am I? I'm turning 38 next month", "Cloud answer to:");
+  assert.doesNotMatch(await remoteSystem(), /Age: 37/);
+  await page.waitForTimeout(200);
+  assert.equal(await remoteNotes(), 0, "the note-taker does not send saved facts to a remote model");
+  await side.getByText("Settings", { exact: true }).click();
+  await page.getByRole("button", { name: "Memory", exact: true }).click();
+  await page.getByRole("switch", { name: "Allow memory with remote models" }).click();
   await newChat();
   await send("How old am I?", "Cloud answer to: How old am I?");
-  assert.doesNotMatch(await remoteSystem(),/I am 39 years old/);
-  await side.getByText("Settings",{exact:true}).click();
-  await page.getByRole("button",{name:"Memory",exact:true}).click();
-  await page.getByRole("switch",{name:"Allow memory with remote models"}).click();
-  await newChat();
-  await send("How old am I?", "Cloud answer to: How old am I?");
-  assert.match(await remoteSystem(),/I am 39 years old/);
-  assert.equal(await remoteCount(),2);
-  await send("Could you forget my age?", "Forgot that personal memory.");
-  assert.equal(all().some(m=>m.key==="age"),false);
-  assert.equal(await remoteCount(),2);
-  assert.equal(errors.length,0,errors.join("\n"));
-  console.log("PASS local memories persist, retrieve relevant facts, update, forget, opt out and keep commands out of inference");
+  assert.match(await remoteSystem(), /Age: 37/);
+  await send("Could you forget my age?", "Done, I forgot: Age: 37");
+  assert.equal(value("age"), undefined);
+
+  // Survives a restart.
+  await page.reload();
+  await composer.waitFor();
+  assert.equal(value("name"), "Name: Alex");
+  assert.equal(errors.length, 0, errors.join("\n"));
+  console.log("PASS memory v2: on by default, multi-fact notes, smart model notes and updates, relevant recall, commands, per-chat switch, Basic mode, remote consent");
 } finally {
   await browser.close();
   server.close();

@@ -33,6 +33,7 @@ export const Composer = forwardRef<
     onDraftChange: (change: (draft: ComposerDraft) => ComposerDraft) => void;
     blockedReason?: string;
     operationNotice?: string;
+    operationTone?: "warn" | "info";
     stopDisabled?: boolean;
     stopLabel?: string;
     canSeeImages?: boolean;
@@ -61,7 +62,7 @@ export const Composer = forwardRef<
     home?: boolean;
   }
 >(function Composer(
-  { home = false, onSend, draft, onDraftChange, blockedReason, operationNotice, stopDisabled, stopLabel, canSeeImages = true, onGetModels, onStop, streaming, disabled, placeholder, prompts, onManagePrompts, gauge, modelPicker, thinkingPicker, modelName, privacy, chats, linkedChats, onLinkChat, onUnlinkChat, collections, knowledgeIds, projectKnowledgeIds = [], onToggleCollection },
+  { home = false, onSend, draft, onDraftChange, blockedReason, operationNotice, operationTone = "warn", stopDisabled, stopLabel, canSeeImages = true, onGetModels, onStop, streaming, disabled, placeholder, prompts, onManagePrompts, gauge, modelPicker, thinkingPicker, modelName, privacy, chats, linkedChats, onLinkChat, onUnlinkChat, collections, knowledgeIds, projectKnowledgeIds = [], onToggleCollection },
   handle,
 ) {
   const [panel, setPanel] = useState<null | "chats" | "knowledge">(null);
@@ -201,7 +202,7 @@ export const Composer = forwardRef<
           </div>
         )}
         {(blockedReason || operationNotice || stopLabel) && (
-          <div role="status" data-testid="chat-operation-status" className={`px-5 pt-3 text-[12.5px] leading-relaxed ${operationNotice ? "text-warn" : "text-mu"}`}>
+          <div role="status" data-testid="chat-operation-status" className={`px-5 pt-3 text-[12.5px] leading-relaxed ${operationNotice && operationTone === "warn" ? "text-warn" : "text-mu"}`}>
             {[operationNotice, blockedReason, stopLabel].filter(Boolean).join(" ")}
           </div>
         )}

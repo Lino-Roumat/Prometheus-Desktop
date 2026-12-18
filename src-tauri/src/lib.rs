@@ -95,6 +95,12 @@ fn migrations() -> Vec<Migration> {
             sql: include_str!("../migrations/014_unified_search.sql"),
             kind: MigrationKind::Up,
         },
+        Migration {
+            version: 15,
+            description: "memory v2: ids, history, pins, usage",
+            sql: include_str!("../migrations/015_memory_v2.sql"),
+            kind: MigrationKind::Up,
+        },
     ]
 }
 

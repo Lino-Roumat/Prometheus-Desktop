@@ -56,6 +56,12 @@ export async function loadSettings(): Promise<Settings> {
     s.accent = map[String(s.accent)] ?? "theme";
     await saveSettings({ accent: s.accent, accentV2: true } as unknown as Settings);
   }
+  // Memory v2 (Lino, Dec 2026): memory is on by default for models on this PC. Turn it on once for everyone;
+  // remote models still need their own permission, and people can switch it off again in Settings > Memory.
+  if (!rows.some((r) => r.key === "memoryV2")) {
+    s.memoryEnabled = true;
+    await saveSettings({ memoryEnabled: true, memoryV2: true } as unknown as Settings);
+  }
   // Comet design: the Comet look becomes everyone's starting point once, with the default theme accent so the
   // companion's colour shows. Like the Clay move, people can switch back in Settings > Appearance.
   if (!rows.some((r) => r.key === "cometMigrated")) {
@@ -119,6 +125,10 @@ export async function deleteProject(id: string) {
 // ---------- chats ----------
 export async function listChats(): Promise<Chat[]> {
   return (await db()).select<Chat[]>("SELECT * FROM chats ORDER BY pinned DESC, updated_at DESC");
+}
+
+export async function getChat(id: string): Promise<Chat | null> {
+  return (await (await db()).select<Chat[]>("SELECT * FROM chats WHERE id=$1", [id]))[0] ?? null;
 }
 
 export async function createChat(projectId: string | null, model: string | null): Promise<Chat> {

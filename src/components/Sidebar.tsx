@@ -16,6 +16,7 @@ import {
   Smile,
   Trash2,
   X,
+  Brain,
 } from "./icons";
 import type { Chat, Folder, Project } from "../lib/types";
 import { ContextMenu, type CtxItem } from "./ContextMenu";
@@ -104,6 +105,8 @@ export function Sidebar(props: {
   onRenameChat: (c: Chat, title: string) => void;
   onDeleteChat: (c: Chat) => void;
   onTogglePin: (c: Chat) => void;
+  /** Turn long-term memory on or off for one chat (null when memory is off for every chat in Settings). */
+  onToggleMemory?: ((c: Chat) => void) | null;
   onMoveChat: (c: Chat, folderId: string | null) => void;
   onCreateFolder: (name: string, chatId: string | null) => void;
   onRenameFolder: (f: Folder, name: string) => void;
@@ -167,6 +170,7 @@ export function Sidebar(props: {
         { label: "Rename", icon: <Pencil size={14} />, onClick: () => { setEditText(c.title); setRenamingChat(c.id); } },
         { label: c.pinned ? "Unpin" : "Pin", icon: c.pinned ? <PinOff size={14} /> : <Pin size={14} />, onClick: () => props.onTogglePin(c) },
         { label: "Change icon…", icon: <Smile size={14} />, onClick: () => setIconFor({ chat: c }) },
+        ...(props.onToggleMemory ? [{ label: "Memory in this chat", icon: <Brain size={14} />, checked: c.memory_disabled !== 1, onClick: () => props.onToggleMemory?.(c) } as CtxItem] : []),
         {
           label: "Move to folder",
           icon: <FolderInput size={14} />,

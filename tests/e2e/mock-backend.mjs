@@ -121,6 +121,19 @@ export const initScript = (port) => `
       }
       if (cmd === "ollama_cancel") { cancelled.add(a.requestId); (window.__aborts || {})[a.requestId]?.abort(); return null; }
       if (cmd === "ollama_generate") return "Chat " + (a.messages.filter((m) => m.role === "user").pop()?.content ?? "").split(" ")[0];
+      if ((cmd === "ollama_chat" || cmd === "provider_chat") && /long-term memory of a personal assistant/.test((a.req.messages[0] || {}).content || "")) {
+        // The memory note-taker. Tests queue answers in window.__memoryReplies; "{{id:words}}" becomes the
+        // short id of the listed memory containing those words. Default: nothing to remember.
+        (window.__memoryReqs = window.__memoryReqs || []).push({ cmd, ...a.req });
+        const id = a.onEvent.id; let idx = 0; const send = (m) => window["_" + id]({ index: idx++, message: m });
+        const listing = a.req.messages[1].content;
+        let text = (window.__memoryReplies && window.__memoryReplies.shift()) || '{"ops":[]}';
+        text = text.replace(/[{][{]id:([^}]+)[}][}]/g, (_, w) => (listing.split("\\n").find((l) => l.includes(w)) || "").split(" ")[0]);
+        await sleep(30);
+        send({ type: "token", text });
+        send({ type: "done", promptTokens: 5, outputTokens: 5, evalDurationNs: 1e9, promptEvalDurationNs: 1, loadDurationNs: 1, totalDurationNs: 1e9 });
+        return null;
+      }
       if (cmd === "ollama_chat") {
         window.__chatReqs.push(a.req);
         const id = a.onEvent.id, rid = a.req.request_id;
