@@ -14,6 +14,8 @@ import { PageHeader } from "./components/PageHeader";
 import { Companion, CompanionContext, ProjectsIcon } from "./components/comet";
 import { companionOf } from "./lib/companions";
 import { type MascotState } from "./lib/mascotMotion";
+import { resolveThinking, thinkingOptions } from "./lib/thinking";
+import { ThinkingPicker } from "./components/ThinkingPicker";
 import { Mascot } from "./components/Mascot";
 import { applyAppearance } from "./lib/appearance";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -607,6 +609,7 @@ export default function App() {
   };
 
   const runAssistant = async (run: ChatRun, chat: Chat, history: Message[], model: string, memoryAction?: "new" | "edit") => {
+    const thinkingEffort = resolveThinking(models.find(m => m.name === model), settingsRef.current.thinkingEffort?.[model]);
     const project = projects.find((p) => p.id === chat.project_id) ?? null;
     const lastUser = [...history].reverse().find((m) => m.role === "user");
     const replyTo = lastUser?.id ?? null;
@@ -682,7 +685,7 @@ export default function App() {
           ];
           updateRun(run, { phase: "streaming", activity: undefined });
           const terminal = await awaitChatTerminal(
-            (onEvent) => ollamaChat({ requestId, baseUrl: settings.ollamaUrl, model, messages: payload, temperature: settings.temperature, numCtx: settings.numCtx }, onEvent),
+            (onEvent) => ollamaChat({ requestId, baseUrl: settings.ollamaUrl, model, messages: payload, temperature: settings.temperature, numCtx: settings.numCtx, thinking: thinkingEffort }, onEvent),
             (ev) => {
               if (run.stopped) return;
               firstAt ??= Date.now();
@@ -1726,6 +1729,7 @@ export default function App() {
               knowledgeIds={knowledgeIds}
               projectKnowledgeIds={activeProject ? projectLinks[activeProject.id] ?? [] : []}
               onToggleCollection={toggleCollection}
+              thinkingPicker={<ThinkingPicker options={thinkingOptions(currentModelInfo)} value={settings.thinkingEffort?.[currentModel]} disabled={busy} onChange={value => patchSettings({ thinkingEffort: { ...settingsRef.current.thinkingEffort, [currentModel]: value } })} />}
               modelPicker={
                 <ModelDropdown
                   aliases={settings.modelAliases}

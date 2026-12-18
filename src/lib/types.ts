@@ -83,6 +83,7 @@ export interface Settings {
   systemPrompt: string;
   temperature: number;
   numCtx: number;
+  thinkingEffort?: Record<string, string>;
   themeId: string;
   colorMode: "system" | "light" | "dark";
   appIcon: string;
@@ -163,9 +164,10 @@ export interface ModelInfo {
   family: string | null;
   quantization: string | null;
   capabilities: string[];
+  thinking_values?: (boolean | string)[] | null;
   context_length: number | null;
   /** set for models that come from a provider (OpenAI, OpenRouter, a custom address...) instead of Ollama */
-  cloud?: { providerId: string; providerName: string; kind: string; local: boolean; modelId: string; label: string };
+  cloud?: { providerId: string; providerName: string; kind: string; local: boolean; modelId: string; label: string; reasoningEffort?: boolean; reasoningLevels?: string[] | null };
 }
 
 export interface Collection {

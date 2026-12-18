@@ -250,8 +250,8 @@ export function AssistantMessage({
 
   return (
     <div id={"message-" + msg.id} className={`group/msg flex gap-3 ${streaming ? "animate-msg-in" : ""}`} data-testid="assistant-message">
-      <span className="mt-0.5 inline-flex h-7 shrink-0">
-        <Mascot state={mascotState} size={28} />
+      <span className="mt-0.5 inline-flex h-8 shrink-0 items-center">
+        <Mascot state={mascotState} size={44} />
       </span>
       <div className="min-w-0 flex-1">
       {thinking && (

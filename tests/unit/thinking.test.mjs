@@ -1,0 +1,24 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { thinkingOptions, resolveThinking } from "../../src/lib/thinking.ts";
+const model = (patch = {}) => ({ name: "qwen3:8b", capabilities: ["thinking"], ...patch });
+const ids = m => thinkingOptions(m).map(o => o.id);
+test("models only receive supported native reasoning values", () => {
+  const local = model({ thinking_values: [false, true] });
+  assert.deepEqual(ids(local), ["auto", "off", "on"]);
+  assert.equal(resolveThinking(local, "off"), false);
+  assert.equal(resolveThinking(local, "auto"), undefined);
+  assert.equal(resolveThinking(local, "level:high"), undefined);
+  assert.deepEqual(ids(model({ thinking_values:[false] })), []);
+  assert.deepEqual(ids(model({ thinking_values:[] })), []);
+  const gpt = model({ name:"gpt-oss:20b" });
+  assert.deepEqual(ids(gpt), ["auto", "level:low", "level:medium", "level:high"]);
+  assert.equal(resolveThinking(gpt, "level:high"), "high");
+  assert.deepEqual(ids(model({ capabilities:[] })), []);
+  const cloud = model({ cloud:{ kind:"openrouter", modelId:"x", reasoningEffort:true } });
+  assert.equal(resolveThinking(cloud, "level:medium"), "medium");
+  assert.deepEqual(ids(model({ cloud:{ kind:"custom", modelId:"x" } })), []);
+  const llama = model({ cloud:{ kind:"llamacpp", modelId:"x", reasoningLevels:["none","low","high"] } });
+  assert.deepEqual(ids(llama), ["auto","level:none","level:low","level:high"]);
+  assert.equal(resolveThinking(llama,"level:medium"),undefined);
+});
