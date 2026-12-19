@@ -59,10 +59,9 @@ try {
   assert.equal(await page.evaluate(()=>window.__connectorDisconnects[0]),"github");
   await page.getByRole("switch",{name:"Local-only tools"}).click();
   const native=page.locator('section[aria-label="GitHub account connector"]');
-  await native.getByLabel("GitHub App Client ID").fill("Iv23TestClient");
   await native.getByRole("button",{name:"Connect",exact:true}).click();
   await native.getByText("Connected as test-user.",{exact:false}).waitFor();
-  assert.equal(await page.evaluate(()=>window.__githubOAuthStarted),"Iv23TestClient");
+  assert.equal(await page.evaluate(()=>window.__githubOAuthStarted),true);
   assert.equal(await native.getByRole("switch",{name:"GitHub account allow remote models"}).getAttribute("aria-checked"),"false");
   await newChat();
   const write='<tool_call>{"name":"connector_github_oauth_create_repository","arguments":{"name":"test-repository","private":true}}</tool_call>';
