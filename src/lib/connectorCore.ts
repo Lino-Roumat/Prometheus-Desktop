@@ -78,7 +78,7 @@ export function connectorDefinitions(configs: ConnectorConfig[], localOnly: bool
     if (!connectorAllowed(config,localOnly,remoteModel)) continue;
     let address: string;
     try { address = normalizeEndpoint(config.kind,config.address); } catch { continue; }
-    for (const tool of normalizeCatalog(config.tools).filter(t=>config.selected.includes(t.name)).slice(0,8)) {
+    for (const tool of normalizeCatalog(config.tools).filter(t=>config.selected.includes(t.name)).slice(0,config.kind === "github_oauth" ? 16 : 8)) {
       definitions.push({
         name: "connector_" + config.kind + "_" + tool.name,
         description: connectorLabel(config.kind) + " (external): " + describe(tool),
