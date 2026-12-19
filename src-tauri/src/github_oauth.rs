@@ -330,8 +330,8 @@ mod tests {
         assert!(route("write_file",&json!({"owner":"me","repo":"test","branch":"main","path":".github/workflows/x.yml"})).is_err());
         assert!(route("delete_repository",&json!({"owner":"me","repo":"test"})).is_err());
         assert_eq!(encode("hello"),"aGVsbG8=");
-        assert_eq!(encode("�"),"w6k=");
-        assert_eq!(decode_text("w6k=\n"),Some("�".into()));
+        assert_eq!(encode("\u{e9}"),"w6k=");
+        assert_eq!(decode_text("w6k=\n"),Some("\u{e9}".into()));
         let t=catalog().into_iter().find(|t|t.name=="create_repository").unwrap();
         assert!(validate(&t,&json!({"name":"test"}),&t.schema).is_err());
         assert!(validate(&t,&json!({"name":"test","private":true}),&t.schema).is_ok());
