@@ -1,10 +1,13 @@
 import type { ToolDefinition } from "./toolCore";
-export type ConnectorKind = "github" | "mcp";
+export type ConnectorKind = "github" | "github_oauth" | "mcp";
+export const GITHUB_API_ENDPOINT = "https://api.github.com/";
 export const GITHUB_ENDPOINT = "https://api.githubcopilot.com/mcp/";
 export interface ConnectorTool { name: string; description: string; schema: Record<string, unknown> }
 export interface ConnectorConfig {
   kind: ConnectorKind;
   address: string;
+  clientId?: string;
+  account?: string;
   connected: boolean;
   enabled: boolean;
   allowRemoteModel: boolean;
@@ -12,10 +15,10 @@ export interface ConnectorConfig {
   selected: string[];
 }
 export const emptyConnector = (kind: ConnectorKind): ConnectorConfig => ({
-  kind, address: kind === "github" ? GITHUB_ENDPOINT : "", connected: false, enabled: false,
+  kind, address: kind === "github" ? GITHUB_ENDPOINT : kind === "github_oauth" ? GITHUB_API_ENDPOINT : "", connected: false, enabled: false,
   allowRemoteModel: false, tools: [], selected: [],
 });
-export const connectorLabel = (kind: ConnectorKind) => kind === "github" ? "GitHub" : "Custom MCP";
+export const connectorLabel = (kind: ConnectorKind) => kind === "github" ? "GitHub" : kind === "github_oauth" ? "GitHub account" : "Custom MCP";
 const safeName = (name: string) => /^[A-Za-z0-9_.-]{1,64}$/.test(name);
 const record = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 export function normalizeEndpoint(kind: ConnectorKind, address: string) {
@@ -25,6 +28,7 @@ export function normalizeEndpoint(kind: ConnectorKind, address: string) {
     throw Error("Use an HTTPS endpoint, or HTTP on localhost, without embedded credentials.");
   }
   if (kind === "github" && url.href !== GITHUB_ENDPOINT) throw Error("GitHub must use its official endpoint.");
+  if (kind === "github_oauth" && url.href !== GITHUB_API_ENDPOINT) throw Error("GitHub must use its official API.");
   return url.href;
 }
 export function normalizeCatalog(raw: unknown): ConnectorTool[] {
@@ -71,7 +75,7 @@ function describe(tool: ConnectorTool) {
 export type ConnectorExecutor = (config: ConnectorConfig, tool: ConnectorTool, args: Record<string,unknown>, signal: AbortSignal) => Promise<string>;
 export function connectorDefinitions(configs: ConnectorConfig[], localOnly: boolean, remoteModel: boolean, execute: ConnectorExecutor): ToolDefinition[] {
   const definitions: ToolDefinition[] = [];
-  for (const config of configs.slice(0,2)) {
+  for (const config of configs.slice(0,3)) {
     if (!connectorAllowed(config,localOnly,remoteModel)) continue;
     let address: string;
     try { address = normalizeEndpoint(config.kind,config.address); } catch { continue; }
