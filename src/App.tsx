@@ -2,6 +2,10 @@ import { explicitSearch, nativeDefinitions, nativeExchange, nativeUnsupported, N
 import { ToolSession, parseToolCall, isToolCandidate, toolInstructions, boundedInt, type ToolSource, type ToolCall } from "./lib/toolCore";
 import { sameSearchSetup, webSearchReady, webSearchTool, webSourceLinks } from "./lib/webSearch";
 import { availableConnectorTools } from "./lib/connectors";
+import { Globe } from "lucide-react";
+import { BrowserPanel } from "./components/BrowserPanel";
+import { browserPageTool, sameBrowserPage, type BrowserPage } from "./lib/browserCore";
+import { readBrowserPage } from "./lib/browser";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ChevronRight, Download, Lightbulb, Pencil, Plus, ScrollText, X } from "./components/icons";
 import { Button, Divider, IconBtn, MenuItem, MenuLabel, Popover, Progress } from "./components/ui";
@@ -198,6 +202,9 @@ export default function App() {
   const [blockRefs, setBlockRefs] = useState<cr.BlockRef[]>([]);
   const [openCreation, setOpenCreation] = useState<{ id: string; n: number | null; gallery?: boolean } | null>(null);
   const [view, setView] = useState<View>("chat");
+  const [browserOpen,setBrowserOpen]=useState(false);
+  const browserPage=useRef<BrowserPage|null>(null);
+  const closeBrowserPanel=()=>{browserPage.current=null;setBrowserOpen(false);};
   // bumped when a sidebar item is clicked again, so a page goes back to its start (e.g. Knowledge home)
   const [navNonce, setNavNonce] = useState(0);
   const [settingsSection, setSettingsSection] = useState<SettingsSection>("general");
@@ -269,7 +276,7 @@ export default function App() {
   const [summarizing, setSummarizing] = useState(false);
   const [showSummary, setShowSummary] = useState(false);
 
-  const [toolApproval, setToolApproval] = useState<{ detail: string; web: boolean; resolve: (approved: boolean) => void } | null>(null);
+  const [toolApproval, setToolApproval] = useState<{ detail: string; web: boolean; browser?: boolean; resolve: (approved: boolean) => void } | null>(null);
   const [confirm, setConfirm] = useState<{ title: string; body: string; action: string; run: () => void | Promise<void> } | null>(null);
   const [projectDialog, setProjectDialog] = useState<{ project: Project | null } | null>(null);
   const [promptsDialog, setPromptsDialog] = useState<{ initial: { title: string; content: string } | null } | null>(null);
@@ -707,11 +714,15 @@ export default function App() {
           const remoteModel = isRemote();
           const modelDestination = providerOf(model)?.baseUrl;
           const connectorTools = availableConnectorTools(toolSettings, remoteModel, requestId + ":connector");
-          const definitions = [...(webAvailable ? [webTool] : []), ...connectorTools];
+          const pageAtStart=browserPage.current;
+          const browserAvailable=!toolSettings.localToolsOnly && viewRef.current==="chat" && !!pageAtStart && !pageAtStart.loading;
+          const pageTool=browserAvailable && pageAtStart ? browserPageTool(pageAtStart,remoteModel,readBrowserPage) : null;
+          const definitions = [...(webAvailable ? [webTool] : []), ...connectorTools, ...(pageTool?[pageTool]:[])];
           const available = definitions.length > 0;
           const toolEnabled = (name: string) => {
             const current = settingsRef.current;
             if (current.localToolsOnly || providerOf(model)?.baseUrl !== modelDestination || isRemote() !== remoteModel) return false;
+            if (name === "browser_read_page") return browserAvailable && viewRef.current==="chat" && sameBrowserPage(pageAtStart,browserPage.current);
             if (name === "web_search") return webAvailable && webSearchReady(current) && sameSearchSetup(current, toolSettings);
             // Do not execute a cached approval after configuration, permission or destination changes.
             if (isRemote() !== remoteModel) return false;
@@ -726,22 +737,24 @@ export default function App() {
           void run.stopSignal.then(() => abortTools.abort());
           const maxCalls = boundedInt(toolSettings.toolMaxCalls, 3, 1, 3);
           let approvalIsWeb = true;
+          let approvalIsBrowser=false;
           const session = new ToolSession(definitions, toolEnabled,
             detail => new Promise<boolean>(resolve => {
               if (run.stopped) { resolve(false); return; }
               const finish = (approved: boolean) => { setToolApproval(null); resolve(approved); };
-              setToolApproval({ detail, web: approvalIsWeb, resolve: finish });
+              setToolApproval({ detail, web: approvalIsWeb, browser:approvalIsBrowser, resolve: finish });
               void run.stopSignal.then(() => finish(false));
             }),
             event => {
               if (run.stopped) return;
               updateRun(run, { phase: "preparing", activity: "searching" });
               const web = event.name === "web_search";
-              if (event.status === "approval") { approvalIsWeb = web; showChatNotice(chat.id, web ? "Waiting for permission to search the web…" : "Waiting for connector permission…"); }
-              else if (event.status === "running") showChatNotice(chat.id, web ? "Searching the web…" : "Running connector tool…");
+              const browser=event.name==="browser_read_page";
+              if (event.status === "approval") { approvalIsWeb = web; approvalIsBrowser=browser; showChatNotice(chat.id, browser?"Waiting for permission to read the browser page…":web ? "Waiting for permission to search the web…" : "Waiting for connector permission…"); }
+              else if (event.status === "running") showChatNotice(chat.id, browser?"Reading the browser page…":web ? "Searching the web…" : "Running connector tool…");
               else if (event.status === "done") showChatNotice(chat.id, "");
-              else if (event.status === "denied") showChatNotice(chat.id, web ? "Web search was declined." : "Connector permission was declined.");
-              else if (event.status === "error") showChatNotice(chat.id, web ? "Web search failed." : "Connector tool failed.");
+              else if (event.status === "denied") showChatNotice(chat.id, browser?"Page access was declined.":web ? "Web search was declined." : "Connector permission was declined.");
+              else if (event.status === "error") showChatNotice(chat.id, browser?"Page reading failed.":web ? "Web search failed." : "Connector tool failed.");
             }, abortTools.signal, toolSettings.toolTimeoutMs ?? 15000, maxCalls);
           const generate = async (messages: ChatMsg[], toolRound: boolean, id: string, tools?: NativeTool[]) => {
             updateRun(run, { phase: "streaming", activeRequestId: id, activity: undefined });
@@ -772,7 +785,10 @@ export default function App() {
           const explicit = explicitSearch(lastQuestion);
           let call: ToolCall | null = null;
           let nativeCall: NativeCall | null = null;
-          if (directSearch || explicit) {
+          if (/^\/page(?:\s|$)/i.test(lastQuestion.trim())) {
+            if(!browserAvailable) throw Error(toolSettings.localToolsOnly?"Browser AI access is blocked in local-only tools mode.":"Open a loaded website in the browser first.");
+            call={name:"browser_read_page",arguments:{}};
+          } else if (directSearch || explicit) {
             if (!webAvailable) throw Error(toolSettings.localToolsOnly ? "Web search is blocked in local-only tools mode." : toolSettings.webSearchEnabled ? "Finish setting up web search in Settings > Tools & Connectors." : "Enable Web search in Settings > Tools & Connectors.");
             const query = directSearch ? directSearch[1]?.trim() : explicit;
             if (!query) throw Error("Usage: /search followed by a search query.");
@@ -1363,6 +1379,7 @@ export default function App() {
       )}
       {activeChat && <h1 data-tauri-drag-region className="min-w-0 truncate px-1 text-[14px] font-semibold text-tx">{activeChat.title}</h1>}
       <div className="flex-1 self-stretch" data-tauri-drag-region />
+      <IconBtn label={browserOpen?"Close browser panel":"Open browser panel"} active={browserOpen} onClick={()=>browserOpen?closeBrowserPanel():setBrowserOpen(true)}><Globe size={17}/></IconBtn>
       <PrivacyBadge privacy={privacyOf(currentModel, settings.ollamaUrl)} />
     </>
   );
@@ -1989,6 +2006,7 @@ export default function App() {
         )}
         </div>
       </main>
+      {browserOpen&&<BrowserPanel visible={view==="chat"} blocked={!!toolApproval||modalOpen||showModels||showSummary||viewerOpen||peek} onClose={closeBrowserPanel} onStatus={p=>{browserPage.current=p;}} askDisabled={busy||settings.localToolsOnly||!currentModel} onAsk={()=>{changeComposer(composerScope,d=>({...d,text:d.text.startsWith("/page")?d.text:"/page "+d.text}));setTimeout(()=>composerRef.current?.focus(),0);}}/>}
       </div>
       </div>
 
@@ -2069,7 +2087,7 @@ export default function App() {
       )}
 
       {toolApproval && (
-        <Modal title={toolApproval.web ? "Allow web search?" : "Allow connector tool?"} onClose={() => toolApproval.resolve(false)}
+        <Modal title={toolApproval.browser?"Allow page access?":toolApproval.web ? "Allow web search?" : "Allow connector tool?"} onClose={() => toolApproval.resolve(false)}
           footer={<>
             <Button variant="secondary" onClick={() => toolApproval.resolve(false)}>Cancel</Button>
             <Button onClick={() => toolApproval.resolve(true)}>{toolApproval.web ? "Search" : "Allow"}</Button>

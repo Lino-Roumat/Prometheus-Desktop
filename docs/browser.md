@@ -1,0 +1,9 @@
+# Integrated browser (initial version)
+
+Open the globe button in the chat's top bar. Enter an HTTPS website and press Enter. Browse beside the chat with history and reload controls. Close the browser using its close button; websites run in a separate native child webview and use a separate persistent browser profile.
+
+Ask Prometheus in the browser toolbar or type /page followed by a question in the composer. The page-reading tool is also available for model-initiated requests about the open page. Every read asks for permission, identifies the current page and whether the model is local or remote, and checks that the page did not navigate before or during capture. No background page-content capture occurs. URL queries/fragments are omitted from the tool output. Website text is untrusted data, never app instructions. Local-only tools mode blocks page reading.
+
+Security design: only the main application webview receives the app's capability and custom command access. The browser has separate storage, denies new windows, downloads and permission requests, blocks non-HTTPS and literal local/app addresses, and exposes no arbitrary script-execution command. Normal HTTPS navigation and login are performed by the user. The initial text reader excludes form controls, editable regions and hidden elements; it does not read cookies, passwords, browsing history, hidden document data, subframes, screenshots or take actions on a website. It is not a full network sandbox or a complete browser security audit; normal browser and site security limitations apply.
+
+Initial limitations: one browser tab, no visual screenshot reading or autonomous clicks, no browser automation or popup/download support. Native WebView2 layout and live websites require Windows desktop validation; frontend tests mock the native webview.

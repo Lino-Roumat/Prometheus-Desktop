@@ -1,6 +1,6 @@
 [package]
 name = "prometheus"
-version = "0.6.19"
+version = "0.7.0"
 description = "Prometheus: chat with your local AI models"
 authors = ["Lino"]
 edition = "2021"
@@ -13,7 +13,7 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-tauri = { version = "2", features = ["image-png"] }
+tauri = { version = "2", features = ["image-png", "unstable"] }
 tauri-plugin-opener = "2"
 tauri-plugin-sql = { version = "2", features = ["sqlite"] }
 tauri-plugin-process = "2"
