@@ -108,6 +108,12 @@ export const initScript = (port) => `
       }
       if (cmd === "plugin:dialog|save") return "/tmp/prometheus-test/" + String(a.options?.defaultPath ?? "file").split(/[\\/]/).pop();
       if (cmd === "write_text_file" || cmd === "write_binary_file") { (window.__writes = window.__writes || []).push({ cmd, ...a }); return null; }
+      if(cmd==="browser_open"){window.__browserPage={url:a.url,title:"Example website",revision:1,loading:false};return null;}
+      if(cmd==="browser_layout"){window.__browserVisible=a.visible;return null;}
+      if(cmd==="browser_status")return window.__browserPage??null;
+      if(cmd==="browser_history")return null;
+      if(cmd==="browser_close"){window.__browserPage=null;return null;}
+      if(cmd==="browser_read_page"){window.__browserReads=(window.__browserReads??0)+1;return {title:"Example website",text:"Example content."};}
       if (cmd === "connector_test") {
         if (window.__connectorFault) throw "Connector credential expired";
         (window.__connectorTests = window.__connectorTests || []).push({kind:a.kind,address:a.address});
