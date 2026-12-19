@@ -6,7 +6,6 @@ export interface ConnectorTool { name: string; description: string; schema: Reco
 export interface ConnectorConfig {
   kind: ConnectorKind;
   address: string;
-  clientId?: string;
   account?: string;
   connected: boolean;
   enabled: boolean;
