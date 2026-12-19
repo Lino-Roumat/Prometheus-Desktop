@@ -33,6 +33,7 @@ function ConnectorCard({kind,config,localOnly,onChange}:{kind:ConnectorKind;conf
   const [failed,setFailed]=useState(false);
   const label=connectorLabel(kind);
   const native=kind==="github_oauth";
+  const selectionLimit=native?16:8;
   const [deviceCode,setDeviceCode]=useState("");
   const signing=useRef(false);
   const localRef=useRef(localOnly);
@@ -69,7 +70,11 @@ function ConnectorCard({kind,config,localOnly,onChange}:{kind:ConnectorKind;conf
         signing.current=false;
       }
       const tools=normalizeCatalog(result.tools);
-      const selected=config.connected?config.selected.filter(n=>tools.some(t=>t.name===n)):tools.slice(0,8).map(t=>t.name);
+      const selected=config.connected?config.selected.filter(n=>tools.some(t=>t.name===n)):tools.slice(0,selectionLimit).map(t=>t.name);
+      // Refresh newly added read capabilities only when the user explicitly tests the connection.
+      if(config.connected && config.selected.includes("get_file")) {
+        for(const name of ["repo_tree","read_file_chunk"]) if(tools.some(t=>t.name===name) && !config.tools.some(t=>t.name===name) && !selected.includes(name)) selected.push(name);
+      }
       onChange({...config,account:result.login,connected:true,enabled:config.connected?config.enabled:true,tools,selected});
       setNotice("Connected as "+result.login+". "+tools.length+" tools available.");
     } catch(e) {
@@ -133,10 +138,10 @@ function ConnectorCard({kind,config,localOnly,onChange}:{kind:ConnectorKind;conf
         <Row title="Allow remote models" desc="Allow connector results to be sent to a remote model. Saved chat replies may still be included in later conversations with remote models.">
           <Switch label={label+" allow remote models"} disabled={busy||localOnly} on={config.allowRemoteModel} onChange={allowRemoteModel=>onChange({...config,allowRemoteModel})}/>
         </Row>
-        <div className="text-[13px] text-mu">Selected tools ({config.selected.length}/8). Every call requires approval.</div>
+        <div className="text-[13px] text-mu">Selected tools ({config.selected.length}/{selectionLimit}). Every call requires approval.</div>
         <div className="max-h-44 overflow-y-auto rounded-ctl border border-line px-3 py-2">
           {config.tools.map(tool=><label key={tool.name} className="flex gap-2 py-1 text-[13px] text-tx break-all">
-            <input type="checkbox" checked={config.selected.includes(tool.name)} disabled={busy||localOnly||(!config.selected.includes(tool.name)&&config.selected.length>=8)}
+            <input type="checkbox" checked={config.selected.includes(tool.name)} disabled={busy||localOnly||(!config.selected.includes(tool.name)&&config.selected.length>=selectionLimit)}
               onChange={e=>onChange({...config,selected:e.target.checked?[...config.selected,tool.name]:config.selected.filter(n=>n!==tool.name)})}/>
             <span>{tool.name}</span>
           </label>)}
