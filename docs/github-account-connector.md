@@ -6,10 +6,10 @@ Prometheus connects directly to GitHub using a registered GitHub App. Neither a 
 - In GitHub developer settings, create a GitHub App with Device Flow enabled, webhooks disabled, and user token expiration enabled.
 - Set repository permissions: Metadata read, Contents read/write, Pull requests read/write, Issues read/write. Use the narrow repository creation permission if available; otherwise Administration read/write is required for repository creation. No workflow permission is needed.
 - Install the app on repositories that it should be allowed to access. Start with a test account or test repository.
-- The GitHub App Client ID is public and can be shipped with Prometheus. Never share the client secret or private key.
+- The GitHub App Client ID is public and is bundled in the Rust backend. Never share the client secret or private key.
 
 ## User flow
-In Settings → Tools & Connectors → GitHub account, enter the Client ID (until the official app ID is shipped), then Connect. Enter the displayed code in the browser and authorize the GitHub App. If necessary, install the app from GitHub's app settings. The selected tools are available to local models; enable remote models explicitly if desired.
+In Settings → Tools & Connectors → GitHub account, select Connect. The public Client ID is bundled in the Rust backend. Use Install GitHub App to grant access to selected repositories. The initial app registration is private to the maintainer’s account; public installs require changing the app visibility. Enter the displayed code in the browser and authorize the GitHub App. If necessary, install the app from GitHub's app settings. The selected tools are available to local models; enable remote models explicitly if desired.
 
 Device codes remain in Rust and expire. Access and refresh tokens are stored together in the operating system credential store, with refresh performed locally. Each connector tool requires the existing explicit approval. Local-only mode blocks all connector tools. Disconnect removes credentials from the PC; revoke the GitHub App from GitHub Settings → Applications to revoke access server-side.
 
