@@ -711,7 +711,7 @@ export default function App() {
             if (name === "web_search") return webAvailable && webSearchReady(current) && sameSearchSetup(current, toolSettings);
             // Do not execute a cached approval after configuration, permission or destination changes.
             if (isRemote() !== remoteModel) return false;
-            const kind = name.startsWith("connector_github_") ? "github" : "mcp";
+            const kind = name.startsWith("connector_github_oauth_") ? "github_oauth" : name.startsWith("connector_github_") ? "github" : "mcp";
             const initial = toolSettings.connectors?.find(c => c.kind === kind);
             const now = current.connectors?.find(c => c.kind === kind);
             return !!initial && JSON.stringify(now) === JSON.stringify(initial) &&
