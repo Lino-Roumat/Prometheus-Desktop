@@ -33,7 +33,6 @@ function ConnectorCard({kind,config,localOnly,onChange}:{kind:ConnectorKind;conf
   const [failed,setFailed]=useState(false);
   const label=connectorLabel(kind);
   const native=kind==="github_oauth";
-  const [clientId,setClientId]=useState(config.clientId ?? "");
   const [deviceCode,setDeviceCode]=useState("");
   const signing=useRef(false);
   const localRef=useRef(localOnly);
@@ -44,6 +43,7 @@ function ConnectorCard({kind,config,localOnly,onChange}:{kind:ConnectorKind;conf
     setDeviceCode("");setNotice("Sign-in cancelled.");
     void cancelGithubSignIn().catch(()=>{});
   };
+  useEffect(()=>{ if(localOnly&&signing.current) cancelSignIn(); },[localOnly]);
   const connectNative=async(reconnect=false)=>{
     if(localOnly) return;
     setBusy(true);setNotice("");setFailed(false);
@@ -52,7 +52,7 @@ function ConnectorCard({kind,config,localOnly,onChange}:{kind:ConnectorKind;conf
       if(config.connected&&!reconnect) result=await testGithubSignIn(localOnly);
       else {
         signing.current=true;
-        const prompt=await startGithubSignIn(clientId.trim(),localOnly);
+        const prompt=await startGithubSignIn(localOnly);
         if(!signing.current) { await cancelGithubSignIn(); return; }
         setDeviceCode(prompt.user_code);
         setNotice("Enter the code on GitHub and approve access.");
@@ -65,14 +65,15 @@ function ConnectorCard({kind,config,localOnly,onChange}:{kind:ConnectorKind;conf
           if(result) break;
         }
         if(!signing.current) return;
-        signing.current=false;
         if(!result||localRef.current) { await cancelGithubSignIn(); throw Error("Sign-in expired or was disabled. Try again."); }
+        signing.current=false;
       }
       const tools=normalizeCatalog(result.tools);
       const selected=config.connected?config.selected.filter(n=>tools.some(t=>t.name===n)):tools.slice(0,8).map(t=>t.name);
-      onChange({...config,clientId:clientId.trim(),account:result.login,connected:true,enabled:config.connected?config.enabled:true,tools,selected});
+      onChange({...config,account:result.login,connected:true,enabled:config.connected?config.enabled:true,tools,selected});
       setNotice("Connected as "+result.login+". "+tools.length+" tools available.");
     } catch(e) {
+      if(!signing.current && !config.connected && !reconnect) return;
       if(signing.current){ signing.current=false; void cancelGithubSignIn().catch(()=>{}); }
       setNotice(String(e));setFailed(true);
       if(config.connected) onChange({...config,enabled:false});
@@ -98,7 +99,7 @@ function ConnectorCard({kind,config,localOnly,onChange}:{kind:ConnectorKind;conf
     onChange({...config,enabled:false});
     try {
       if(native) await disconnectGithubSignIn(); else await disconnectConnector(config);
-      onChange({...emptyConnector(kind),address:config.address,clientId:config.clientId});
+      onChange({...emptyConnector(kind),address:config.address});
       setToken("");setNotice(native ? "Disconnected from Prometheus. To revoke access on GitHub, visit Settings → Applications." : "Disconnected. Stored credential removed.");
     } catch(e) {setNotice(String(e));setFailed(true);}
     finally {setBusy(false);}
@@ -114,13 +115,13 @@ function ConnectorCard({kind,config,localOnly,onChange}:{kind:ConnectorKind;conf
     <div className="mt-3 flex flex-col gap-2">
       {kind==="mcp" && <input aria-label="MCP server URL" className="w-full rounded-ctl border border-line bg-bg px-3 py-2 text-sm" placeholder="https://example.org/mcp" value={address} disabled={busy||config.connected} onChange={e=>setAddress(e.target.value)}/>}
       {native ? <>
-        {!config.connected && <input aria-label="GitHub App Client ID" className="w-full rounded-ctl border border-line bg-bg px-3 py-2 text-sm" placeholder="GitHub App Client ID" value={clientId} disabled={busy} onChange={e=>setClientId(e.target.value)}/>}
         {config.account && <p className="text-[13px] text-mu">Signed in as {config.account}</p>}
         {deviceCode && <div className="rounded-ctl border border-line px-3 py-2"><p className="text-[13px] text-mu">Enter this code on GitHub:</p><code className="text-lg font-semibold text-tx select-all">{deviceCode}</code><Button size="sm" variant="secondary" onClick={()=>void openUrl("https://github.com/login/device")}>Open GitHub</Button></div>}
       </> : <input aria-label={label+" access token"} type="password" autoComplete="new-password" spellCheck={false} className="w-full rounded-ctl border border-line bg-bg px-3 py-2 text-sm" placeholder={config.connected ? "New token (optional)" : kind==="github" ? "GitHub personal access token" : "Bearer token (optional)"} value={token} disabled={busy} onChange={e=>setToken(e.target.value)}/>}
       <div className="flex flex-wrap gap-2">
-        <Button size="sm" disabled={busy||localOnly||(!config.connected&&kind==="github"&&!token.trim())||!address.trim()||(native&&!config.connected&&!clientId.trim())} onClick={()=>void connect()}>{busy?"Working…":config.connected?"Test connection":"Connect"}</Button>
-        {native&&deviceCode&&<Button size="sm" variant="secondary" onClick={cancelSignIn}>Cancel sign-in</Button>}
+        <Button size="sm" disabled={busy||localOnly||(!config.connected&&kind==="github"&&!token.trim())||!address.trim()} onClick={()=>void connect()}>{busy?"Working…":config.connected?"Test connection":"Connect"}</Button>
+        {native&&busy&&signing.current&&<Button size="sm" variant="secondary" onClick={cancelSignIn}>Cancel sign-in</Button>}
+        {native&&!config.connected&&<Button size="sm" variant="secondary" disabled={busy||localOnly} onClick={()=>void openUrl("https://github.com/apps/prometheus-desktop/installations/new").catch(()=>setNotice("Could not open GitHub. Try again."))}>Install GitHub App</Button>}
         {native&&config.connected&&<Button size="sm" variant="secondary" disabled={busy||localOnly} onClick={()=>void connectNative(true)}>Sign in again</Button>}
         {config.connected && <Button size="sm" variant="secondary" disabled={busy} onClick={()=>void disconnect()}>Disconnect</Button>}
       </div>
