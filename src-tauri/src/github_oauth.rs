@@ -152,9 +152,10 @@ pub async fn github_oauth_poll(local_only: bool, state: State<'_, GithubAuth>) -
     Ok(Some(connected))
 }
 #[tauri::command]
-pub async fn github_oauth_cancel(state: State<'_, GithubAuth>) {
+pub async fn github_oauth_cancel(state: State<'_, GithubAuth>) -> Result<(), String> {
     state.cancelled.store(true, Ordering::SeqCst);
     *state.inner().flow.lock().await = None;
+    Ok(())
 }
 #[tauri::command]
 pub async fn github_oauth_test(local_only: bool, state: State<'_, GithubAuth>) -> Result<Connection, String> {
