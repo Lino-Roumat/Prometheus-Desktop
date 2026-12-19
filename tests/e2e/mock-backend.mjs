@@ -108,6 +108,12 @@ export const initScript = (port) => `
       }
       if (cmd === "plugin:dialog|save") return "/tmp/prometheus-test/" + String(a.options?.defaultPath ?? "file").split(/[\\/]/).pop();
       if (cmd === "write_text_file" || cmd === "write_binary_file") { (window.__writes = window.__writes || []).push({ cmd, ...a }); return null; }
+      if (cmd === "github_oauth_start") { window.__githubOAuthStarted = true; return {user_code:"TEST-CODE",interval:0.1,expires_in:30}; }
+      if (cmd === "plugin:opener|open_url") return null;
+      if (cmd === "github_oauth_poll" || cmd === "github_oauth_test") return {login:"test-user",tools:[{name:"create_repository",description:"Create a repository",schema:{type:"object",properties:{name:{type:"string"},private:{type:"boolean"}},required:["name","private"]}}]};
+      if (cmd === "github_oauth_cancel") return null;
+      if (cmd === "github_oauth_disconnect") { window.__githubOAuthDisconnected=true; return null; }
+      if (cmd === "github_oauth_call") { (window.__connectorCalls = window.__connectorCalls || []).push(a); return "Created test-user/test-repository"; }
       if (cmd === "connector_test") {
         if (window.__connectorFault) throw "Connector credential expired";
         (window.__connectorTests = window.__connectorTests || []).push({kind:a.kind,address:a.address});

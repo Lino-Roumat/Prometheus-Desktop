@@ -35,3 +35,24 @@ test("connector is routed through explicit approval; denial never executes",asyn
   assert.equal((await allowed.run(call)).text,"result");
   assert.equal(executed,1);
 });
+
+test("GitHub account tools use fixed API, unique names, and the same approval gates",async()=>{
+  const schema={type:"object",properties:{name:{type:"string"},private:{type:"boolean"}},required:["name","private"]};
+  const create={name:"create_repository",description:"Create a repository",schema};
+  const native={...emptyConnector("github_oauth"),connected:true,enabled:true,tools:[create],selected:[create.name]};
+  assert.equal(normalizeEndpoint("github_oauth",native.address),"https://api.github.com/");
+  assert.throws(()=>normalizeEndpoint("github_oauth","https://example.com/"),/official/);
+  assert.equal(connectorDefinitions([native],true,false,async()=> "ok").length,0);
+  assert.equal(connectorDefinitions([native],false,true,async()=> "ok").length,0);
+  let calls=0;
+  const defs=connectorDefinitions([github,{...emptyConnector("mcp"),connected:true,enabled:true},native],false,false,async()=>{calls++;return "created";});
+  const definition=defs.find(d=>d.name==="connector_github_oauth_create_repository");
+  assert.ok(definition);
+  const call={name:definition.name,arguments:{name:"private-test",private:true}};
+  const denied=new ToolSession(defs,()=>true,async detail=>{assert.match(detail,/private-test/);return false;},()=>{},new AbortController().signal,1000);
+  assert.match((await denied.run(call)).text,/declined/);
+  assert.equal(calls,0);
+  const allowed=new ToolSession(defs,()=>true,async()=>true,()=>{},new AbortController().signal,1000);
+  assert.equal((await allowed.run(call)).text,"created");
+  assert.equal(calls,1);
+});

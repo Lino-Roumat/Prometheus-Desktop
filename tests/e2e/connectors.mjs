@@ -57,6 +57,27 @@ try {
   await github.getByRole("button",{name:"Disconnect",exact:true}).click();
   await github.getByText("Disconnected. Stored credential removed.",{exact:true}).waitFor();
   assert.equal(await page.evaluate(()=>window.__connectorDisconnects[0]),"github");
+  await page.getByRole("switch",{name:"Local-only tools"}).click();
+  const native=page.locator('section[aria-label="GitHub account connector"]');
+  await native.getByRole("button",{name:"Connect",exact:true}).click();
+  await native.getByText("Connected as test-user.",{exact:false}).waitFor();
+  assert.equal(await page.evaluate(()=>window.__githubOAuthStarted),true);
+  assert.equal(await native.getByRole("switch",{name:"GitHub account allow remote models"}).getAttribute("aria-checked"),"false");
+  await newChat();
+  const write='<tool_call>{"name":"connector_github_oauth_create_repository","arguments":{"name":"test-repository","private":true}}</tool_call>';
+  await page.evaluate(c=>window.__replies=[c,"Repository created."],write);
+  await submit("Create a private test repository");
+  await page.getByText("Allow connector tool?",{exact:true}).waitFor();
+  assert.equal(await count(),1);
+  await page.getByRole("button",{name:"Allow",exact:true}).last().click();
+  await page.getByText("Repository created.",{exact:true}).waitFor();
+  await stop.waitFor({state:"detached"});
+  assert.equal(await count(),2);
+  assert.equal(await page.evaluate(()=>window.__connectorCalls.at(-1).name),"create_repository");
+  await settings();
+  await native.getByRole("button",{name:"Disconnect",exact:true}).click();
+  await native.getByText("Disconnected from Prometheus.",{exact:false}).waitFor();
+  assert.equal(await page.evaluate(()=>window.__githubOAuthDisconnected),true);
   assert.deepEqual(errors,[]);
   console.log("Connector setup, permission, tool call, local-only and disconnect passed.");
 } finally {await browser.close();await new Promise(r=>server.close(r));}

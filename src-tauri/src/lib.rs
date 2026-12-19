@@ -6,6 +6,7 @@ mod providers;
 mod shortcut_icon;
 mod web_search;
 mod mcp;
+mod github_oauth;
 
 use tauri::Manager;
 use tauri_plugin_sql::{Migration, MigrationKind};
@@ -132,6 +133,7 @@ pub fn run() {
                 .build(),
         )
         .manage(ollama::StreamRegistry::default())
+        .manage(github_oauth::GithubAuth::default())
         .manage(llamacpp::LlamaServer::default())
         .invoke_handler(tauri::generate_handler![
             ollama::ollama_status,
@@ -144,6 +146,12 @@ pub fn run() {
             mcp::connector_test,
             mcp::connector_disconnect,
             mcp::connector_call,
+            github_oauth::github_oauth_start,
+            github_oauth::github_oauth_poll,
+            github_oauth::github_oauth_cancel,
+            github_oauth::github_oauth_test,
+            github_oauth::github_oauth_disconnect,
+            github_oauth::github_oauth_call,
             ollama::write_text_file,
             ollama::write_binary_file,
             ollama::ollama_pull,

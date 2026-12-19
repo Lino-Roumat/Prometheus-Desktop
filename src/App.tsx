@@ -607,6 +607,10 @@ export default function App() {
   };
 
   const runAssistant = async (run: ChatRun, chat: Chat, history: Message[], model: string, memoryAction?: "new" | "edit") => {
+    // Memory consent is a persisted privacy setting; a sidebar update or an older
+    // asynchronous chat reload may not have reached React yet. Fail closed.
+    const persistedChat = await db.getChat(chat.id).catch(() => null);
+    chat = { ...chat, memory_disabled: persistedChat?.memory_disabled ?? 1 };
     const thinkingEffort = resolveThinking(models.find(m => m.name === model), settingsRef.current.thinkingEffort?.[model]);
     const project = projects.find((p) => p.id === chat.project_id) ?? null;
     const lastUser = [...history].reverse().find((m) => m.role === "user");
@@ -711,7 +715,7 @@ export default function App() {
             if (name === "web_search") return webAvailable && webSearchReady(current) && sameSearchSetup(current, toolSettings);
             // Do not execute a cached approval after configuration, permission or destination changes.
             if (isRemote() !== remoteModel) return false;
-            const kind = name.startsWith("connector_github_") ? "github" : "mcp";
+            const kind = name.startsWith("connector_github_oauth_") ? "github_oauth" : name.startsWith("connector_github_") ? "github" : "mcp";
             const initial = toolSettings.connectors?.find(c => c.kind === kind);
             const now = current.connectors?.find(c => c.kind === kind);
             return !!initial && JSON.stringify(now) === JSON.stringify(initial) &&
@@ -959,7 +963,9 @@ export default function App() {
   /** After the answer, let the model take notes about the person. Cancelled by the next send. */
   const learnInBackground = async (chat: Chat, msg: Message, model: string, previous: Message[]) => {
     try {
-      const current = { ...chat, memory_disabled: (await db.getChat(chat.id))?.memory_disabled ?? chat.memory_disabled };
+      const persisted = await db.getChat(chat.id);
+      if (!persisted) return;
+      const current = { ...chat, memory_disabled: persisted.memory_disabled ?? 1 };
       const project = projects.find((p) => p.id === chat.project_id)?.name ?? null;
       const request = msg.attachments ? null : detectMemoryRequest(msg.content);
       const r = await learnWithModel(settingsRef.current, current, msg, model, project, { numCtx: settingsRef.current.numCtx, baseUrl: settings.ollamaUrl, thinking: quickThinking(models.find((m) => m.name === model)), request, history: previous });
@@ -1398,6 +1404,8 @@ export default function App() {
         onToggleMemory={settings.memoryEnabled ? async (c) => {
           const off = c.memory_disabled === 1 ? 0 : 1;
           await db.updateChat({ id: c.id, memory_disabled: off });
+          ++chatsRevision.current;
+          if (off) cancelMemoryLearning();
           setChats((all) => all.map((x) => x.id === c.id ? { ...x, memory_disabled: off } : x));
           if (activeChatRef.current === c.id && !runRef.current) showChatNotice(c.id, off ? "Memory is off for this chat. Nothing new is saved or used here." : "Memory is on for this chat.", "info");
         } : null}
