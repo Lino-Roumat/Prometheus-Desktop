@@ -123,7 +123,7 @@ pub fn run() {
             .plugin(tauri_plugin_updater::Builder::new().build());
     }
 
-    let app_commands = tauri::generate_handler![
+    let app_commands: fn(tauri::ipc::Invoke<tauri::Wry>) -> bool = tauri::generate_handler![
 ollama::ollama_status,
             ollama::ollama_models,
             ollama::ollama_chat,
