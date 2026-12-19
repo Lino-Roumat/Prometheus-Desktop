@@ -9,12 +9,14 @@ use std::{sync::{Arc, atomic::{AtomicBool, Ordering}}, time::{Duration, Instant,
 use tauri::State;
 use tokio::sync::Mutex;
 
+// Public GitHub App identifier; never embed an app secret or private key.
+const APP_CLIENT_ID: &str = "Iv23liNMMjGcSJMcF5DF";
 const API: &str = "https://api.github.com/";
 const DEVICE: &str = "https://github.com/login/device/code";
 const TOKEN: &str = "https://github.com/login/oauth/access_token";
 
 #[derive(Default)]
-pub struct GithubAuth(Mutex<Option<DeviceFlow>>);
+pub struct GithubAuth { flow: Mutex<Option<DeviceFlow>>, cancelled: AtomicBool }
 struct DeviceFlow { client_id: String, device_code: String, expires: Instant, next_poll: Instant, interval: Duration }
 #[derive(Serialize)]
 pub struct DevicePrompt { user_code: String, interval: u64, expires_in: u64 }
@@ -29,7 +31,6 @@ fn allowed(local_only: bool) -> Result<(), String> {
     if local_only { Err("GitHub is disabled in local-only tools mode.".into()) } else { Ok(()) }
 }
 fn now() -> u64 { SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs() }
-fn client_id_valid(s: &str) -> bool { (8..=128).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b'_' || b == b'-') }
 fn client() -> Result<Client, String> {
     Client::builder().timeout(Duration::from_secs(15)).connect_timeout(Duration::from_secs(6))
         .redirect(reqwest::redirect::Policy::none()).no_proxy().build().map_err(|_| "Could not initialize GitHub connection.".into())
@@ -110,25 +111,27 @@ async fn connection(client: &Client, c: &Credential) -> Result<Connection, Strin
 }
 
 #[tauri::command]
-pub async fn github_oauth_start(client_id: String, local_only: bool, state: State<'_, GithubAuth>) -> Result<DevicePrompt, String> {
+pub async fn github_oauth_start(local_only: bool, state: State<'_, GithubAuth>) -> Result<DevicePrompt, String> {
     allowed(local_only)?;
-    if !client_id_valid(&client_id) { return Err("Enter a valid GitHub App Client ID (not the App ID or secret).".into()); }
-    let mut flow = state.inner().0.lock().await;
+    let mut flow = state.inner().flow.lock().await;
     *flow = None;
-    let v = oauth(&client()?, DEVICE, &[("client_id", &client_id)]).await?;
+    state.cancelled.store(false, Ordering::SeqCst);
+    let v = oauth(&client()?, DEVICE, &[("client_id", APP_CLIENT_ID)]).await?;
+    if state.cancelled.load(Ordering::SeqCst) { return Err("GitHub sign-in cancelled.".into()); }
     let device_code = v["device_code"].as_str().filter(|s| !s.is_empty() && s.len() <= 1024).ok_or("Could not start GitHub sign-in. Check the Client ID and Device Flow setting.")?.to_string();
     let user_code = v["user_code"].as_str().filter(|s| !s.is_empty() && s.len() <= 32 && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')).ok_or("Invalid GitHub device code.")?.to_string();
     if v["verification_uri"].as_str() != Some("https://github.com/login/device") { return Err("Unexpected GitHub verification URL.".into()); }
     let expires_in = v["expires_in"].as_u64().filter(|n| (1..=1800).contains(n)).ok_or("Invalid GitHub sign-in expiry.")?;
     let interval = v["interval"].as_u64().unwrap_or(5).clamp(5,60);
     let tick = Instant::now();
-    *flow = Some(DeviceFlow { client_id, device_code, expires: tick + Duration::from_secs(expires_in), next_poll: tick + Duration::from_secs(interval), interval: Duration::from_secs(interval) });
+    *flow = Some(DeviceFlow { client_id: APP_CLIENT_ID.into(), device_code, expires: tick + Duration::from_secs(expires_in), next_poll: tick + Duration::from_secs(interval), interval: Duration::from_secs(interval) });
     Ok(DevicePrompt { user_code, interval, expires_in })
 }
 #[tauri::command]
 pub async fn github_oauth_poll(local_only: bool, state: State<'_, GithubAuth>) -> Result<Option<Connection>, String> {
     allowed(local_only)?;
-    let mut guard = state.inner().0.lock().await;
+    let mut guard = state.inner().flow.lock().await;
+    if state.cancelled.load(Ordering::SeqCst) { *guard = None; return Err("GitHub sign-in cancelled.".into()); }
     let f = guard.as_mut().ok_or("Start GitHub sign-in again.")?;
     if Instant::now() >= f.expires { *guard = None; return Err("GitHub sign-in expired. Try again.".into()); }
     if Instant::now() < f.next_poll { return Ok(None); }
@@ -144,22 +147,27 @@ pub async fn github_oauth_poll(local_only: bool, state: State<'_, GithubAuth>) -
     let c = parse_credential(&f.client_id,&v)?;
     *guard = None;
     let connected = connection(&http,&c).await?;
+    if state.cancelled.load(Ordering::SeqCst) { return Err("GitHub sign-in cancelled.".into()); }
     save(&c)?;
     Ok(Some(connected))
 }
 #[tauri::command]
-pub async fn github_oauth_cancel(state: State<'_, GithubAuth>) { *state.inner().0.lock().await = None; }
+pub async fn github_oauth_cancel(state: State<'_, GithubAuth>) {
+    state.cancelled.store(true, Ordering::SeqCst);
+    *state.inner().flow.lock().await = None;
+}
 #[tauri::command]
 pub async fn github_oauth_test(local_only: bool, state: State<'_, GithubAuth>) -> Result<Connection, String> {
     allowed(local_only)?;
-    let _guard = state.inner().0.lock().await;
+    let _guard = state.inner().flow.lock().await;
     let http = client()?;
     let c = current(&http).await?;
     connection(&http,&c).await
 }
 #[tauri::command]
 pub async fn github_oauth_disconnect(state: State<'_, GithubAuth>) -> Result<(), String> {
-    let mut guard = state.inner().0.lock().await;
+    state.cancelled.store(true, Ordering::SeqCst);
+    let mut guard = state.inner().flow.lock().await;
     *guard = None;
     match key()?.delete_credential() { Ok(()) | Err(keyring::Error::NoEntry) => Ok(()), Err(_) => Err("Could not remove GitHub credential.".into()) }
 }
@@ -289,7 +297,7 @@ pub async fn github_oauth_call(request_id: String, name: String, arguments: Valu
     let flag=Arc::new(AtomicBool::new(false));
     registry.register(&request_id,flag.clone());
     let action=async {
-        let _guard=state.inner().0.lock().await;
+        let _guard=state.inner().flow.lock().await;
         let http=client()?;
         let c=current(&http).await?;
         if flag.load(Ordering::Relaxed) { return Err("GitHub call cancelled.".into()); }
