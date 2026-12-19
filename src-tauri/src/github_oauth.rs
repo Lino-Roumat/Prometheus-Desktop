@@ -182,7 +182,9 @@ fn catalog() -> Vec<Tool> {
     vec![
         tool("list_repositories","List repositories accessible to the signed-in user.",&[],&[]),
         tool("get_branch","Read a branch and its current commit SHA.",&[("owner","string"),("repo","string"),("branch","string")],&["owner","repo","branch"]),
-        tool("get_file","Read a text file and its blob SHA on the requested branch.",&[("owner","string"),("repo","string"),("path","string"),("branch","string")],&["owner","repo","path","branch"]),
+        tool("get_file","Read the beginning of a text file and its blob SHA on the requested branch. For larger files use read_file_chunk.",&[("owner","string"),("repo","string"),("path","string"),("branch","string")],&["owner","repo","path","branch"]),
+        tool("repo_tree","List repository paths on a branch or commit. Start with offset 0; follow next_offset to inspect additional paths.",&[("owner","string"),("repo","string"),("ref","string"),("offset","integer")],&["owner","repo","ref"]),
+        tool("read_file_chunk","Read a text file in bounded chunks. Start at offset 0 and follow next_offset until null.",&[("owner","string"),("repo","string"),("path","string"),("branch","string"),("offset","integer")],&["owner","repo","path","branch"]),
         tool("create_repository","Create a personal repository; explicitly choose private or public.",&[("name","string"),("description","string"),("private","boolean")],&["name","private"]),
         tool("create_branch","Create a branch from an existing commit SHA.",&[("owner","string"),("repo","string"),("branch","string"),("sha","string")],&["owner","repo","branch","sha"]),
         tool("write_file","Commit a small UTF-8 file to an explicit branch. Supply the existing blob SHA when updating.",&[("owner","string"),("repo","string"),("branch","string"),("path","string"),("message","string"),("content","string"),("sha","string")],&["owner","repo","branch","path","message","content"]),
@@ -203,6 +205,7 @@ fn validate(tool: &Tool, a: &Value, schema: &Value) -> Result<(), String> {
         match tool.schema["properties"][k]["type"].as_str() {
             Some("string") if v.is_string() => (),
             Some("boolean") if v.is_boolean() => (),
+            Some("integer") if v.as_u64().is_some_and(|n| n <= 1_000_000) => (),
             _ => return Err("Unknown or invalid GitHub argument.".into())
         }
     }
@@ -250,11 +253,17 @@ fn route(name: &str, a: &Value) -> Result<(Method, Url, Option<Value>), String> 
             if s("branch").is_empty() || !sha(s("sha")) { return Err("A branch name and full commit SHA are required.".into()); }
             parts.extend(["git","refs"]); (Method::POST,Some(json!({"ref":format!("refs/heads/{}",s("branch")),"sha":s("sha")})))
         },
-        "get_file" | "write_file" => {
+        "repo_tree" => {
+            if s("ref").is_empty() { return Err("A branch or commit ref is required.".into()); }
+            parts.extend(["git","trees",s("ref")]);
+            let mut u=url(&parts)?;u.query_pairs_mut().append_pair("recursive","1");
+            return Ok((Method::GET,u,None));
+        },
+        "get_file" | "read_file_chunk" | "write_file" => {
             let path=s("path"); let branch=s("branch");
             if branch.is_empty() || path.is_empty() || path.contains('\\') || path.split('/').any(|p| p.is_empty() || p=="." || p=="..") { return Err("An explicit branch and valid file path are required.".into()); }
             parts.push("contents"); parts.extend(path.split('/'));
-            if name=="get_file" {
+            if name=="get_file" || name=="read_file_chunk" {
                 let mut u=url(&parts)?;u.query_pairs_mut().append_pair("ref",branch);
                 return Ok((Method::GET,u,None));
             }
@@ -270,23 +279,50 @@ fn route(name: &str, a: &Value) -> Result<(Method, Url, Option<Value>), String> 
     };
     Ok((method,url(&parts)?,body))
 }
-fn output(name:&str, v:Value, c:&Credential) -> String {
+fn output(name:&str, v:Value, c:&Credential, args:&Value) -> String {
+    let offset=args["offset"].as_u64().unwrap_or(0) as usize;
     let summary=if name=="list_repositories" {
         json!(v.as_array().into_iter().flatten().map(|r|json!({"full_name":r["full_name"],"private":r["private"],"default_branch":r["default_branch"],"html_url":r["html_url"]})).collect::<Vec<_>>())
     } else if name=="get_repository" || name=="create_repository" {
         json!({"full_name":v["full_name"],"private":v["private"],"default_branch":v["default_branch"],"html_url":v["html_url"]})
     } else if name=="get_branch" { json!({"name":v["name"],"sha":v["commit"]["sha"]}) }
     else if name=="write_file" { json!({"sha":v["content"]["sha"],"commit":v["commit"]["sha"],"html_url":v["content"]["html_url"]}) }
-    else if name=="get_file" {
+    else if name=="repo_tree" {
+        let entries=v["tree"].as_array().map(Vec::as_slice).unwrap_or(&[]);
+        let mut paths=Vec::new();
+        let mut size=0;
+        for entry in entries.iter().skip(offset).take(100) {
+            let item=json!({"path":entry["path"],"type":entry["type"],"size":entry["size"]});
+            let len=item.to_string().len()+1;
+            if size+len>5500 { break; }
+            size+=len;paths.push(item);
+        }
+        let end=offset.saturating_add(paths.len());
+        let next=if end<entries.len() && !paths.is_empty(){Some(end)}else{None};
+        json!({"ref":args["ref"],"sha":v["sha"],"paths":paths,"total_returned_by_github":entries.len(),"next_offset":next,"github_truncated":v["truncated"]})
+    }
+    else if name=="get_file" || name=="read_file_chunk" {
         match v["content"].as_str().and_then(decode_text) {
-            Some(data)=>json!({"path":v["path"],"sha":v["sha"],"content":data.chars().take(3500).collect::<String>(),"truncated":data.chars().count()>3500,"encoding":"utf-8"}),
+            Some(data)=>{
+                let total=data.chars().count();
+                // Bound the escaped JSON, not just character count, so paging never emits broken JSON.
+                let mut content=String::new();
+                let mut size=0;
+                for ch in data.chars().skip(offset).take(if name=="get_file"{3500}else{2500}) {
+                    let len=match ch {'"'|'\\'=>2,c if c.is_control()=>6,c=>c.len_utf8()};
+                    if size+len>5500 {break;}
+                    size+=len;content.push(ch);
+                }
+                let end=offset.saturating_add(content.chars().count());
+                json!({"path":v["path"],"sha":v["sha"],"content":content,"offset":offset,"next_offset":if end<total{Some(end)}else{None},"truncated":end<total,"encoding":"utf-8"})
+            },
             None=>json!({"path":v["path"],"sha":v["sha"],"message":"No readable UTF-8 text returned."}),
         }
     }
     else { json!({"id":v["id"],"number":v["number"],"html_url":v["html_url"],"ref":v["ref"],"sha":v["object"]["sha"],"draft":v["draft"],"tag_name":v["tag_name"]}) };
     let mut text=summary.to_string().replace(&c.access,"[credential removed]");
     if let Some(refresh)=&c.refresh { text=text.replace(refresh,"[credential removed]"); }
-    let mut end=text.len().min(7500);while !text.is_char_boundary(end) {end-=1;}text.truncate(end);text
+    if text.len()>7500 { return json!({"message":"GitHub output exceeded the safe response limit. Use a smaller query or page."}).to_string(); } text
 }
 #[tauri::command]
 pub async fn github_oauth_call(request_id: String, name: String, arguments: Value, schema: Value, local_only: bool,
@@ -311,7 +347,7 @@ pub async fn github_oauth_call(request_id: String, name: String, arguments: Valu
             rest(&http,&c,Method::GET,tag_url,None).await?;
         }
         let v=rest(&http,&c,method,u,body).await?;
-        Ok(output(&name,v,&c))
+        Ok(output(&name,v,&c,&arguments))
     };
     let result=match select(Box::pin(action),Box::pin(cancelled(&flag))).await {
         Either::Left((r,_))=>r,
@@ -328,6 +364,20 @@ mod tests {
         assert!(route("get_repository",&json!({"owner":"evil.com/..","repo":"test"})).is_err());
         assert!(route("write_file",&json!({"owner":"me","repo":"test","branch":"main","path":"../x"})).is_err());
         assert!(route("write_file",&json!({"owner":"me","repo":"test","branch":"main","path":".github/workflows/x.yml"})).is_err());
+        let (_, tree, _)=route("repo_tree",&json!({"owner":"me","repo":"test","ref":"main"})).unwrap();
+        assert_eq!(tree.as_str(),"https://api.github.com/repos/me/test/git/trees/main?recursive=1");
+        assert!(route("read_file_chunk",&json!({"owner":"me","repo":"test","branch":"main","path":"../x"})).is_err());
+        let credential=Credential{client_id:"x".into(),access:"fake-token".into(),refresh:None,expires:0};
+        let file=json!({"path":"src/App.tsx","sha":"abc","content":encode(&"a".repeat(3000))});
+        let first:Value=serde_json::from_str(&output("read_file_chunk",file.clone(),&credential,&json!({"offset":0}))).unwrap();
+        assert_eq!(first["next_offset"],2500);
+        let last:Value=serde_json::from_str(&output("read_file_chunk",file,&credential,&json!({"offset":2500}))).unwrap();
+        assert_eq!(last["content"].as_str().unwrap().len(),500);
+        assert!(last["next_offset"].is_null());
+        let tree= json!({"tree":[{"path":"src/App.tsx","type":"blob"},{"path":"README.md","type":"blob"}],"truncated":false});
+        let page:Value=serde_json::from_str(&output("repo_tree",tree,&credential,&json!({"ref":"main","offset":1}))).unwrap();
+        assert_eq!(page["paths"][0]["path"],"README.md");
+        assert!(page["next_offset"].is_null());
         assert!(route("delete_repository",&json!({"owner":"me","repo":"test"})).is_err());
         assert_eq!(encode("hello"),"aGVsbG8=");
         assert_eq!(encode("\u{e9}"),"w6k=");

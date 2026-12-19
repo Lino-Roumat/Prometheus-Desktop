@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { ToolSession, parseToolCall, isToolCandidate, boundedInt } from "../../src/lib/toolCore.ts";
+import { ToolSession, parseToolCall, resolveToolCall, isToolCandidate, boundedInt } from "../../src/lib/toolCore.ts";
 const call = { name: "test", arguments: { query: "hello" } };
 function setup({enabled = true, approved = true, risk = "external", execute = async () => ({text:"ok"}), signal = new AbortController().signal} = {}) {
   const events = [];
@@ -62,4 +62,16 @@ test("approval is rechecked before execution", async () => {
   const session = new ToolSession([tool], ()=>enabled, async()=>{enabled=false; return true;}, ()=>{}, new AbortController().signal, 1000);
   await assert.rejects(session.run(call), /disabled/);
   assert.equal(ran,false);
+});
+
+test("Qwen's bare tool JSON is recognized, but mixed prose and arbitrary aliases are not executed", () => {
+  const raw = '{"tool":"github_repo_tree","arguments":{"owner":"Lino-Roumat","repo":"Prometheus-Desktop","ref":"main"}}';
+  const parsed = parseToolCall(raw);
+  assert.equal(isToolCandidate(raw), true);
+  assert.equal(parsed.name, "github_repo_tree");
+  assert.equal(resolveToolCall(parsed, [{name:"connector_github_oauth_repo_tree"}]).name, "connector_github_oauth_repo_tree");
+  assert.equal(parseToolCall("Example: " + raw), null);
+  assert.equal(parseToolCall(raw + raw), null);
+  assert.equal(parseToolCall('{"tool":"github_repo_tree","arguments":[] }'), null);
+  assert.equal(resolveToolCall({name:"github_write_file",arguments:{}}, []).name,"github_write_file");
 });

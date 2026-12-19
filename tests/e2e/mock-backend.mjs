@@ -110,10 +110,10 @@ export const initScript = (port) => `
       if (cmd === "write_text_file" || cmd === "write_binary_file") { (window.__writes = window.__writes || []).push({ cmd, ...a }); return null; }
       if (cmd === "github_oauth_start") { window.__githubOAuthStarted = true; return {user_code:"TEST-CODE",interval:0.1,expires_in:30}; }
       if (cmd === "plugin:opener|open_url") return null;
-      if (cmd === "github_oauth_poll" || cmd === "github_oauth_test") return {login:"test-user",tools:[{name:"create_repository",description:"Create a repository",schema:{type:"object",properties:{name:{type:"string"},private:{type:"boolean"}},required:["name","private"]}}]};
+      if (cmd === "github_oauth_poll" || cmd === "github_oauth_test") return {login:"test-user",tools:[{name:"create_repository",description:"Create a repository",schema:{type:"object",properties:{name:{type:"string"},private:{type:"boolean"}},required:["name","private"]}},{name:"repo_tree",description:"List repository paths",schema:{type:"object",properties:{owner:{type:"string"},repo:{type:"string"},ref:{type:"string"},offset:{type:"integer"}},required:["owner","repo","ref"]}},{name:"read_file_chunk",description:"Read file page",schema:{type:"object",properties:{owner:{type:"string"},repo:{type:"string"},path:{type:"string"},branch:{type:"string"},offset:{type:"integer"}},required:["owner","repo","path","branch"]}}]};
       if (cmd === "github_oauth_cancel") return null;
       if (cmd === "github_oauth_disconnect") { window.__githubOAuthDisconnected=true; return null; }
-      if (cmd === "github_oauth_call") { (window.__connectorCalls = window.__connectorCalls || []).push(a); return "Created test-user/test-repository"; }
+      if (cmd === "github_oauth_call") { (window.__connectorCalls = window.__connectorCalls || []).push(a); return a.name==="repo_tree" ? JSON.stringify({paths:[{path:"src/App.tsx"}],next_offset:null}) : a.name==="read_file_chunk" ? JSON.stringify({content:"file section",next_offset:null}) : "Created test-user/test-repository"; }
       if(cmd==="browser_open"){window.__browserPage={url:a.url,title:"Example website",revision:1,loading:false};return null;}
       if(cmd==="browser_layout"){window.__browserVisible=a.visible;return null;}
       if(cmd==="browser_status")return window.__browserPage??null;

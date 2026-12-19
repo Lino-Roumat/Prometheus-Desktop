@@ -65,7 +65,7 @@ try {
   assert.equal(await native.getByRole("switch",{name:"GitHub account allow remote models"}).getAttribute("aria-checked"),"false");
   await newChat();
   const write='<tool_call>{"name":"connector_github_oauth_create_repository","arguments":{"name":"test-repository","private":true}}</tool_call>';
-  await page.evaluate(c=>window.__replies=[c,"Repository created."],write);
+  await page.evaluate(c=>window.__replies=['{"tool":"github_missing_tool","arguments":{}}',c,"Repository created."],write);
   await submit("Create a private test repository");
   await page.getByText("Allow connector tool?",{exact:true}).waitFor();
   assert.equal(await count(),1);
@@ -74,6 +74,21 @@ try {
   await stop.waitFor({state:"detached"});
   assert.equal(await count(),2);
   assert.equal(await page.evaluate(()=>window.__connectorCalls.at(-1).name),"create_repository");
+  // Reproduce the reported Qwen envelope, then navigate and read multiple file pages.
+  await newChat();
+  const tree=JSON.stringify({tool:"github_repo_tree",arguments:{owner:"Lino-Roumat",repo:"Prometheus-Desktop",ref:"main"}});
+  const read=offset=>JSON.stringify({name:"connector_github_oauth_read_file_chunk",arguments:{owner:"Lino-Roumat",repo:"Prometheus-Desktop",branch:"main",path:"src/App.tsx",offset}});
+  await page.evaluate(replies=>window.__replies=replies,[tree,read(0),read(2500),read(5000),"Audit sections reviewed."]);
+  await submit("Audit the whole repository");
+  for(let i=0;i<4;i++){
+    await page.getByText("Allow connector tool?",{exact:true}).waitFor();
+    await page.getByRole("button",{name:"Allow",exact:true}).last().click();
+    await page.waitForFunction(n=>(window.__connectorCalls?.length??0)>=n,i+3);
+  }
+  await page.getByText("Audit sections reviewed.",{exact:true}).waitFor();
+  await stop.waitFor({state:"detached"});
+  assert.equal(await count(),6);
+  assert.deepEqual(await page.evaluate(()=>window.__connectorCalls.slice(-4).map(c=>c.name)),["repo_tree","read_file_chunk","read_file_chunk","read_file_chunk"]);
   await settings();
   await native.getByRole("button",{name:"Disconnect",exact:true}).click();
   await native.getByText("Disconnected from Prometheus.",{exact:false}).waitFor();

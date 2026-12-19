@@ -178,7 +178,7 @@ export const DEFAULT_SETTINGS: Settings = {
   webSearchKeySaved: false,
   webSearchUrl: "",
   webSearchResults: 5,
-  toolMaxCalls: 3,
+  toolMaxCalls: 12,
   toolTimeoutMs: 15000,
   connectors: [],
   localToolsOnly: false,
