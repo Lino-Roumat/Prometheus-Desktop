@@ -6,6 +6,7 @@ mod providers;
 mod shortcut_icon;
 mod web_search;
 mod mcp;
+mod browser;
 
 use tauri::Manager;
 use tauri_plugin_sql::{Migration, MigrationKind};
@@ -121,20 +122,8 @@ pub fn run() {
             .plugin(tauri_plugin_updater::Builder::new().build());
     }
 
-    builder
-        .plugin(tauri_plugin_opener::init())
-        .plugin(tauri_plugin_process::init())
-        .plugin(tauri_plugin_dialog::init())
-        .plugin(
-            tauri_plugin_sql::Builder::default()
-                // The database keeps its original file name so existing chats carry over.
-        .add_migrations("sqlite:camelai.db", migrations())
-                .build(),
-        )
-        .manage(ollama::StreamRegistry::default())
-        .manage(llamacpp::LlamaServer::default())
-        .invoke_handler(tauri::generate_handler![
-            ollama::ollama_status,
+    let app_commands = tauri::generate_handler![
+ollama::ollama_status,
             ollama::ollama_models,
             ollama::ollama_chat,
             ollama::ollama_cancel,
@@ -162,7 +151,33 @@ pub fn run() {
             llamacpp::llamacpp_server_state,
             llamacpp::llamacpp_start,
             llamacpp::llamacpp_stop,
-        ])
+            browser::browser_open,
+            browser::browser_layout,
+            browser::browser_close,
+            browser::browser_status,
+            browser::browser_history,
+            browser::browser_read_page,
+        ];
+    builder
+        .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_process::init())
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(
+            tauri_plugin_sql::Builder::default()
+                // The database keeps its original file name so existing chats carry over.
+        .add_migrations("sqlite:camelai.db", migrations())
+                .build(),
+        )
+        .manage(ollama::StreamRegistry::default())
+        .manage(browser::BrowserState::default())
+        .manage(llamacpp::LlamaServer::default())
+        .invoke_handler(move |invoke| {
+            // Custom app commands never accept calls from a website webview.
+            if invoke.message.webview_ref().label() != "main" {
+                invoke.resolver.reject("Website webviews cannot call Prometheus commands.");
+                true
+            } else { app_commands(invoke) }
+        })
         .build(tauri::generate_context!())
         .expect("error while running Prometheus")
         .run(|app, event| {
