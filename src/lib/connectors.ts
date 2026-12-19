@@ -20,7 +20,7 @@ export function availableConnectorTools(settings: Settings, remoteModel: boolean
 }
 
 export interface GithubConnection { login: string; tools: ConnectorTool[] }
-export const startGithubSignIn = (clientId:string,localOnly:boolean) => invoke<{user_code:string;interval:number;expires_in:number}>("github_oauth_start",{clientId,localOnly});
+export const startGithubSignIn = (localOnly:boolean) => invoke<{user_code:string;interval:number;expires_in:number}>("github_oauth_start",{localOnly});
 export const pollGithubSignIn = (localOnly:boolean) => invoke<GithubConnection|null>("github_oauth_poll",{localOnly});
 export const cancelGithubSignIn = () => invoke<void>("github_oauth_cancel");
 export const testGithubSignIn = (localOnly:boolean) => invoke<GithubConnection>("github_oauth_test",{localOnly});
